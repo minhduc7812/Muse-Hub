@@ -58,6 +58,9 @@ public partial class MainWindow : Window
     private StationTailnetRegistry? _stationTailnet; // V43 danh tính kênh riêng từng trạm
     private string _tailToken = "";
     private string? _tailIp;
+    // V45 nối trạm vào Tailnet ngay: tự điểm danh 1 lần mỗi phiên Hub.
+    private bool _tailnetRollCalling;
+    private bool _tailnetRollCallDone;
 
     public MainWindow()
     {
@@ -597,6 +600,9 @@ public partial class MainWindow : Window
             TailscaleHallStatus.Text = TailscaleHall.Describe(_tailServer.BindIp, true, _tailServer.BoundPort);
             StationTailnetStatus.Text = _stationTailnet.DescribePresence();
             TailscaleStatus.Text = EverClaw.DescribeTailscale(ip, ip is not null);
+            // V45: kênh 8765 vừa mở -> nối trạm vào Tailnet ngay, tự điểm
+            // danh từng trạm + gửi @tatca điểm danh (1 lần/phiên Hub).
+            if (!_tailnetRollCallDone) _ = ConnectStationsTailnetAsync(force: false);
         }
         catch (Exception ex)
         {
@@ -633,6 +639,54 @@ public partial class MainWindow : Window
             StatusText.Text = $"Đã chép danh tính kênh Tailnet riêng của {station} ({StationTailnetRegistry.Handle(station)}) — chỉ cấp cho trạm {station}, không gửi khóa ra ngoài nhà.";
         }
         catch (Exception ex) { StatusText.Text = $"Không chép được danh tính kênh {station}: {ex.Message}"; }
+    }
+
+    // V45: nút nối trạm vào Tailnet ngay (điểm danh lại bất cứ lúc nào).
+    private void TailnetRollCall_Click(object sender, RoutedEventArgs e)
+        => _ = ConnectStationsTailnetAsync(force: true);
+
+    // V45 nối trạm vào Tailnet ngay: Hub điểm danh danh tính từng trạm vào
+    // kênh 8765, ghi tin điểm danh vào kênh chung/sảnh, gửi @tatca điểm danh
+    // thẳng muse.ai từng trạm (+ Local Hermes); trả lời trạm poll về hiện
+    // kênh chung + ghi chạm kênh thật; báo trạm chạm kênh x/y.
+    private async Task ConnectStationsTailnetAsync(bool force)
+    {
+        if (_tailnetRollCalling) { StatusText.Text = "Đang nối trạm vào Tailnet/điểm danh @tatca, chờ lượt này xong."; return; }
+        if (!force && _tailnetRollCallDone) return;
+        _tailnetRollCalling = true;
+        try
+        {
+            if (_tailServer is null || !_tailServer.Running)
+                await StartTailscaleHallAsync();
+            _stationTailnet ??= StationTailnetRegistry.LoadOrCreate(_paths.DataDir);
+            var touched = TailnetRollCall.TouchAll(_stationTailnet);
+            var startText = TailnetRollCall.StartText(_tailServer?.BindIp, _tailServer?.BoundPort ?? TailscaleHall.Port);
+            // Tin điểm danh vào kênh chung 8765 (điện thoại/Local đọc được)
+            // + sảnh Hub; clientId theo giờ để mỗi lượt điểm danh là tin mới.
+            var stamp = DateTime.Now.ToString("yyyyMMddHHmmss");
+            _tailStore.Add("Hub", "@tatca", TailnetRollCall.Message, "hub", "hub", "rollcall-" + stamp);
+            new ChatStore(_paths.HallFile).Append("Hub", startText, "hub");
+            SyncHallToTailscale();
+            StationTailnetStatus.Text = _stationTailnet.DescribePresence();
+            StatusText.Text = $"Đang nối {touched.Count} trạm vào Tailnet: Hub đã điểm danh từng trạm vào kênh {TailscaleHall.Port}, đang gửi @tatca điểm danh…";
+            if (_currentStation is null && !_webViewActive) RenderChat();
+            // Gửi @tatca thẳng muse.ai từng trạm; kết quả Trạm nhận x/y ghi
+            // sảnh, trạm nhận/trả lời được ghi chạm kênh (SendHallDirect/Poll).
+            await SendHallDirectAsync(TailnetRollCall.Message, alreadySaved: false);
+            _tailnetRollCallDone = true;
+            var report = TailnetRollCall.DescribeTouched(_stationTailnet);
+            new ChatStore(_paths.HallFile).Append("Hub", report + " Trả lời điểm danh của trạm hiện về kênh chung mỗi 10 giây.", "hub");
+            SyncHallToTailscale();
+            StationTailnetStatus.Text = _stationTailnet.DescribePresence();
+            StatusText.Text = report;
+            if (_currentStation is null && !_webViewActive) RenderChat();
+            _ = PollMuseHallAsync();
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Nối trạm vào Tailnet chưa xong: {ex.Message}. Bấm lại nút Nối trạm vào Tailnet ngay.";
+        }
+        finally { _tailnetRollCalling = false; }
     }
 
     // Tin từ điện thoại/Local/trạm tailnet: vào sảnh Hub + chuyển muse.ai đích.
@@ -1496,6 +1550,11 @@ public partial class MainWindow : Window
                 }
                 catch (Exception ex) { _hallState.UnmarkSent(station, draft); SaveHallState(); results.Add((station, ex.Message)); }
             }
+            // V45: trạm nhận tin sảnh (muse.ai/Hermes) = chạm kênh Tailnet.
+            foreach (var (st, stt) in results)
+                if (stt is "delivered" or "sent" or "hermes")
+                    TailnetRollCall.TouchReply(_stationTailnet, st);
+            if (_stationTailnet is not null) StationTailnetStatus.Text = _stationTailnet.DescribePresence();
             // V40: gửi xong giữ nguyên khung Cậu đang xem.
             var summary = MuseHall.SummarizeResults(results);
             new ChatStore(_paths.HallFile).Append("Hub", "Kết quả gửi sảnh: " + summary, "hub");
@@ -1556,14 +1615,21 @@ public partial class MainWindow : Window
                 }
                 if (stable.Count > 0)
                 {
+                    // V45: trạm trả lời = chạm kênh Tailnet thật.
+                    TailnetRollCall.TouchReply(_stationTailnet, station);
                     _hallAwaiting.Remove(station);
                     _hallState.Waiting.Remove(station); SaveHallState();
                 }
             }
             if (added > 0)
             {
+                // V45: trả lời trạm hiện kênh chung + đồng bộ ngay ra kênh
+                // Tailscale 8765 cho điện thoại/Local đọc, báo trạm chạm kênh.
+                SyncHallToTailscale();
+                if (_stationTailnet is not null) StationTailnetStatus.Text = _stationTailnet.DescribePresence();
                 if (_currentStation is null && !_webViewActive) RenderChat();
-                StatusText.Text = $"Kênh chung nhận trực tiếp {added} tin mới từ kênh riêng trạm.";
+                StatusText.Text = $"Kênh chung nhận trực tiếp {added} tin mới từ kênh riêng trạm. " +
+                    (_stationTailnet is null ? "" : TailnetRollCall.DescribeTouched(_stationTailnet));
             }
             foreach (var (from, target, text) in relays)
             {

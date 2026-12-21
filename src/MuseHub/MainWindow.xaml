@@ -261,6 +261,7 @@
                             <Button Content="Chép địa chỉ + khóa kênh Tailscale" Click="CopyTailscaleHall_Click"/>
                             <TextBlock x:Name="StationTailnetStatus" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,8"
                                        Text="Trạm trong kênh Tailnet: mỗi trạm danh tính + khóa riêng, gọi nhau @tram/@tatca tại kênh chung."/>
+                            <Button Content="Nối trạm vào Tailnet ngay — điểm danh @tatca" Click="TailnetRollCall_Click" Background="{StaticResource Accent}" FontWeight="SemiBold" ToolTip="Hub điểm danh từng trạm vào kênh chung 8765, gửi @tatca điểm danh thẳng muse.ai từng trạm, trả lời hiện kênh chung, báo trạm chạm kênh."/>
                             <Button Content="Chép danh tính kênh Tailnet của trạm đang chọn" Click="CopyStationTailnet_Click"/>
                             <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0"
                                        Text="Điện thoại/Local cùng tailnet mở địa chỉ kênh, nhập khóa 1 lần, gửi @tatca/@trạm và đọc trả lời sảnh. Mỗi trạm có danh tính + khóa kênh riêng tại Hub, gửi/đọc kênh chung và gọi nhau @tram; Hub chuyển tin @tram qua muse.ai vào trạm đích, trả lời đồng bộ ngược kênh. Máy chủ chỉ bind IP Tailscale, không mở LAN/internet."/>
