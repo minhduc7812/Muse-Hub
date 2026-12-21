@@ -280,7 +280,7 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v38 phiên bản hiện tại 42.0.0", Updater.CurrentVersion == "43.0.0");
+    Check("v38 phiên bản hiện tại 42.0.0", Updater.CurrentVersion == "44.0.0");
     Check("v21 mới hơn v20", Updater.IsNewer("v21.0.0", "20.0.0"));
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
@@ -523,7 +523,7 @@ Check("v24 AutoMode mặc định bật + lưu/đọc settings", new HubSettings
 var setFile24 = Path.Combine(tmp, "settings24.json");
 new HubSettings { AutoMode = false, LibraryRoot = "D:/thu-vien" }.Save(setFile24);
 Check("v24 AutoMode tắt lưu bền không mất LibraryRoot", !HubSettings.Load(setFile24).AutoMode && HubSettings.Load(setFile24).LibraryRoot == "D:/thu-vien");
-Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("42.0.0") && !Updater.IsNewer("37.0.0") && Updater.IsNewer("43.0.1"));
+Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("42.0.0") && !Updater.IsNewer("37.0.0") && Updater.IsNewer("44.0.1"));
 
 
 // V25 QA/QS tự thêm + sảnh + hồ sơ
@@ -650,7 +650,7 @@ Check("v35 @tatca đủ Beacon/Ember/Milo/Rocky/TTS/Local", new[]{"Beacon","Embe
 Check("v35 TargetsFor @tatca điểm danh đủ trạm hiện hữu", MuseHall.TargetsFor("@tatca alo, trạm điểm danh").Targets.Count == Stations.All.Length && MuseHall.TargetsFor("@tatca alo").Draft == "alo");
 Check("v35 không @ cũng điểm danh mọi trạm", MuseHall.TargetsFor("alo, trạm điểm danh").Targets.Count == Stations.All.Length);
 Check("v35 báo nhận x/y rõ trạm chưa nhận", MuseHall.SummarizeResults(new List<(string,string)>{("Beacon","delivered"),("Ember","login"),("Milo","sent"),("Local","hermes")}).StartsWith("Trạm nhận 3/4; chưa nhận: Ember"));
-Check("v38 phiên bản 42.0.0", Updater.CurrentVersion == "43.0.0");
+Check("v38 phiên bản 42.0.0", Updater.CurrentVersion == "44.0.0");
 // V36 vòng poll thật: baseline cũ -> trả lời mới lượt 1 pending -> lượt 2 nguyên văn lên sảnh -> lượt 3 không trùng
 var tw36 = new TwoWayChannelState();
 tw36.SetBaseline("Ember", new[]{"tin cũ"});
@@ -700,7 +700,7 @@ Check("v37 server bind loopback cổng thật", server37.Running && server37.Bou
     => TailscaleHallServer.RouteRequest(serverStore, "khoa-test-37", method, path,
         key is null ? new() : new() { ["X-Hub-Token"] = key }, body, m => received37 = m);
 var health37 = Route37("GET", "/health");
-Check("v37 server health thật", health37.Item1.Contains("200") && health37.Item3.Contains("muse-hub-tailscale-hall") && health37.Item3.Contains("43.0.0"));
+Check("v37 server health thật", health37.Item1.Contains("200") && health37.Item3.Contains("muse-hub-tailscale-hall") && health37.Item3.Contains("44.0.0"));
 Check("v37 server thiếu khóa bị 401", Route37("GET", "/messages?since=0").Item1.Contains("401"));
 var postBody37 = Route37("POST", "/messages",
     "{\"sender\":\"Local\",\"target\":\"@tatca\",\"text\":\"Local điểm danh qua Tailscale\",\"clientId\":\"l1\"}", "khoa-test-37");
@@ -730,18 +730,18 @@ Check("v39 tìm container tên n8n ưu tiên, sau image n8nio", N8nPasswordReset
 Check("v39 xác nhận nói rõ giữ workflow xoá tài khoản", N8nPasswordReset.ConfirmText("n8n",@"C:\bk").Contains("GIỮ NGUYÊN") && N8nPasswordReset.ConfirmText("n8n",@"C:\bk").Contains("minhduc7812@gmail.com") && N8nPasswordReset.ConfirmText("n8n",@"C:\bk").Contains(@"C:\bk"));
 Check("v39 sao lưu hỏng dừng không reset", N8nPasswordReset.BackupFailedText("loi").Contains("DỪNG") && N8nPasswordReset.BackupFailedText("loi").Contains("chưa reset"));
 Check("v39 reset đạt chỉ khi exit 0 + restart/trang tạo chủ mới", N8nPasswordReset.ResetSucceeded(0,"ok") && !N8nPasswordReset.ResetSucceeded(1,"ok") && N8nPasswordReset.RestartArgs()=="restart n8n" && N8nPasswordReset.SetupUrl=="http://127.0.0.1:5678/" && N8nPasswordReset.DoneText(@"C:\bk").Contains("Workflow cũ giữ nguyên"));
-Check("v39 phiên bản 42.0.0", Updater.CurrentVersion == "43.0.0");
+Check("v39 phiên bản 42.0.0", Updater.CurrentVersion == "44.0.0");
 // V40 sửa nút Tailscale + khung chat nhảy
 Check("v41 cờ cài WiX /quiet /norestart không /S", TailscaleSetup.InstallerArgs.Contains("/quiet") && TailscaleSetup.InstallerArgs.Contains("/norestart"));
 Check("v41 bắt URL đăng nhập từ stdout tailscale up", TailscaleSetup.ParseAuthUrl("To authenticate, visit:\n\thttps://login.tailscale.com/a/abc123\n")=="https://login.tailscale.com/a/abc123" && TailscaleSetup.ParseAuthUrl("khong co") is null && TailscaleSetup.ParseAuthUrl(null) is null);
 Check("v41 cài đạt khi exe có sau cài exit 0/3010", TailscaleSetup.InstallSucceeded(0,true) && TailscaleSetup.InstallSucceeded(3010,true) && !TailscaleSetup.InstallSucceeded(0,false) && !TailscaleSetup.InstallSucceeded(1603,true));
-Check("v41 phiên bản 42.0.0", Updater.CurrentVersion == "43.0.0");
+Check("v41 phiên bản 42.0.0", Updater.CurrentVersion == "44.0.0");
 // V42 trạm nào cũng Ember: hồ sơ WebView2 riêng từng khung
 var views42 = Stations.All.Select(x => x.Name).Append(WebViews.HallView).ToList();
 Check("v42 mọi trạm+sảnh hồ sơ WebView2 riêng không trùng", WebViews.AllProfileDirsDistinct(tmp, views42));
 Check("v42 không trạm nào dùng hồ sơ Ember trừ Ember", views42.Where(v => v != "Ember").All(v => WebViews.ProfileDir(tmp, v) != WebViews.ProfileDir(tmp, "Ember")));
 Check("v42 hồ sơ từng trạm đúng thư mục tên trạm", views42.All(v => WebViews.ProfileDir(tmp, v).EndsWith(Stations.PathSegment(v))));
-Check("v42 phiên bản 42.0.0", Updater.CurrentVersion == "43.0.0");
+Check("v42 phiên bản 42.0.0", Updater.CurrentVersion == "44.0.0");
 
 // V43 các trạm vào kênh Tailnet qua Hub: danh tính riêng từng trạm
 var reg43 = new StationTailnetRegistry();
@@ -773,7 +773,9 @@ Check("v43 heartbeat + danh sách trạm trong kênh", pres43.Payload.Contains("
 var bad43 = TailscaleHallServer.RouteRequest(store43,"master-token-123456","POST","/messages",new Dictionary<string,string>{{"X-Hub-Token","khoa-la-1234567890"}},"{\"sender\":\"Ember\",\"text\":\"gia danh\"}",null,reg43);
 Check("v43 khóa lạ bị 401 không vào kênh", bad43.Status.StartsWith("401"));
 Check("v43 thẻ danh tính chỉ khóa trạm đó + đường presence/messages/stations", reg43.ClipboardForStation("Ember","100.83.33.62")!.Contains("ember-token-1234567890") && !reg43.ClipboardForStation("Ember","100.83.33.62")!.Contains("milo-token") && reg43.ClipboardForStation("Ember","100.83.33.62")!.Contains("/presence") && reg43.ClipboardForStation("Ember","100.83.33.62")!.Contains("100.83.33.62:8765"));
-Check("v43 phiên bản 43.0.0", Updater.CurrentVersion == "43.0.0");
+Check("v44 phiên bản 44.0.0", Updater.CurrentVersion == "44.0.0");
+Check("v44 hồ sơ từng trạm riêng, khôi phục không dùng hồ sơ trạm khác", WebViews.AllProfileDirsDistinct(tmp, views42));
+Check("v44 bản mới hơn v43 để nút cập nhật nhận", Updater.IsNewer("44.0.0", "43.0.0"));
 Console.WriteLine($"KET QUA: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 

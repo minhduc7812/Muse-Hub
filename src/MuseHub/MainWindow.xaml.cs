@@ -967,8 +967,15 @@ public partial class MainWindow : Window
         if (!target.Children.Contains(frame)) target.Children.Add(frame);
         if (foreground)
         {
+            // V44 gốc lỗi mất kênh chat: khung nền từng bị đặt căn Left/Top +
+            // Width/Height cố định; đưa về khung chính mà không trả Stretch
+            // thì WebView2 co về kích thước nội dung (gần 0) — trạm nào cũng
+            // trắng/mất. Khôi phục giãn đầy vùng hiện, giữ nguyên hồ sơ/phiên.
             frame.Margin = new Thickness(0);
             frame.Width = double.NaN; frame.Height = double.NaN;
+            frame.MinWidth = 0; frame.MinHeight = 0;
+            frame.HorizontalAlignment = HorizontalAlignment.Stretch;
+            frame.VerticalAlignment = VerticalAlignment.Stretch;
             frame.Visibility = Visibility.Visible; frame.IsHitTestVisible = true;
             Panel.SetZIndex(frame, 10);
         }
@@ -990,6 +997,37 @@ public partial class MainWindow : Window
         {
             var (frame, _) = _webViewCache.GetOrCreate(view, () => new WebView2());
             AttachFrame(frame, view, foreground: false);
+        }
+    }
+
+    // V44 khôi phục kênh chat các trạm: gắn lại mọi khung đã mở (khung đang
+    // xem giãn đầy, khung khác nền ngoài màn hình), bảo đảm thư mục hồ sơ
+    // từng trạm còn nguyên — chỉ tạo thư mục thiếu, KHÔNG xoá cookie/phiên.
+    private void RestoreChatChannels_Click(object sender, RoutedEventArgs e)
+    {
+        var restored = new List<string>();
+        foreach (var st in Stations.All)
+        {
+            if (st.Name == AiLocal.Station) continue;
+            try { Directory.CreateDirectory(WebViews.ProfileDir(_paths.Root, st.Name)); } catch { }
+        }
+        foreach (var view in _webViewCache.Views.ToList())
+        {
+            var (frame, _) = _webViewCache.GetOrCreate(view, () => new WebView2());
+            AttachFrame(frame, view, foreground: _webViewActive && _webViewCurrent == view);
+            restored.Add(view);
+        }
+        if (_webViewActive && _webViewCurrent is not null)
+        {
+            WebViewHost.Visibility = Visibility.Visible;
+            ChatScroll.Visibility = Visibility.Collapsed;
+            WebViewFallback.Visibility = Visibility.Collapsed;
+            StatusText.Text = $"Đã khôi phục kênh chat: khung {_webViewCurrent} giãn đầy vùng hiện, {restored.Count} khung trạm gắn lại, hồ sơ/phiên từng trạm giữ nguyên (không xoá cookie). Bấm tên trạm khung trái để mở từng kênh.";
+        }
+        else
+        {
+            ShowHall();
+            StatusText.Text = $"Đã khôi phục kênh chat các trạm: {restored.Count} khung gắn lại nền, hồ sơ/phiên từng trạm giữ nguyên (không xoá cookie). Bấm tên trạm khung trái mở kênh riêng, Kênh chung là sảnh.";
         }
     }
 

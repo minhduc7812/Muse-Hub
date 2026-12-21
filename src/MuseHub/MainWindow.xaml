@@ -219,6 +219,7 @@
                             <TextBlock Text="Kiểm danh tính từng hồ sơ" FontSize="15" FontWeight="SemiBold"/>
                             <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,6,0,8"
                                        Text="Đọc email/tên muse.ai hiển thị trong từng hồ sơ WebView2, đối chiếu mail nhãn Hub, báo khớp/lệch/trùng tài khoản. Chỉ đọc, không gỡ mail."/>
+                            <Button x:Name="RestoreChatButton" Content="Khôi phục kênh chat các trạm" Click="RestoreChatChannels_Click" Background="{StaticResource Accent}" FontWeight="SemiBold" Margin="0,0,0,6" ToolTip="Gắn lại khung chat từng trạm giãn đầy vùng hiện, giữ nguyên hồ sơ/phiên đăng nhập, không xoá cookie."/>
                             <Button x:Name="IdentityCheckButton" Content="Kiểm danh tính từng hồ sơ" Click="IdentityCheck_Click" Background="{StaticResource Accent}" FontWeight="SemiBold"/>
                             <TextBlock x:Name="IdentityStatus" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0"/>
                         </StackPanel>
