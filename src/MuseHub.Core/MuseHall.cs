@@ -122,6 +122,40 @@ public static class MuseHall
         """;
     }
 
+    /// <summary>V32: focus đúng ô soạn muse.ai (cùng logic tìm ô soạn khi điền)
+    /// trước khi bắn Enter thật qua CDP — bản cũ focus textarea đầu tiên trên
+    /// trang, có thể là ô tìm kiếm, Enter không gửi được.</summary>
+    public static string BuildFocusComposerScript() => $$"""
+        (() => {
+        {{FindComposerJs}}
+          if (!el) return 'notfound';
+          el.focus(); el.click();
+          return 'focused';
+        })()
+        """;
+
+    /// <summary>V32 bước 4: xác nhận trạm ĐÃ NHẬN — ô soạn trống VÀ tin vừa gửi
+    /// đã hiện trong khung chat muse.ai. Trả 'delivered'|'sent'|'filled-nosend'|'notfound'.
+    /// 'sent' = ô soạn trống nhưng chưa thấy tin hiện (vẫn chờ đọc trả lời).</summary>
+    public static string BuildVerifyDeliveredScript(string text)
+    {
+        var snippet = (text ?? "").Trim();
+        if (snippet.Length > 60) snippet = snippet[..60];
+        var json = JsonSerializer.Serialize(snippet, new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        return $$"""
+        (() => {
+          const snippet = {{json}};
+        {{FindComposerJs}}
+          if (!el) return 'notfound';
+          const cur = ((el.value ?? el.innerText ?? el.textContent) || '').trim();
+          if (cur && cur.includes(snippet.slice(0, 40))) return 'filled-nosend';
+          const main = document.querySelector('main') || document.body;
+          const pageText = (main?.innerText || '');
+          return pageText.includes(snippet) ? 'delivered' : 'sent';
+        })()
+        """;
+    }
+
     /// <summary>Script DOM gộp điền + bấm gửi (giữ tương thích test cũ).
     /// Đường chính V29 chạy tách 3 bước Fill -> ClickSend -> Verify ở MainWindow.</summary>
     public static string BuildSendScript(string text)
@@ -156,6 +190,9 @@ public static class MuseHall
     /// Chưa đăng nhập trả JSON {"login":true}.</summary>
     public static string BuildReadScript() => """
         (() => {
+          const loginCheck = () => { const body=(document.body?.innerText||'').toLowerCase();
+            return location.pathname.includes('login') || location.pathname.includes('sign-in')
+              || body.includes('sign in') || body.includes('log in') || body.includes('đăng nhập'); };
           const selectors = [
             '[data-message-author-role="assistant"]',
             '[data-role="assistant"]',
@@ -163,10 +200,7 @@ public static class MuseHall
             '[class*="assistant-message"]',
             '[class*="AssistantMessage"]',
             '[class*="message-assistant"]',
-            '[data-testid*="assistant" i]',
-            '[class*="assistant" i]',
-            'main [data-message-id]',
-            'main article'
+            '[data-testid*="assistant" i]'
           ];
           let nodes = [];
           for (const sel of selectors) {
@@ -174,12 +208,25 @@ public static class MuseHall
             if (nodes.length) break;
           }
           if (!nodes.length) {
-            const body = (document.body?.innerText || '').toLowerCase();
-            const login = location.pathname.includes('login') || location.pathname.includes('sign-in')
-              || body.includes('sign in') || body.includes('log in') || body.includes('đăng nhập');
-            return JSON.stringify(login ? { login: true, texts: [] } : { login: false, texts: [] });
+            // V32 dự phòng: khối tin trong main, loại tin người dùng, ô soạn,
+            // thanh điều hướng/thanh bên, nút bấm; giữ khối lá nhỏ nhất.
+            const badAncestor = n => n.closest('nav,aside,header,footer,form,textarea,[contenteditable="true"],button')
+              || n.closest('[data-message-author-role="user"],[data-role="user"],[class*="user-message"],[class*="UserMessage"]');
+            const main = document.querySelector('main') || document.body;
+            const cand = Array.from(main.querySelectorAll('article,[data-message-id],[role="log"] > *,[class*="message" i]'))
+              .filter(n => !badAncestor(n));
+            nodes = cand.filter(n => !cand.some(o => o !== n && n.contains(o)));
           }
-          const texts = nodes.map(n => (n.innerText || n.textContent || '').trim()).filter(t => t.length > 0);
+          const uiOnly = /^(message|gửi|send|more|thêm|đăng nhập|sign in|log in)$/i;
+          const seen = new Set();
+          const texts = [];
+          for (const n of nodes) {
+            const txt = (n.innerText || n.textContent || '').trim();
+            if (!txt || txt.length < 2 || uiOnly.test(txt) || seen.has(txt)) continue;
+            seen.add(txt); texts.push(txt);
+          }
+          if (!texts.length && loginCheck())
+            return JSON.stringify({ login: true, texts: [] });
           return JSON.stringify({ login: false, texts: texts.slice(-10) });
         })()
         """;
@@ -248,7 +295,10 @@ public static class MuseHall
     {
         string Label(string s) => s switch
         {
-            "sent" or "sent-enter" or "clicked" => "đã tự điền + tự bấm gửi vào chat muse.ai, ô soạn đã trống",
+            "delivered" => "ĐÃ NHẬN — tin đã hiện trong chat muse.ai của trạm, đang chờ trả lời",
+            "sent" or "sent-enter" or "clicked" => "đã tự điền + tự bấm gửi, ô soạn đã trống, đang chờ trả lời",
+            "duplicate" => "BỎ QUA chống trùng — cùng tin đã gửi trạm này trong 2 phút",
+            "timeout" => "QUÁ 30 PHÚT chưa thấy trả lời — kiểm khung trạm/đăng nhập rồi gửi lại",
             "login" => "CHƯA ĐĂNG NHẬP — bấm tên trạm đăng nhập 1 lần rồi gửi lại",
             "filled-nosend" => "đã điền nhưng CHƯA gửi được (tin còn trong ô soạn muse.ai)",
             "notfound" => "không thấy ô soạn muse.ai",
@@ -257,6 +307,19 @@ public static class MuseHall
             _ => "lỗi: " + s,
         };
         return string.Join(" · ", results.Select(r => $"{r.Station}: {Label(r.Status)}"));
+    }
+
+    /// <summary>V32 tóm tắt đầu dòng kết quả gửi: nhận mấy/mấy trạm, lỗi trạm nào.</summary>
+    public static string SummarizeResults(IReadOnlyList<(string Station, string Status)> results)
+    {
+        var ok = results.Count(r => r.Status is "delivered" or "sent" or "hermes");
+        var bad = results.Where(r => r.Status is not ("delivered" or "sent" or "hermes" or "duplicate"))
+            .Select(r => r.Station).ToList();
+        var dup = results.Count(r => r.Status == "duplicate");
+        var line = $"Trạm nhận {ok}/{results.Count}";
+        if (bad.Count > 0) line += $"; chưa nhận: {string.Join(", ", bad)}";
+        if (dup > 0) line += $"; bỏ qua trùng {dup}";
+        return line + ". " + DescribeResults(results);
     }
 }
 
@@ -345,4 +408,107 @@ public static class RealStatus
                 : Updater.IsNewer(latest, current)
                     ? $"Cập nhật GitHub: có bản mới {latest} (đang dùng {current})."
                     : $"Cập nhật GitHub: ĐẠT — đã là bản mới nhất {current}.";
+}
+
+/// <summary>V32 kênh liên lạc thông suốt: trạng thái sảnh bền tại máy
+/// (data/kenh-hub.json) — trạm đang chờ trả lời + mốc tin cũ + khóa chống
+/// gửi trùng + tin trả lời đang ổn định. Tắt/mở lại Hub vẫn đọc tiếp trả lời,
+/// không mất lượt chờ, không gửi trùng cùng tin trong 2 phút, không đưa
+/// trả lời đang stream dở vào sảnh (thấy nguyên văn 2 lượt đọc liên tiếp
+/// mới hiện). Chỉ lưu text/hash tại máy, không cookie/token.</summary>
+public sealed class HallChannelState
+{
+    public sealed class Awaiting
+    {
+        public List<string> Baseline { get; set; } = new();
+        public DateTime SentAt { get; set; }
+        public string DraftHash { get; set; } = "";
+        public List<string> Pending { get; set; } = new();
+    }
+
+    public Dictionary<string, Awaiting> Waiting { get; set; } = new(StringComparer.Ordinal);
+    public Dictionary<string, DateTime> SentKeys { get; set; } = new(StringComparer.Ordinal);
+
+    public static readonly TimeSpan DuplicateWindow = TimeSpan.FromMinutes(2);
+    public static readonly TimeSpan ReplyTimeout = TimeSpan.FromMinutes(30);
+
+    public static string DraftHash(string station, string draft)
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            station + "\n" + (draft ?? "").Trim())))[..24].ToLowerInvariant();
+
+    /// <summary>Chống trùng: true nếu cùng trạm + cùng nội dung đã gửi trong
+    /// cửa sổ 2 phút (bấm đúp/Enter lặp). Ghi khóa ngay khi cho gửi.</summary>
+    public bool TryMarkSent(string station, string draft, DateTime now)
+    {
+        Prune(now);
+        var key = DraftHash(station, draft);
+        if (SentKeys.TryGetValue(key, out var at) && now - at < DuplicateWindow) return false;
+        SentKeys[key] = now;
+        return true;
+    }
+
+    public void MarkAwaiting(string station, IReadOnlyList<string> baseline, string draft, DateTime now)
+        => Waiting[station] = new Awaiting
+        {
+            Baseline = baseline.ToList(), SentAt = now, DraftHash = DraftHash(station, draft),
+        };
+
+    /// <summary>Lọc trả lời ổn định: lượt đầu chỉ ghi pending, lượt sau thấy
+    /// nguyên văn mới thả vào sảnh. Tin đang stream (text dài dần) bị giữ lại
+    /// tới khi đứng yên, tránh sảnh nhận bản dở + bản đủ trùng nhau.</summary>
+    public IReadOnlyList<string> FilterStable(string station, IReadOnlyList<string> freshTexts)
+    {
+        if (!Waiting.TryGetValue(station, out var w)) return freshTexts;
+        var released = new List<string>();
+        var nextPending = new List<string>();
+        foreach (var text in freshTexts)
+        {
+            if (w.Pending.Contains(text)) released.Add(text);
+            else nextPending.Add(text);
+        }
+        w.Pending = nextPending;
+        return released;
+    }
+
+    /// <summary>Trạm chờ quá 30 phút chưa trả lời: trả danh sách để báo rõ
+    /// trong sảnh rồi gỡ khỏi lượt chờ (không chờ vô hạn, không im lặng).</summary>
+    public IReadOnlyList<string> TakeTimedOut(DateTime now)
+    {
+        var timed = Waiting.Where(kv => now - kv.Value.SentAt > ReplyTimeout)
+            .Select(kv => kv.Key).ToList();
+        foreach (var s in timed) Waiting.Remove(s);
+        return timed;
+    }
+
+    public void Prune(DateTime now)
+    {
+        foreach (var key in SentKeys.Where(kv => now - kv.Value > TimeSpan.FromHours(6))
+                     .Select(kv => kv.Key).ToList())
+            SentKeys.Remove(key);
+    }
+
+    public string Serialize() => JsonSerializer.Serialize(this,
+        new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+
+    public static HallChannelState Deserialize(string? json)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(json)) return new();
+            return JsonSerializer.Deserialize<HallChannelState>(json) ?? new();
+        }
+        catch { return new(); }
+    }
+
+    public static HallChannelState Load(string file)
+    {
+        try { return File.Exists(file) ? Deserialize(File.ReadAllText(file)) : new(); }
+        catch { return new(); }
+    }
+
+    public void Save(string file)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, Serialize());
+    }
 }

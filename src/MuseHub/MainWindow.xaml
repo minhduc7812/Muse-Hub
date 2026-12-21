@@ -1,7 +1,7 @@
 <Window x:Class="MuseHub.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Muse Control v31 — Muse Hub" Width="1440" Height="860" MinWidth="980" MinHeight="580"
+        Title="Muse Control v32 — Muse Hub" Width="1440" Height="860" MinWidth="980" MinHeight="580"
         Background="{StaticResource Bg}" FontFamily="Segoe UI">
     <Grid>
         <Grid.RowDefinitions>
@@ -14,7 +14,7 @@
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="M  Muse Control" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBlock Text="v31" Foreground="{StaticResource Accent}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                    <TextBlock Text="v32" Foreground="{StaticResource Accent}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0"/>
                     <Button Content="Dự án" Tag="Dự án" Click="TopTab_Click" Margin="0,0,4,0"/>
                     <Button Content="Kịch bản" Tag="Kịch bản" Click="TopTab_Click" Margin="0,0,4,0"/>
                     <Button Content="Tham chiếu" Tag="Tham chiếu" Click="TopTab_Click" Margin="0,0,4,0"/>
@@ -231,7 +231,7 @@
                     <TextBox x:Name="UpdateUrlBox" Padding="8,6" Margin="0,4,0,8" TextWrapping="Wrap"/>
                     <Button Content="Lưu URL cập nhật + kiểm bản mới" Click="SaveUpdateUrl_Click"/>
                     <Separator Margin="0,8,0,10"/>
-                    <TextBlock Text="Trạng thái thật từng đường (v31)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Trạng thái thật từng đường (v32)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
                     <TextBlock x:Name="HallStatusText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
                     <Button Content="Sửa sảnh: đăng nhập trạm chưa có phiên" Click="FixHall_Click" Margin="0,0,0,8"/>
                     <TextBlock x:Name="HermesStatusText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>

@@ -280,7 +280,7 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v31 phiên bản hiện tại 31.0.0", Updater.CurrentVersion == "31.0.0");
+    Check("v32 phiên bản hiện tại 32.0.0", Updater.CurrentVersion == "32.0.0");
     Check("v21 mới hơn v20", Updater.IsNewer("v21.0.0", "20.0.0"));
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
@@ -523,7 +523,7 @@ Check("v24 AutoMode mặc định bật + lưu/đọc settings", new HubSettings
 var setFile24 = Path.Combine(tmp, "settings24.json");
 new HubSettings { AutoMode = false, LibraryRoot = "D:/thu-vien" }.Save(setFile24);
 Check("v24 AutoMode tắt lưu bền không mất LibraryRoot", !HubSettings.Load(setFile24).AutoMode && HubSettings.Load(setFile24).LibraryRoot == "D:/thu-vien");
-Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("31.0.0") && !Updater.IsNewer("30.0.0") && Updater.IsNewer("31.0.1"));
+Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("32.0.0") && !Updater.IsNewer("31.0.0") && Updater.IsNewer("32.0.1"));
 
 
 // V25 QA/QS tự thêm + sảnh + hồ sơ
@@ -582,6 +582,24 @@ Check("v28 email nhắc trong chat không báo trùng giả",
     IdentityCheck.DuplicateLines(new[]{
         IdentityCheck.Parse("Beacon","ducdao7812@outlook.com.vn",RawId("{\"emails\":[\"ducdao7812@outlook.com.vn\",\"tongquan7812@outlook.com.vn\"],\"title\":\"\",\"login\":false}")),
         idQuan }).Count == 0);
+
+// V32 kênh liên lạc thông suốt
+var hallState = new HallChannelState();
+var t0 = new DateTime(2026,12,21,15,30,0);
+Check("v32 chống gửi trùng cùng tin 2 phút", hallState.TryMarkSent("Ember","alo",t0) && !hallState.TryMarkSent("Ember","alo",t0.AddMinutes(1)) && hallState.TryMarkSent("Milo","alo",t0.AddMinutes(1)) && hallState.TryMarkSent("Ember","alo",t0.AddMinutes(3)));
+hallState.MarkAwaiting("Ember", new[]{"tin cũ"}, "alo", t0);
+Check("v32 trả lời stream dở chưa hiện sảnh", hallState.FilterStable("Ember", new[]{"Đang trả lời dở"}).Count == 0);
+Check("v32 trả lời nguyên văn lượt 2 mới hiện", hallState.FilterStable("Ember", new[]{"Đang trả lời dở"}).Count == 1);
+Check("v32 text dài dần bị giữ lại", hallState.FilterStable("Ember", new[]{"Bản dài hơn hẳn"}).Count == 0 && hallState.FilterStable("Ember", new[]{"Bản dài hơn hẳn nữa"}).Count == 0);
+var restored = HallChannelState.Deserialize(hallState.Serialize());
+Check("v32 trạng thái chờ bền qua tắt mở Hub", restored.Waiting.ContainsKey("Ember") && restored.Waiting["Ember"].Baseline.Contains("tin cũ") && restored.SentKeys.Count > 0);
+Check("v32 quá 30 phút báo timeout gỡ lượt chờ", restored.TakeTimedOut(t0.AddMinutes(31)).Contains("Ember") && !restored.Waiting.ContainsKey("Ember"));
+Check("v32 script focus đúng ô soạn", MuseHall.BuildFocusComposerScript().Contains("Message") && MuseHall.BuildFocusComposerScript().Contains("focused"));
+Check("v32 script xác nhận trạm đã nhận", MuseHall.BuildVerifyDeliveredScript("alo trạm").Contains("delivered") && MuseHall.BuildVerifyDeliveredScript("alo trạm").Contains("filled-nosend"));
+Check("v32 script đọc loại tin user/composer/nav", MuseHall.BuildReadScript().Contains("user-message") && MuseHall.BuildReadScript().Contains("nav,aside") && MuseHall.BuildReadScript().Contains("contenteditable"));
+Check("v32 tóm tắt trạm nhận/lỗi rõ", MuseHall.SummarizeResults(new[]{("Ember","delivered"),("Milo","login"),("Rocky","duplicate")}).Contains("Trạm nhận 1/3") && MuseHall.SummarizeResults(new[]{("Ember","delivered"),("Milo","login")}).Contains("chưa nhận: Milo"));
+Check("v32 mô tả delivered/duplicate/timeout", MuseHall.DescribeResults(new[]{("Ember","delivered")}).Contains("ĐÃ NHẬN") && MuseHall.DescribeResults(new[]{("Ember","duplicate")}).Contains("chống trùng") && MuseHall.DescribeResults(new[]{("Ember","timeout")}).Contains("30 PHÚT"));
+Check("v32 sảnh @tatca gồm trạm tự thêm", MuseHall.TargetsFor("@tatca alo").Targets.Contains("Quan"));
 Console.WriteLine($"KET QUA: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 

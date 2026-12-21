@@ -42,6 +42,10 @@ public partial class MainWindow : Window
     // Trạm đã nhận tin sảnh trong phiên này: đọc trả lời mới của các trạm đó về sảnh.
     private readonly HashSet<string> _hallAwaiting = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<string>> _hallBaseline = new(StringComparer.Ordinal);
+    // V32: trạng thái kênh bền tại máy — chờ trả lời/chống trùng sống qua tắt mở Hub.
+    private HallChannelState _hallState = new();
+    private string HallStateFile => Path.Combine(_paths.DataDir, "kenh-hub.json");
+    private void SaveHallState() { try { _hallState.Save(HallStateFile); } catch { } }
     private HubSettings _settings = new();
 
     public MainWindow()
@@ -56,6 +60,9 @@ public partial class MainWindow : Window
         try { CustomStationStore.RemoveLegacyPa2(_paths.CustomStationsFile); } catch { }
         try { legacyCleared = CookieCleaner.ClearLegacyOnce(_paths.Root); } catch { }
         Stations.SetCustom(CustomStationStore.Load(_paths.CustomStationsFile));
+        _hallState = HallChannelState.Load(HallStateFile);
+        foreach (var (station, w) in _hallState.Waiting)
+        { _hallAwaiting.Add(station); _hallBaseline[station] = w.Baseline; }
         BuildStationList();
         EnsureStatusSample();
         SeedHallIfEmpty();
@@ -76,6 +83,7 @@ public partial class MainWindow : Window
         Activated += (_, _) => RefreshSessionStatus();
         _refreshTimer.Tick += (_, _) => { RefreshSessionStatus(); _ = PollMuseHallAsync(); }; // V29 kênh chung luôn đọc trả lời trạm đã nhận tin, mỗi 10 giây
         _refreshTimer.Start();
+        if (_hallAwaiting.Count > 0) _ = PollMuseHallAsync(); // V32 đọc tiếp trả lời lượt chờ trước khi tắt Hub
         _ = CheckForUpdateAsync(); // kiểm bản mới nền khi mở app
     }
 
@@ -649,11 +657,19 @@ public partial class MainWindow : Window
     private async Task FillDraftAsync(string station, string draft)
     {
         if (_webView?.CoreWebView2 is null) return;
+        if (!_hallState.TryMarkSent(station, draft, DateTime.Now))
+        { StatusText.Text = $"Bỏ qua chống trùng: cùng tin đã gửi {station} trong 2 phút."; return; }
+        SaveHallState();
+        var (_, baseline) = await ReadStationRepliesAsync(station);
+        _hallBaseline[station] = baseline.ToList();
         var status = await SendStationDirectAsync(_webView, draft);
-        if (status == "sent")
+        if (status is "sent" or "delivered")
         {
             _hallAwaiting.Add(station);
-            StatusText.Text = $"Đã tự điền + tự bấm gửi vào chat muse.ai của {station} (ô soạn đã trống). Trả lời mới hiện về Kênh chung mỗi 10 giây.";
+            _hallState.MarkAwaiting(station, baseline, draft, DateTime.Now); SaveHallState();
+            StatusText.Text = status == "delivered"
+                ? $"{station} ĐÃ NHẬN tin (đã hiện trong chat muse.ai). Trả lời mới hiện về Kênh chung mỗi 10 giây."
+                : $"Đã tự điền + tự bấm gửi vào chat muse.ai của {station} (ô soạn đã trống). Trả lời mới hiện về Kênh chung mỗi 10 giây.";
             _ = PollMuseHallAsync();
             return;
         }
@@ -691,13 +707,12 @@ public partial class MainWindow : Window
             await webView.CoreWebView2.ExecuteScriptAsync(MuseHall.BuildClickSendScript());
             await Task.Delay(650);
             var verify = MuseHall.ParseSendResult(
-                await webView.CoreWebView2.ExecuteScriptAsync(MuseHall.BuildVerifySentScript(draft)));
-            if (verify == "sent") return "sent";
+                await webView.CoreWebView2.ExecuteScriptAsync(MuseHall.BuildVerifyDeliveredScript(draft)));
+            if (verify is "sent" or "delivered") return verify;
             // Enter thật qua DevTools Protocol (synthetic KeyboardEvent bị muse.ai bỏ qua).
             try
             {
-                await webView.CoreWebView2.ExecuteScriptAsync(
-                    "(() => { const e=document.querySelector('textarea,[contenteditable=\"true\"]'); if(e) e.focus(); return 'ok'; })()");
+                await webView.CoreWebView2.ExecuteScriptAsync(MuseHall.BuildFocusComposerScript());
                 await webView.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",
                     "{\"type\":\"rawKeyDown\",\"key\":\"Enter\",\"code\":\"Enter\",\"windowsVirtualKeyCode\":13,\"nativeVirtualKeyCode\":13}");
                 await webView.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",
@@ -706,8 +721,8 @@ public partial class MainWindow : Window
             catch { /* CDP lỗi thì vòng sau bấm nút lại */ }
             await Task.Delay(650);
             verify = MuseHall.ParseSendResult(
-                await webView.CoreWebView2.ExecuteScriptAsync(MuseHall.BuildVerifySentScript(draft)));
-            if (verify == "sent") return "sent";
+                await webView.CoreWebView2.ExecuteScriptAsync(MuseHall.BuildVerifyDeliveredScript(draft)));
+            if (verify is "sent" or "delivered") return verify;
         }
         return "filled-nosend";
     }
@@ -723,6 +738,7 @@ public partial class MainWindow : Window
 
     private async Task DispatchAsync()
     {
+        if (_hallSending) { StatusText.Text = "Sảnh đang gửi tin trước tới các trạm, chờ xong rồi gửi tiếp (chống trùng)."; return; }
         var text = InputBox.Text.Trim();
         if (text.Length == 0)
         {
@@ -822,6 +838,7 @@ public partial class MainWindow : Window
 
     private void Send()
     {
+        if (_hallSending) { StatusText.Text = "Sảnh đang gửi tin trước tới các trạm, chờ xong rồi gửi tiếp (chống trùng)."; return; }
         var text = InputBox.Text.Trim();
         if (text.Length == 0) { StatusText.Text = "Ô soạn đang trống: gõ nội dung (@têntrạm + việc) rồi bấm Gửi."; InputBox.Focus(); return; }
         if (_currentStation is null)
@@ -949,6 +966,9 @@ public partial class MainWindow : Window
             foreach (var station in targets)
             {
                 StatusText.Text = $"Đang gửi sảnh thẳng vào chat muse.ai của {station}…";
+                if (!_hallState.TryMarkSent(station, draft, DateTime.Now))
+                { results.Add((station, "duplicate")); continue; }
+                SaveHallState();
                 if (station == AiLocal.Station)
                 {
                     _settings = HubSettings.Load(_paths.SettingsFile);
@@ -965,12 +985,16 @@ public partial class MainWindow : Window
                     var (_, baseline) = await ReadStationRepliesAsync(station);
                     _hallBaseline[station] = baseline.ToList();
                     var status = await SendStationDirectAsync(webView, draft);
-                    if (status == "sent") _hallAwaiting.Add(station);
+                    if (status is "sent" or "delivered")
+                    {
+                        _hallAwaiting.Add(station);
+                        _hallState.MarkAwaiting(station, baseline, draft, DateTime.Now); SaveHallState();
+                    }
                     results.Add((station, status));
                 }
                 catch (Exception ex) { results.Add((station, ex.Message)); }
             }
-            var summary = MuseHall.DescribeResults(results);
+            var summary = MuseHall.SummarizeResults(results);
             new ChatStore(_paths.HallFile).Append("Hub", "Kết quả gửi sảnh: " + summary, "hub");
             if (_currentStation is null && !_webViewActive) RenderChat();
             StatusText.Text = "Kênh chung đã gửi thẳng muse.ai (không Telegram). " + summary + ". Trả lời mới hiện về Kênh chung mỗi 10 giây.";
@@ -988,17 +1012,34 @@ public partial class MainWindow : Window
         {
             var store = new ChatStore(_paths.HallFile);
             var added = 0;
+            foreach (var station in _hallState.TakeTimedOut(DateTime.Now))
+            {
+                _hallAwaiting.Remove(station);
+                store.Append("Hub", $"{station}: QUÁ 30 PHÚT chưa thấy trả lời qua muse.ai — kiểm khung {station} (đăng nhập/phiên) rồi gửi lại.", "hub");
+                if (_currentStation is null && !_webViewActive) RenderChat();
+            }
+            SaveHallState();
             foreach (var station in _hallAwaiting.ToList())
             {
+                if (station == AiLocal.Station) continue;
+                if (!_webViewCache.Contains(station))
+                    await EnsureStationWebViewAsync(station); // V32 lượt chờ khôi phục sau mở lại Hub
                 var (login, texts) = await ReadStationRepliesAsync(station);
                 if (login) continue;
                 var fresh = MuseHall.DedupeReplies(station, texts,
                     _hallBaseline.TryGetValue(station, out var b) ? b : null, store.Load());
-                if (fresh.Count == 0) continue;
+                // V32 chỉ hiện trả lời đã ổn định (nguyên văn 2 lượt đọc), tránh bản stream dở.
+                var stable = _hallState.FilterStable(station, fresh.Select(m => m.Text).ToList());
+                SaveHallState();
+                var release = fresh.Where(m => stable.Contains(m.Text)).ToList();
+                if (release.Count == 0) continue;
                 var all = store.Load();
-                all.AddRange(fresh);
+                all.AddRange(release);
                 store.Save(all.OrderBy(m => m.Time).ToList());
-                added += fresh.Count;
+                _hallBaseline[station] = texts.ToList();
+                if (_hallState.Waiting.TryGetValue(station, out var w)) w.Baseline = texts.ToList();
+                SaveHallState();
+                added += release.Count;
             }
             if (added > 0)
             {
