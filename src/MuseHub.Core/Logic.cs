@@ -504,7 +504,7 @@ public static class HallQueue
         var tokens = TokenRx.Matches(text ?? "").Select(m => m.Groups[1].Value).ToList();
         if (tokens.Any(IsAllToken))
             return Stations.All.Select(s => s.Name).ToList();
-        return ChatFilter.ExtractMentions(text);
+        return ChatFilter.ExtractMentions(text ?? "");
     }
     public static string DraftFor(string text)
     {
