@@ -70,10 +70,8 @@ public static class EverClaw
         foreach (var token in output.Split(new[] { ' ', '\n', '\r', '\t', '"', ',', '[', ']' },
                      StringSplitOptions.RemoveEmptyEntries))
         {
-            var parts = token.Split('.');
-            if (parts.Length == 4 && parts[0] == "100" &&
-                parts.All(p => int.TryParse(p, out var n) && n is >= 0 and <= 255))
-                return token;
+            // V46: chỉ IP tailnet 100.64.0.0/10, không nhận mọi 100.x.
+            if (TailscaleHall.IsTailscaleIp(token)) return token;
         }
         return null;
     }
