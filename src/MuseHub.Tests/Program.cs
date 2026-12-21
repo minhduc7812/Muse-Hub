@@ -280,7 +280,8 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v20 phiên bản hiện tại 20.0.0", Updater.CurrentVersion == "20.0.0");
+    Check("v21 phiên bản hiện tại 21.0.0", Updater.CurrentVersion == "21.0.0");
+    Check("v21 mới hơn v20", Updater.IsNewer("v21.0.0", "20.0.0"));
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
     Check("v10 so phiên bản 10.0.1 mới hơn 10.0.0", Updater.IsNewer("10.0.1", "10.0.0"));

@@ -10,19 +10,24 @@
             <ColumnDefinition Width="320"/>
         </Grid.ColumnDefinitions>
 
-        <!-- Trái V15: thẻ hồ sơ trạm như ảnh Cậu + 9 trạm gọn -->
+        <!-- Trái V21: thẻ hồ sơ trạm CỐ ĐỊNH trên cùng như ảnh Ember, danh sách trạm gọn dưới -->
         <Border Grid.Column="0" Background="White" Padding="18,14" BorderBrush="#E3E0D5" BorderThickness="0,0,1,0">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <StackPanel>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <!-- Thẻ hồ sơ: luôn thấy ngay khi mở, không cuộn mất -->
+                <StackPanel Grid.Row="0">
                     <Grid>
-                        <TextBlock Text="Muse Hub" FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                        <TextBlock Text="Muse Hub v21" FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
                         <Button Content="✕" HorizontalAlignment="Right" Click="HallButton_Click" Padding="8,2"
                                 ToolTip="Về sảnh chung" Background="Transparent" BorderThickness="0" FontSize="16"/>
                     </Grid>
-                    <!-- Avatar tròn lớn + nút sửa -->
-                    <Grid Width="150" Height="150" HorizontalAlignment="Center" Margin="0,14,0,10">
+                    <Grid Width="140" Height="140" HorizontalAlignment="Center" Margin="0,10,0,8">
                         <Ellipse Fill="#EFE9DC" Stroke="#DDD9CE" StrokeThickness="1"/>
-                        <TextBlock x:Name="ProfileAvatar" Text="C" FontSize="64" FontWeight="SemiBold"
+                        <TextBlock x:Name="ProfileAvatar" Text="Q" FontSize="60" FontWeight="SemiBold"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource Ink}"/>
                         <Button Content="✎" Width="34" Height="34" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                                 Click="EditProfile_Click" ToolTip="Mở thư mục data sửa trang-thai-tram.json (lịch/trạng thái trạm)"/>
@@ -31,9 +36,8 @@
                                HorizontalAlignment="Center" Foreground="{StaticResource Ink}"/>
                     <TextBlock x:Name="ProfileMail" Text="tongquan7812@outlook.com.vn" FontSize="13" HorizontalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,2,0,0"/>
                     <TextBlock x:Name="ProfileWorking" Text="○ idle" FontSize="14" HorizontalAlignment="Center"
-                               Foreground="{StaticResource Muted}" Margin="0,4,0,14"/>
-                    <!-- Hàng nút như ảnh: danh sách / trạng thái thật / phiên -->
-                    <Border Background="#F4F2EC" CornerRadius="18" Padding="6" Margin="0,0,0,16">
+                               Foreground="{StaticResource Muted}" Margin="0,4,0,10"/>
+                    <Border Background="#F4F2EC" CornerRadius="18" Padding="6" Margin="0,0,0,12">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
@@ -43,42 +47,41 @@
                             <Button Grid.Column="2" Content="◉" Click="ProfileLogin_Click" ToolTip="Đăng nhập / mở trạm đang chọn" Padding="0,6"/>
                         </Grid>
                     </Border>
-                    <Grid Margin="0,0,0,8">
+                    <Grid Margin="0,0,0,6">
                         <TextBlock x:Name="ScheduledHeader" Text="0 scheduled tasks" FontSize="16" FontWeight="SemiBold"/>
                         <TextBlock Text="⌄" HorizontalAlignment="Right" FontSize="16" Foreground="{StaticResource Muted}"/>
                     </Grid>
                     <StackPanel x:Name="ScheduledList"/>
-                    <Separator Margin="0,14,0,10"/>
+                    <Separator Margin="0,10,0,8"/>
                     <Button x:Name="HallButton" Content="Tổng quan — sảnh chung" Click="HallButton_Click"/>
-                    <TextBlock x:Name="StationCountText" Text="TRẠM — bấm đổi thẻ + mở chat riêng" FontSize="11" Foreground="{StaticResource Muted}" Margin="0,8,0,8"/>
-                    <Button Content="+ Thêm trạm" Click="AddStation_Click" Background="{StaticResource Accent}" FontSize="15" FontWeight="SemiBold" Padding="0,10" Margin="0,0,0,8"
-                            ToolTip="Thêm trạm mới: nhập tên + mail, trạm hiện ngay danh sách/chat riêng/sảnh @tên"/>
-                    <Border x:Name="AddStationForm" Visibility="Collapsed" BorderBrush="#DDD9CE" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,10">
-                        <StackPanel>
-                            <TextBlock Text="Thêm trạm mới" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                            <TextBlock Text="Tên trạm (1 từ, gọi @tên trong sảnh):" FontSize="12" Foreground="{StaticResource Muted}"/>
-                            <TextBox x:Name="NewStationName" Padding="8,6" Margin="0,4,0,8"/>
-                            <TextBlock Text="Mail đăng nhập trạm:" FontSize="12" Foreground="{StaticResource Muted}"/>
-                            <TextBox x:Name="NewStationMail" Padding="8,6" Margin="0,4,0,8"/>
-                            <TextBlock x:Name="AddStationError" TextWrapping="Wrap" Foreground="#B3261E" FontSize="12" Margin="0,0,0,8"/>
-                            <Button Content="Lưu trạm" Click="SaveStation_Click" Background="{StaticResource Accent}"/>
-                            <Button Content="Huỷ" Click="CancelStation_Click"/>
-                        </StackPanel>
-                    </Border>
-                    <StackPanel x:Name="StationList"/>
-                    <Button x:Name="DeleteStationButton" Content="Xoá trạm tự thêm đang chọn" Click="DeleteStation_Click" Visibility="Collapsed" Margin="0,4,0,0"/>
-                    <Button x:Name="ClearCookieButton" Content="Xoá cookie trạm đang chọn" Click="ClearCookie_Click" Margin="0,4,0,0"
-                            ToolTip="Xoá hồ sơ đăng nhập (cookie/phiên) của trạm đang chọn trong Hub, đăng nhập lại từ đầu. Không đụng trạm khác."/>
-                    <Separator Margin="0,10,0,10"/>
-                    <TextBlock Text="Trạng thái thật từng đường (v18)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
-                    <TextBlock x:Name="HallStatusText" Text="Sảnh muse.ai: đang kiểm phiên từng trạm…" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
-                    <Button Content="Sửa sảnh: đăng nhập trạm chưa có phiên" Click="FixHall_Click" Margin="0,0,0,8"/>
-                    <TextBlock x:Name="HermesStatusText" Text="Hermes 8642: đang kiểm cổng tại máy…" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
-                    <Button Content="Sửa Hermes: bật API 1 chạm" Click="FixHermes_Click" Margin="0,0,0,8"/>
-                    <TextBlock x:Name="UpdateLineText" Text="Cập nhật GitHub: đang kiểm bản mới…" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
-                    <Button Content="Sửa cập nhật: kiểm / cập nhật GitHub" Click="FixUpdate_Click"/>
+                    <TextBlock x:Name="StationCountText" Text="TRẠM — bấm đổi thẻ + mở chat riêng" FontSize="11" Foreground="{StaticResource Muted}" Margin="0,8,0,6"/>
                 </StackPanel>
-            </ScrollViewer>
+                <!-- Danh sách trạm gọn, cuộn riêng -->
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <Button Content="+ Thêm trạm" Click="AddStation_Click" Background="{StaticResource Accent}" FontSize="15" FontWeight="SemiBold" Padding="0,10" Margin="0,0,0,8"
+                                ToolTip="Thêm trạm mới: nhập tên + mail, trạm hiện ngay danh sách/chat riêng/sảnh @tên"/>
+                        <Border x:Name="AddStationForm" Visibility="Collapsed" BorderBrush="#DDD9CE" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="Thêm trạm mới" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                <TextBlock Text="Tên trạm (1 từ, gọi @tên trong sảnh):" FontSize="12" Foreground="{StaticResource Muted}"/>
+                                <TextBox x:Name="NewStationName" Padding="8,6" Margin="0,4,0,8"/>
+                                <TextBlock Text="Mail đăng nhập trạm:" FontSize="12" Foreground="{StaticResource Muted}"/>
+                                <TextBox x:Name="NewStationMail" Padding="8,6" Margin="0,4,0,8"/>
+                                <TextBlock x:Name="AddStationError" TextWrapping="Wrap" Foreground="#B3261E" FontSize="12" Margin="0,0,0,8"/>
+                                <Button Content="Lưu trạm" Click="SaveStation_Click" Background="{StaticResource Accent}"/>
+                                <Button Content="Huỷ" Click="CancelStation_Click"/>
+                            </StackPanel>
+                        </Border>
+                        <StackPanel x:Name="StationList"/>
+                    </StackPanel>
+                </ScrollViewer>
+                <StackPanel Grid.Row="2">
+                    <Button x:Name="DeleteStationButton" Content="Xoá trạm tự thêm đang chọn" Click="DeleteStation_Click" Visibility="Collapsed" Margin="0,6,0,0"/>
+                    <Button x:Name="ClearCookieButton" Content="Xoá cookie trạm đang chọn" Click="ClearCookie_Click" Margin="0,4,0,0"
+                            ToolTip="Xoá file cookie hồ sơ gốc của trạm đang chọn trong Hub, đăng nhập lại từ đầu. Không đụng trạm khác."/>
+                </StackPanel>
+            </Grid>
         </Border>
 
         <!-- Giữa: chat -->
@@ -146,6 +149,14 @@
                     <TextBlock Text="URL latest.json GitHub Releases (điền 1 lần):" FontSize="12" Foreground="{StaticResource Muted}"/>
                     <TextBox x:Name="UpdateUrlBox" Padding="8,6" Margin="0,4,0,8" TextWrapping="Wrap"/>
                     <Button Content="Lưu URL cập nhật + kiểm bản mới" Click="SaveUpdateUrl_Click"/>
+                    <Separator Margin="0,8,0,10"/>
+                    <TextBlock Text="Trạng thái thật từng đường (v21)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
+                    <TextBlock x:Name="HallStatusText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
+                    <Button Content="Sửa sảnh: đăng nhập trạm chưa có phiên" Click="FixHall_Click" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="HermesStatusText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
+                    <Button Content="Sửa Hermes: bật API 1 chạm" Click="FixHermes_Click" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="UpdateLineText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
+                    <Button Content="Sửa cập nhật: kiểm / cập nhật GitHub" Click="FixUpdate_Click"/>
                     <Separator Margin="0,8,0,14"/>
                 </StackPanel>
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
