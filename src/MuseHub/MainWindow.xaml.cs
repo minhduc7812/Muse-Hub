@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, bool> _sessions = new();
     private readonly DispatcherTimer _refreshTimer = new() { Interval = TimeSpan.FromSeconds(10) };
     private string? _currentStation; // null = sảnh chung
+    private string _cardStation = "Chính"; // V15 thẻ hồ sơ khung trái
     private bool _webViewActive;
     private LibraryScan? _lastScan;
     private WebView2? _webView;
@@ -64,19 +65,66 @@ public partial class MainWindow : Window
     // ---------- trạm / đăng nhập ----------
     private void BuildStationList()
     {
+        // V15: 9 trạm gọn dưới thẻ hồ sơ — avatar tròn nhỏ + tên + phiên, bấm đổi thẻ/chat.
         foreach (var s in Stations.All)
         {
             var name = s.Name;
-            var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 12), Cursor = Cursors.Hand };
-            panel.Children.Add(new TextBlock { Text = $"● {s.Name}   {s.State}", FontWeight = FontWeights.SemiBold, FontSize = 14 });
-            panel.Children.Add(new TextBlock { Text = s.Role, Foreground = Brushes.Gray, FontSize = 12 });
-            var session = new TextBlock { Text = "○ Chưa đăng nhập", Foreground = Brushes.Gray, FontSize = 12, FontWeight = FontWeights.SemiBold };
+            var row = new Grid { Margin = new Thickness(0, 0, 0, 6), Cursor = Cursors.Hand };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var avatar = new Border
+            {
+                Width = 28, Height = 28, CornerRadius = new CornerRadius(14),
+                Background = new SolidColorBrush(Color.FromRgb(0xEF, 0xE9, 0xDC)),
+                Child = new TextBlock
+                {
+                    Text = ProfileCard.AvatarInitial(name), FontWeight = FontWeights.SemiBold,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                },
+            };
+            Grid.SetColumn(avatar, 0); row.Children.Add(avatar);
+            var texts = new StackPanel { Margin = new Thickness(8, 0, 0, 0) };
+            texts.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, FontSize = 14 });
+            var session = new TextBlock { Text = "○ Chưa đăng nhập", Foreground = Brushes.Gray, FontSize = 11 };
             _sessionLabels[name] = session;
-            panel.Children.Add(session);
-            panel.MouseLeftButtonUp += (_, _) => ShowStationChat(name);
-            StationList.Children.Add(panel);
+            texts.Children.Add(session);
+            Grid.SetColumn(texts, 1); row.Children.Add(texts);
+            row.ToolTip = s.Role;
+            row.MouseLeftButtonUp += (_, _) => ShowStationChat(name);
+            StationList.Children.Add(row);
         }
     }
+
+    // V15 thẻ hồ sơ: avatar/tên/is working/scheduled tasks của trạm đang chọn.
+    private void UpdateProfileCard()
+    {
+        var data = StationStatus.Load(_paths.DataDir).For(_cardStation);
+        var has = _sessions.TryGetValue(_cardStation, out var h) && h;
+        if (_cardStation == AiLocal.Station && _hermesPortOpen == true) has = true;
+        ProfileAvatar.Text = ProfileCard.AvatarInitial(_cardStation);
+        ProfileName.Text = _cardStation;
+        ProfileWorking.Text = ProfileCard.WorkingLabel(_cardStation, data, has);
+        ScheduledHeader.Text = ProfileCard.ScheduledHeader(data);
+        ScheduledList.Children.Clear();
+        foreach (var line in ProfileCard.ScheduledLines(data))
+        {
+            var parts = line.Split('\n');
+            var item = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+            item.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
+            item.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var clock = new TextBlock { Text = "◷", FontSize = 20, Foreground = Brushes.Gray };
+            Grid.SetColumn(clock, 0); item.Children.Add(clock);
+            var texts = new StackPanel();
+            texts.Children.Add(new TextBlock { Text = parts[0], FontSize = 14, TextWrapping = TextWrapping.Wrap });
+            if (parts.Length > 1)
+                texts.Children.Add(new TextBlock { Text = parts[1], FontSize = 12, Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap });
+            Grid.SetColumn(texts, 1); item.Children.Add(texts);
+            ScheduledList.Children.Add(item);
+        }
+    }
+
+    private void EditProfile_Click(object sender, RoutedEventArgs e) => OpenDataDir_Click(sender, e);
+    private void ProfileLogin_Click(object sender, RoutedEventArgs e) => ShowStationChat(_cardStation);
 
     private void RefreshSessionStatus()
     {
@@ -101,6 +149,7 @@ public partial class MainWindow : Window
         _ = RefreshLocalPortAsync();
         UpdateStationStatusPanel();
         UpdateRealStatus();
+        UpdateProfileCard();
     }
 
     // V14 trạng thái thật từng đường + nút sửa 1 chạm.
@@ -140,7 +189,7 @@ public partial class MainWindow : Window
                 return;
             }
         }
-        StatusText.Text = "Chưa thấy gói bat-api-hermes cạnh MuseHub.exe — giải nén nguyên gói Hub v14, chạy bat-api-hermes\\BAM-DUP-BAT-API-HERMES.bat 1 lần.";
+        StatusText.Text = "Chưa thấy gói bat-api-hermes cạnh MuseHub.exe — giải nén nguyên gói Hub v15, chạy bat-api-hermes\\BAM-DUP-BAT-API-HERMES.bat 1 lần.";
         ShowStationChat(AiLocal.Station);
     }
 
@@ -293,6 +342,7 @@ public partial class MainWindow : Window
     private void ShowHall()
     {
         _currentStation = null;
+        UpdateProfileCard();
         ChatTitle.Text = "Tổng quan — khung chat chung";
         ChatSubtitle.Text = "Sảnh chung thẳng qua muse.ai từng trạm, không qua Telegram: 1 tin Cậu tự điền + tự gửi vào chat từng trạm đã đăng nhập, trả lời mới hiện về đây mỗi 10 giây. @têntrạm gọi đích danh, không @ là @tatca.";
         UpdateStationStatusPanel();
@@ -305,6 +355,8 @@ public partial class MainWindow : Window
     private async Task ShowStationChatAsync(string station, string? draftToFill)
     {
         _currentStation = station;
+        _cardStation = station;
+        UpdateProfileCard();
         var isLocal = station == AiLocal.Station;
         ChatTitle.Text = isLocal ? "Local — Hermes nối thẳng tại máy" : $"{station} — khung chat riêng";
         ChatSubtitle.Text = isLocal

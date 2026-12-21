@@ -280,12 +280,12 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v14 phiên bản hiện tại 14.0.0", Updater.CurrentVersion == "14.0.0");
+    Check("v15 phiên bản hiện tại 15.0.0", Updater.CurrentVersion == "15.0.0");
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
     Check("v10 so phiên bản 10.0.1 mới hơn 10.0.0", Updater.IsNewer("10.0.1", "10.0.0"));
-    Check("v14 v15 mới hơn", Updater.IsNewer("v15.0.0"));
-    Check("v14 13.0.0 không mới hơn 14.0.0", !Updater.IsNewer("13.0.0"));
+    Check("v15 v16 mới hơn", Updater.IsNewer("v16.0.0"));
+    Check("v15 14.0.0 không mới hơn 15.0.0", !Updater.IsNewer("14.0.0"));
     Check("v10 9.9.9 không mới hơn 10.0.0", !Updater.IsNewer("9.9.9", "10.0.0"));
     Check("v10 bằng nhau không mới", !Updater.IsNewer("10.0.0", "10.0.0"));
     var sha = Updater.Sha256Hex(System.Text.Encoding.UTF8.GetBytes("muse-hub"));
@@ -399,6 +399,24 @@ try
     Check("v14 trạng thái GitHub bản mới/lỗi", RealStatus.UpdateLine("14.0.0", "15.0.0").Contains("15.0.0") && RealStatus.UpdateLine("14.0.0", null, "404").Contains("CHƯA ĐẠT"));
     Check("v14 URL GitHub thật mặc định", RealStatus.DefaultUpdateUrl.Contains("github.com/minhduc7812/Muse-Hub"));
 
+
+    // V15 thẻ hồ sơ khung trái + scheduled tasks trường lich/lịch
+    Check("v15 avatar chữ đầu trạm", ProfileCard.AvatarInitial("Ember") == "E" && ProfileCard.AvatarInitial("Chính") == "C");
+    var lichDir = Path.Combine(tmp, "lich"); Directory.CreateDirectory(lichDir);
+    File.WriteAllText(StationStatus.FilePath(lichDir),
+        "{\"tram\":{\"Ember\":{\"trangThai\":\"is working\",\"lich\":[{\"ten\":\"Nhịp tim Ember\",\"chiTiet\":\"in 3 min · Every 5 minutes\"},{\"ten\":\"Gác listener Telegram Ember 15 phút\",\"chiTiet\":\"in 14 min\"}]},\"Milo\":{\"lịch\":[\"Ký lô 42\"]}}}");
+    var lichData = StationStatus.Load(lichDir);
+    Check("v15 đọc lich 2 scheduled tasks Ember", lichData.For("Ember").Scheduled.Count == 2
+        && lichData.For("Ember").Scheduled[0].Name == "Nhịp tim Ember");
+    Check("v15 đọc trường lịch có dấu", lichData.For("Milo").Scheduled.Count == 1);
+    Check("v15 thiếu lich hiện 0 scheduled tasks", ProfileCard.ScheduledHeader(lichData.For("Quan")) == "0 scheduled tasks"
+        && ProfileCard.ScheduledLines(lichData.For("Quan")).Count == 0);
+    Check("v15 header + dòng scheduled như ảnh", ProfileCard.ScheduledHeader(lichData.For("Ember")) == "2 scheduled tasks"
+        && ProfileCard.ScheduledLines(lichData.For("Ember"))[0].Contains("Every 5 minutes"));
+    Check("v15 is working theo trangThai", ProfileCard.WorkingLabel("Ember", lichData.For("Ember"), false).Contains("is working"));
+    Check("v15 idle khi đóng băng chưa phiên", ProfileCard.WorkingLabel("Rocky", StationStatusData.Empty, false).Contains("idle"));
+    Check("v15 is working khi đang thức có phiên", ProfileCard.WorkingLabel("Beacon", StationStatusData.Empty, true).Contains("is working"));
+    Check("v15 mẫu trạng thái có lich Ember", StationStatus.SampleJson().Contains("\"lich\""));
 
 }
 finally

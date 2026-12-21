@@ -1,35 +1,7 @@
-# Muse Hub — repo phát hành + tự cập nhật
+# Muse Hub v15 — thẻ hồ sơ trạm khung trái
 
-App native Windows quản lý nhiều trạm Muse. Từ v10 app tự kiểm bản mới
-GitHub Releases, bấm 1 lần **Cập nhật Muse Hub** là tự tải, kiểm SHA-256,
-sao lưu bản cũ `.old`, thay bản mới, khởi động lại. Cậu không tải từng tệp nữa.
-
-## Cậu làm 1 lần duy nhất
-1. Đăng nhập GitHub, tạo repo mới tên `muse-hub` (riêng tư hoặc công khai).
-2. Đẩy thư mục này lên repo đó (Quản gia làm giúp khi có quyền/đăng nhập).
-3. Trong Muse Hub, khung phải mục Cập nhật: điền URL
-   `https://github.com/minhduc7812/Muse-Hub/releases/latest/download/latest.json`
-   rồi bấm **Lưu URL cập nhật + kiểm bản mới**.
-   - Repo riêng tư: app cần token đọc Releases, điền `UpdateToken` trong
-     `%LOCALAPPDATA%\MuseHub\data\settings.json` (không gửi token qua chat).
-   - Repo công khai: không cần token.
-
-## Phát hành bản mới (Quản gia)
-`./phat-hanh.sh 10.1.0` hoặc `.\phat-hanh.ps1 10.1.0` — gắn tag `v10.1.0`,
-GitHub Actions trên windows-latest tự test, build WPF win-x64, đóng
-exe + zip + latest.json + SHA256, tạo Release. App tại máy Cậu tự thấy bản mới.
-
-## Trạm
-9 trạm Chính/Quan/Beacon/Ember/Milo/Rocky/PA2/TTS/Local (v11: bỏ Video,
-đổi thành PA2 vì Video nằm trong tài khoản PA2; v14: thêm trạm Chính
-mail minhduc7812@gmail.com, sảnh gọi @chinh, sảnh thẳng muse.ai từng
-trạm không qua Telegram, trạng thái thật từng đường, bỏ tab lọc thừa,
-panel phải ẩn trường chưa có dữ liệu thật). Bản hiện tại 14.0.0.
-
-## Nguồn
-`src/MuseHub` (WPF), `src/MuseHub.Core` (logic + Updater), `src/MuseHub.Tests`.
-
-## AI Local
-Khung Local nhúng n8n http://127.0.0.1:5678 tại máy, kiểm cổng mở/đóng,
-nút mở Hermes qua bot Telegram. Hub chưa gửi lệnh thẳng Hermes khi chưa
-có API tại máy. Thanh cập nhật cố định đầu khung phải, luôn thấy.
+- Khung trái thay toàn bộ thành thẻ hồ sơ như ảnh Cậu: avatar tròn lớn, tên trạm, trạng thái **is working/idle**, hàng nút (sảnh chung / làm mới trạng thái / đăng nhập trạm), danh sách **scheduled tasks** của trạm đang chọn.
+- Scheduled tasks đọc trường `lich` (hoặc `lịch`/`scheduledTasks`) trong `%LOCALAPPDATA%\MuseHub\data\trang-thai-tram.json`: mảng object `{ "ten": "...", "chiTiet": "in 3 min · Every 5 minutes" }` hoặc mảng chuỗi. Thiếu trường hiện **0 scheduled tasks**. Mẫu kèm gói: `trang-thai-tram.mau.json` (Ember có 2 lịch ví dụ).
+- Dưới thẻ: danh sách 9 trạm gọn (Chính/Quan/Beacon/Ember/Milo/Rocky/PA2/TTS/Local) bấm đổi thẻ + mở chat riêng; trạng thái thật 3 đường + nút sửa giữ cuối khung trái.
+- Giữ nguyên v14: trạm Chính minhduc7812@gmail.com, sảnh chung thẳng muse.ai không Telegram, Local Hermes 8642, panel phải gọn chỉ dữ liệu thật, cập nhật GitHub.
+- is working: trường `trangThai` trong file trạng thái, hoặc có việc đang làm, hoặc trạm đang thức + đã có phiên; còn lại idle.

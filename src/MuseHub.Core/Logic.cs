@@ -471,11 +471,37 @@ public static class ChatTabs
 /// <summary>V8/V14: trạng thái hoạt động trạm đang mở ở panel phải.
 /// Đọc %LOCALAPPDATA%\MuseHub\data\trang-thai-tram.json nếu có; trường chưa có
 /// dữ liệu thật ẩn hẳn, không placeholder, không bịa số.</summary>
+public sealed record ScheduledTask(string Name, string? Detail);
+
 public sealed record StationStatusData(
     string? Ram, string? Gpu, string? TokenMienPhiTuan, string? TokenBoSung,
-    string? TienTrinh, string? TinHieuCuoi, string? ViecChoPhan)
+    string? TienTrinh, string? TinHieuCuoi, string? ViecChoPhan,
+    IReadOnlyList<ScheduledTask>? Lich = null, string? TrangThai = null)
 {
     public static readonly StationStatusData Empty = new(null, null, null, null, null, null, null);
+    public IReadOnlyList<ScheduledTask> Scheduled => Lich ?? Array.Empty<ScheduledTask>();
+}
+
+/// <summary>V15 thẻ hồ sơ trạm khung trái như ảnh Cậu: avatar tròn, tên,
+/// is working/idle, scheduled tasks đọc trường lich/lịch trong trang-thai-tram.json.</summary>
+public static class ProfileCard
+{
+    public static string AvatarInitial(string station)
+        => Stations.IsValid(station) ? station[..1].ToUpperInvariant() : "?";
+    public static bool IsWorking(string station, StationStatusData data, bool hasSession)
+    {
+        var t = (data.TrangThai ?? "").ToLowerInvariant();
+        if (t.Contains("working") || t.Contains("đang làm") || t.Contains("dang lam")) return true;
+        if (t.Contains("idle") || t.Contains("nghỉ") || t.Contains("đóng băng")) return false;
+        if (!string.IsNullOrWhiteSpace(data.TienTrinh)) return true;
+        var state = Stations.All.FirstOrDefault(x => x.Name == station).State;
+        return hasSession && state == "Đang thức";
+    }
+    public static string WorkingLabel(string station, StationStatusData data, bool hasSession)
+        => IsWorking(station, data, hasSession) ? "⌘ is working" : "○ idle";
+    public static string ScheduledHeader(StationStatusData data) => $"{data.Scheduled.Count} scheduled tasks";
+    public static IReadOnlyList<string> ScheduledLines(StationStatusData data)
+        => data.Scheduled.Select(x => string.IsNullOrWhiteSpace(x.Detail) ? x.Name : $"{x.Name}\n{x.Detail}").ToList();
 }
 
 public sealed record StationStatusFile(bool FileExists, string? CapNhatLuc,
@@ -543,12 +569,48 @@ public static class StationStatus
                         Str(o, "tokenBoSung", "token_bo_sung", "tokenExtra"),
                         Str(o, "tienTrinh", "tien_trinh", "nhiemVu", "progress"),
                         Str(o, "tinHieuCuoi", "tin_hieu_cuoi", "lastSignal"),
-                        Str(o, "viecChoPhan", "viec_cho_phan", "pending"));
+                        Str(o, "viecChoPhan", "viec_cho_phan", "pending"),
+                        ParseLich(o),
+                        Str(o, "trangThai", "trang_thai", "status", "working"));
                 }
             }
             return new StationStatusFile(true, capNhat, tram);
         }
         catch { return StationStatusFile.Missing; }
+    }
+
+    /// <summary>V15: trường lich/lịch/scheduledTasks — mảng chuỗi hoặc object {ten, chiTiet}.</summary>
+    private static IReadOnlyList<ScheduledTask> ParseLich(JsonElement o)
+    {
+        foreach (var prop in o.EnumerateObject())
+        {
+            if (!new[] { "lich", "lịch", "scheduledTasks", "scheduled_tasks", "tasks" }
+                .Any(k => string.Equals(prop.Name, k, StringComparison.OrdinalIgnoreCase))) continue;
+            var list = new List<ScheduledTask>();
+            if (prop.Value.ValueKind == JsonValueKind.String)
+            {
+                var one = prop.Value.GetString();
+                if (!string.IsNullOrWhiteSpace(one)) list.Add(new ScheduledTask(one.Trim(), null));
+            }
+            else if (prop.Value.ValueKind == JsonValueKind.Array)
+                foreach (var item in prop.Value.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String)
+                    {
+                        var n = item.GetString();
+                        if (!string.IsNullOrWhiteSpace(n)) list.Add(new ScheduledTask(n.Trim(), null));
+                    }
+                    else if (item.ValueKind == JsonValueKind.Object)
+                    {
+                        var n = Str(item, "ten", "name", "title", "viec");
+                        if (n is null) continue;
+                        var detail = Str(item, "chiTiet", "detail", "cadence", "every", "lanKe", "next", "in", "moTa");
+                        list.Add(new ScheduledTask(n, detail));
+                    }
+                }
+            return list;
+        }
+        return Array.Empty<ScheduledTask>();
     }
 
     /// <summary>V14 panel phải: chỉ hiện trường có dữ liệu thật. Trường chưa có
@@ -616,7 +678,7 @@ public static class StationStatus
           "viecChoPhan": "ví dụ: không có"
         },
         "Beacon": { "ram": "", "gpu": "", "tokenMienPhiTuan": "", "tokenBoSung": "", "tienTrinh": "", "tinHieuCuoi": "", "viecChoPhan": "" },
-        "Ember": { "ram": "", "gpu": "", "tokenMienPhiTuan": "", "tokenBoSung": "", "tienTrinh": "", "tinHieuCuoi": "", "viecChoPhan": "" },
+        "Ember": { "ram": "", "gpu": "", "tokenMienPhiTuan": "", "tokenBoSung": "", "tienTrinh": "", "tinHieuCuoi": "", "viecChoPhan": "", "trangThai": "is working", "lich": [ { "ten": "ví dụ: Nhịp tim Ember trên kênh riêng cố định", "chiTiet": "in 3 min · Every 5 minutes" }, { "ten": "ví dụ: Gác listener Telegram Ember 15 phút", "chiTiet": "in 14 min" } ] },
         "Milo": { "ram": "", "gpu": "", "tokenMienPhiTuan": "", "tokenBoSung": "", "tienTrinh": "", "tinHieuCuoi": "", "viecChoPhan": "" },
         "Rocky": { "ram": "", "gpu": "", "tokenMienPhiTuan": "", "tokenBoSung": "", "tienTrinh": "", "tinHieuCuoi": "", "viecChoPhan": "" },
         "PA2": { "ram": "", "gpu": "", "tokenMienPhiTuan": "", "tokenBoSung": "", "tienTrinh": "", "tinHieuCuoi": "", "viecChoPhan": "" },
@@ -632,7 +694,7 @@ public static class StationStatus
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "14.0.0";
+    public const string CurrentVersion = "15.0.0";
     public const string PlaceholderUrl = "https://github.com/CHUA-DIEN-TEN/muse-hub/releases/latest/download/latest.json";
     public static bool IsPlaceholderUrl(string? url) =>
         string.IsNullOrWhiteSpace(url) || url.Contains("CHUA-DIEN-TEN", StringComparison.OrdinalIgnoreCase);
