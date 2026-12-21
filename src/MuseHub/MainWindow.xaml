@@ -27,9 +27,9 @@
                         <Button Content="✎" Width="34" Height="34" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                                 Click="EditProfile_Click" ToolTip="Mở thư mục data sửa trang-thai-tram.json (lịch/trạng thái trạm)"/>
                     </Grid>
-                    <TextBlock x:Name="ProfileName" Text="Chính" FontSize="28" FontWeight="SemiBold"
+                    <TextBlock x:Name="ProfileName" Text="Quan" FontSize="28" FontWeight="SemiBold"
                                HorizontalAlignment="Center" Foreground="{StaticResource Ink}"/>
-                    <TextBlock x:Name="ProfileMail" Text="minhduc7812@gmail.com" FontSize="13" HorizontalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,2,0,0"/>
+                    <TextBlock x:Name="ProfileMail" Text="tongquan7812@outlook.com.vn" FontSize="13" HorizontalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,2,0,0"/>
                     <TextBlock x:Name="ProfileWorking" Text="○ idle" FontSize="14" HorizontalAlignment="Center"
                                Foreground="{StaticResource Muted}" Margin="0,4,0,14"/>
                     <!-- Hàng nút như ảnh: danh sách / trạng thái thật / phiên -->

@@ -22,7 +22,7 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, bool> _sessions = new();
     private readonly DispatcherTimer _refreshTimer = new() { Interval = TimeSpan.FromSeconds(10) };
     private string? _currentStation; // null = sảnh chung
-    private string _cardStation = "Chính"; // V15 thẻ hồ sơ khung trái
+    private string _cardStation = "Quan"; // V15 thẻ hồ sơ khung trái
     private bool _webViewActive;
     private LibraryScan? _lastScan;
     private WebView2? _webView;
@@ -54,7 +54,7 @@ public partial class MainWindow : Window
         EnsureStatusSample();
         SeedHallIfEmpty();
         ShowHall();
-        if (legacyCleared) StatusText.Text = "V19 đã gỡ PA2 + xoá cookie/phiên minhduc7812@gmail.com (Chính) + daominhduc7812@gmail.com (PA2 cũ). Chính chưa đăng nhập, Quan giữ nguyên.";
+        if (legacyCleared) StatusText.Text = "V20 đã gỡ Chính + PA2, xoá file cookie hồ sơ minhduc7812@gmail.com + daominhduc7812@gmail.com. Quan giữ nguyên.";
         _settings = HubSettings.Load(_paths.SettingsFile);
         LibraryRootBox.Text = _settings.LibraryRoot ?? _paths.DefaultLibrary;
         UpdateUrlBox.Text = string.IsNullOrWhiteSpace(_settings.UpdateLatestUrl) || Updater.IsPlaceholderUrl(_settings.UpdateLatestUrl)
@@ -164,7 +164,7 @@ public partial class MainWindow : Window
         if (MessageBox.Show($"Xoá trạm tự thêm {name} khỏi Hub? Hồ sơ đăng nhập/chat tại máy giữ nguyên.",
                 "Muse Hub", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         CustomStationStore.Remove(_paths.CustomStationsFile, name);
-        _cardStation = "Chính"; _currentStation = null;
+        _cardStation = "Quan"; _currentStation = null;
         BuildStationList(); ShowHall(); RefreshSessionStatus();
         StatusText.Text = $"Đã xoá trạm {name} khỏi danh sách Hub.";
     }

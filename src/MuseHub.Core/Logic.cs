@@ -14,10 +14,9 @@ public static class Stations
     private static readonly List<CustomStation> _custom = new();
     public static IReadOnlyList<CustomStation> Custom => _custom;
     public static bool IsCustom(string? name) => name is not null && _custom.Any(c => c.Name == name);
-    /// <summary>Mail đăng nhập trạm hiện dưới tên: Chính/Quan/PA2 chốt 21/12, trạm tự thêm theo form.</summary>
+    /// <summary>Mail đăng nhập trạm hiện dưới tên, trạm tự thêm theo form.</summary>
     public static string MailFor(string? name) => name switch
     {
-        "Chính" => "minhduc7812@gmail.com",
         "Quan" => "tongquan7812@outlook.com.vn",
         "TTS" => "daoduc7812@gmail.com",
         "Beacon" => "ducdao7812@outlook.com.vn",
@@ -38,15 +37,16 @@ public static class Stations
         if (n.Length == 0) return "Chưa nhập tên trạm.";
         if (n.Any(char.IsWhiteSpace) || n.Contains('@')) return "Tên trạm 1 từ, không khoảng trắng/@ để gọi @tên trong sảnh.";
         if (Canonical(n) is not null) return $"Đã có trạm {Canonical(n)} rồi.";
+        if (string.Equals(StripDiacritics(n), "Chinh", StringComparison.OrdinalIgnoreCase) || string.Equals(n, "PA2", StringComparison.OrdinalIgnoreCase)) return "Trạm này đã bỏ theo phán Cậu.";
         var m = (mail ?? "").Trim();
         if (!Regex.IsMatch(m, @"^[^@\s]+@[^@\s]+\.[^@\s]+$")) return "Mail chưa đúng dạng ten@domain.";
+        if (string.Equals(m, "minhduc7812@gmail.com", StringComparison.OrdinalIgnoreCase) || string.Equals(m, "daominhduc7812@gmail.com", StringComparison.OrdinalIgnoreCase)) return "Mail này đã bỏ cookie khỏi Hub theo phán Cậu.";
         return null;
     }
     public static (string Name, string Role, string State)[] All =>
         Defaults.Concat(_custom.Select(c => (c.Name, $"Trạm tự thêm · {c.Mail}", "Cần đăng nhập"))).ToArray();
     private static readonly (string Name, string Role, string State)[] Defaults =
     {
-        ("Chính", "Trạm chính · minhduc7812@gmail.com", "Cần đăng nhập"),
         ("Quan", "Điều phối · báo cáo · tongquan7812@outlook.com.vn", "Đang thức"),
         ("Beacon", "Dịch Mao Sơn Quỷ Vương", "Đang thức"),
         ("Ember", "Tải nguồn · dịch Âm Gian", "Đang thức"),
@@ -56,7 +56,7 @@ public static class Stations
         ("Local", "AI Local · Hermes/n8n", "Đang thức"),
     };
     public static bool IsValid(string? name) => name is not null && All.Any(s => s.Name == name);
-    /// <summary>Chuẩn hoá tên trạm không phân biệt hoa thường/dấu: @ember/@EMBER -> Ember, @chinh/@Chính -> Chính.</summary>
+    /// <summary>Chuẩn hoá tên trạm không phân biệt hoa thường/dấu: @ember/@EMBER -> Ember, @quan -> Quan.</summary>
     public static string? Canonical(string? name)
         => name is null ? null : All.FirstOrDefault(s => string.Equals(
             StripDiacritics(s.Name), StripDiacritics(name.Trim()), StringComparison.OrdinalIgnoreCase)).Name;
@@ -128,12 +128,14 @@ public static class CustomStationStore
         var list = Load(file); list.Add(new CustomStation(name.Trim(), mail.Trim()));
         Save(file, list); Stations.SetCustom(list); return null;
     }
-    /// <summary>V19: gỡ PA2/daominhduc7812 khỏi trạm tự thêm (lỗi PA2 còn 9 trạm).</summary>
+    /// <summary>V20: gỡ Chính/minhduc7812 + PA2/daominhduc7812 khỏi trạm tự thêm.</summary>
     public static bool RemoveLegacyPa2(string file)
     {
         var list = Load(file);
         var kept = list.Where(c => !string.Equals(c.Name, "PA2", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(c.Mail, "daominhduc7812@gmail.com", StringComparison.OrdinalIgnoreCase)).ToList();
+            && !string.Equals(Stations.StripDiacritics(c.Name), "Chinh", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(c.Mail, "daominhduc7812@gmail.com", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(c.Mail, "minhduc7812@gmail.com", StringComparison.OrdinalIgnoreCase)).ToList();
         if (kept.Count == list.Count) return false;
         Save(file, kept); Stations.SetCustom(kept); return true;
     }
@@ -240,7 +242,7 @@ public static class CookieCleaner
 {
     public static readonly string[] BlockedSessionMails = { "minhduc7812@gmail.com", "daominhduc7812@gmail.com" };
     public static readonly string[] LegacyStationsToClear = { "Chính", "PA2" };
-    public static string MarkerFile(string root) => Path.Combine(root, "data", "da-xoa-cookie-v19.json");
+    public static string MarkerFile(string root) => Path.Combine(root, "data", "da-xoa-cookie-v20.json");
     public static string[] DirsFor(string root, string station)
     {
         var name = (station ?? "").Trim();
@@ -273,7 +275,7 @@ public static class CookieCleaner
         Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
         File.WriteAllText(marker, JsonSerializer.Serialize(new
         {
-            version = "19.0.0", cleared = LegacyStationsToClear, mails = BlockedSessionMails,
+            version = "20.0.0", cleared = LegacyStationsToClear, mails = BlockedSessionMails,
             time = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
         }, new JsonSerializerOptions { WriteIndented = true }));
         return true;
@@ -809,7 +811,6 @@ public static class StationStatus
     {
       "capNhatLuc": "2026-12-21 10:00",
       "tram": {
-        "Chính": { "ram": "", "gpu": "", "tokenMienPhiTuan": "", "tokenBoSung": "", "tienTrinh": "", "tinHieuCuoi": "", "viecChoPhan": "" },
         "Quan": {
           "ram": "ví dụ: dùng 6.1/8.0 GB (76%)",
           "gpu": "ví dụ: dùng chung RAM",
@@ -835,7 +836,7 @@ public static class StationStatus
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "19.0.0";
+    public const string CurrentVersion = "20.0.0";
     public const string PlaceholderUrl = "https://github.com/CHUA-DIEN-TEN/muse-hub/releases/latest/download/latest.json";
     public static bool IsPlaceholderUrl(string? url) =>
         string.IsNullOrWhiteSpace(url) || url.Contains("CHUA-DIEN-TEN", StringComparison.OrdinalIgnoreCase);

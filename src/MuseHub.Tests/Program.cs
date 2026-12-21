@@ -14,7 +14,7 @@ try
     var paths = new HubPaths(tmp);
 
     // 1. Đăng nhập: profile giả lập
-    Check("v17 8 trạm đủ không PA2", Stations.All.Length == 8 && !Stations.All.Any(x=>x.Name=="PA2"));
+    Check("v20 7 trạm đủ không Chính/PA2", Stations.All.Length == 7 && !Stations.All.Any(x=>x.Name=="Chính") && !Stations.All.Any(x=>x.Name=="PA2"));
     Check("trạm lạ bị chặn", !Stations.IsValid("../evil") && !Stations.IsValid("Quan2"));
     Check("chưa có profile -> chưa đăng nhập", !SessionChecker.Check(paths.ProfileDir("Quan")).HasSession);
     var cookies = Path.Combine(paths.ProfileDir("Quan"), "Default", "Network", "Cookies");
@@ -90,7 +90,7 @@ try
     hallQ.Append("Cậu", "@tatca báo cáo tiến độ", "cau");
     hallQ.Append("Beacon", "@Ember tin mẫu", "mau");
     var queue = HallQueue.Build(hallQ.Load());
-    Check("hàng đợi @Ember 1 + @tatca 9 = 10", queue.Count == 9);
+    Check("hàng đợi @Ember 1 + @tatca 7 = 8", queue.Count == 8);
     Check("draft bỏ @trạm giữ nội dung", HallQueue.PendingFor(queue, "Ember").Any(q => q.Draft == "dịch tiếp lô 2"));
     Check("tin mẫu không vào hàng đợi", queue.All(q => q.Draft != "tin mẫu"));
     Check("pending từng trạm tách riêng", HallQueue.PendingFor(queue, "Milo").Count == 1);
@@ -104,7 +104,7 @@ try
     var plan3 = HallQueue.PlanSend("@KhongCo alo");
     Check("v5 @trạm lạ -> không đích", !plan3.HasTarget);
     var plan4 = HallQueue.PlanSend("@tatca báo cáo");
-    Check("v5 @tatca đủ 8 trạm, trạm đầu Chính", plan4.HasTarget && plan4.Targets.Count == 8 && plan4.Targets[0] == "Chính");
+    Check("v20 @tatca đủ 7 trạm, trạm đầu Quan", plan4.HasTarget && plan4.Targets.Count == 7 && plan4.Targets[0] == "Quan");
     var plan5 = HallQueue.PlanSend("@Ember @Beacon chào");
     Check("v5 nhiều @ giữ thứ tự đích", plan5.Targets.SequenceEqual(new[] { "Ember", "Beacon" }) && plan5.Draft == "chào");
 
@@ -128,8 +128,8 @@ try
     Check("v6 @EmBeR lẫn hoa thường -> Ember", HallQueue.PlanSend("@EmBeR alo").Targets.SequenceEqual(new[] { "Ember" }));
     Check("v6 @ember draft giữ nội dung", HallQueue.PlanSend("@ember alo cậu").Draft == "alo cậu");
     Check("v6 mentions chữ thường canonical", ChatFilter.ExtractMentions("@ember @BEACON chào").SequenceEqual(new[] { "Ember", "Beacon" }));
-    Check("v6 @tatca chữ thường đủ 8 trạm", HallQueue.PlanSend("@tatca báo cáo").Targets.Count == 8);
-    Check("v6 @tấtcả có dấu đủ 8 trạm", HallQueue.PlanSend("@tấtcả báo cáo").Targets.Count == 8);
+    Check("v20 @tatca chữ thường đủ 7 trạm", HallQueue.PlanSend("@tatca báo cáo").Targets.Count == 7);
+    Check("v20 @tấtcả có dấu đủ 7 trạm", HallQueue.PlanSend("@tấtcả báo cáo").Targets.Count == 7);
     Check("v6 @TẤT CẢ tách chữ không tính tatca", HallQueue.PlanSend("@TẤT CẢ báo cáo").Targets.Count == 0);
     var planOnly = HallQueue.PlanSend("@ember");
     Check("v6 chỉ @ember: có đích, thiếu nội dung, không dispatch", planOnly.HasTarget && !planOnly.HasContent && !planOnly.CanDispatch && planOnly.Draft == "");
@@ -182,7 +182,7 @@ try
     Check("v8 không bịa số RAM/token khi thiếu", !quanLines.Any(l => l.Contains("GB") || l.Contains("%")));
     Check("v8 tiêu đề panel theo trạm", StationStatus.TitleFor("Quan") == "Trạng thái hoạt động — Quan" && StationStatus.TitleFor(null).Contains("sảnh chung"));
     var hallLines = StationStatus.LinesForHall(missing, new Dictionary<string,bool>{{"Quan",true},{"Ember",false}});
-    Check("v8 sảnh tổng đủ 8 trạm", hallLines.Count(l => l.StartsWith("●") || l.StartsWith("○")) == 8);
+    Check("v20 sảnh tổng đủ 7 trạm", hallLines.Count(l => l.StartsWith("●") || l.StartsWith("○")) == 7);
     Check("v8 sảnh Quan đã có phiên, Ember chưa", hallLines.Any(l => l.Contains("Quan: đã có phiên")) && hallLines.Any(l => l.Contains("Ember: chưa đăng nhập")));
     File.WriteAllText(StationStatus.FilePath(dataDir), "{\"capNhatLuc\":\"09:58 21/12/2026\",\"tram\":{\"quan\":{\"ram\":\"dùng 6.1/8.0 GB\",\"gpu\":\"dùng chung RAM\",\"tokenMienPhiTuan\":\"còn 62%\",\"tokenBoSung\":\"chưa nạp\",\"tienTrinh\":\"điều phối\",\"tinHieuCuoi\":\"09:58\",\"viecChoPhan\":\"không có\"},\"Ember\":{\"tienTrinh\":\"dịch Đại Tần lô 1\"}}}");
     var loaded8 = StationStatus.Load(dataDir);
@@ -193,7 +193,7 @@ try
     Check("v14 trạm có việc thật hiện việc, RAM thiếu ẩn", emberPartial.Any(l => l.Contains("dịch Đại Tần lô 1")) && !emberPartial.Any(l => l.Contains("RAM:")));
     File.WriteAllText(StationStatus.FilePath(dataDir), "{ hỏng json");
     Check("v8 file hỏng -> Missing không ném lỗi", !StationStatus.Load(dataDir).FileExists);
-    Check("v8 file mẫu đủ 8 trạm + trường", StationStatus.SampleJson().Contains("\"Chính\"") && StationStatus.SampleJson().Contains("\"Quan\"") && StationStatus.SampleJson().Contains("\"Local\"") && StationStatus.SampleJson().Contains("tokenMienPhiTuan"));
+    Check("v20 file mẫu đủ 7 trạm không Chính + trường", !StationStatus.SampleJson().Contains("\"Chính\"") && StationStatus.SampleJson().Contains("\"Quan\"") && StationStatus.SampleJson().Contains("\"Local\"") && StationStatus.SampleJson().Contains("tokenMienPhiTuan"));
     bool stThrew=false; try { StationStatus.LinesForStation("../evil", missing, false); } catch (ArgumentException) { stThrew=true; }
     Check("v8 trạm lạ bị chặn", stThrew);
 
@@ -251,8 +251,8 @@ try
 
 
     // V11: bỏ Video đổi thành PA2 (Video nằm trong tài khoản PA2)
-    Check("v14 8 trạm đúng thứ tự có Chính/PA2 không Video",
-        Stations.All.Select(s => s.Name).SequenceEqual(new[] { "Chính", "Quan", "Beacon", "Ember", "Milo", "Rocky", "TTS", "Local" }));
+    Check("v20 7 trạm đúng thứ tự không Chính/PA2/Video",
+        Stations.All.Select(s => s.Name).SequenceEqual(new[] { "Quan", "Beacon", "Ember", "Milo", "Rocky", "TTS", "Local" }));
     Check("v17 PA2 không còn trạm mặc định", Stations.Canonical("pa2") is null && !Stations.IsValid("PA2"));
     Check("v11 Video không còn là trạm", !Stations.IsValid("Video") && Stations.Canonical("video") is null);
     Check("v17 hồ sơ TTS đúng thư mục", paths.ProfileDir("TTS").EndsWith(Path.Combine("profiles", "TTS")));
@@ -280,11 +280,11 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v19 phiên bản hiện tại 19.0.0", Updater.CurrentVersion == "19.0.0");
+    Check("v20 phiên bản hiện tại 20.0.0", Updater.CurrentVersion == "20.0.0");
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
     Check("v10 so phiên bản 10.0.1 mới hơn 10.0.0", Updater.IsNewer("10.0.1", "10.0.0"));
-    Check("v19 mới hơn v18", Updater.IsNewer("v19.0.0", "18.0.0"));
+    Check("v20 mới hơn v19", Updater.IsNewer("v20.0.0", "19.0.0"));
     Check("v17 không mới hơn v18", !Updater.IsNewer("17.0.0"));
     Check("v10 9.9.9 không mới hơn 10.0.0", !Updater.IsNewer("9.9.9", "10.0.0"));
     Check("v10 bằng nhau không mới", !Updater.IsNewer("10.0.0", "10.0.0"));
@@ -361,17 +361,17 @@ try
     new HubSettings { TelegramBotToken = "123456789:AAEabcdefghijklmnopqrstuvwxyz0123456789" }.Save(setTg);
     Check("v13 settings giữ token tại máy", TelegramHall.IsValidToken(HubSettings.Load(setTg).TelegramBotToken));
 
-    // V14: thêm trạm Chính mail minhduc7812@gmail.com
-    Check("v14 Chính hợp lệ + mail trong mô tả", Stations.IsValid("Chính") && Stations.All[0].Role.Contains("minhduc7812@gmail.com"));
-    Check("v14 @chinh/@Chính/@CHINH nhận Chính", Stations.Canonical("chinh") == "Chính" && Stations.Canonical("Chính") == "Chính" && Stations.Canonical("CHINH") == "Chính");
-    Check("v14 sảnh @chinh đích Chính", HallQueue.PlanSend("@chinh kiểm tra").Targets.SequenceEqual(new[] { "Chính" }));
-    Check("v14 mention @chinh nhận diện", ChatFilter.ExtractMentions("@chinh chào").SequenceEqual(new[] { "Chính" }));
-    Check("v14 hồ sơ Chính riêng", paths.ProfileDir("Chính").EndsWith(Path.Combine("profiles", "Chính")) && WebViews.ProfileDir(tmp, "Chính").EndsWith(Path.Combine("profiles-webview2", "Chính")));
-    Check("v14 chat riêng Chính tách file", paths.ChatFile("Chính").EndsWith("chat-chính.json"));
-    Check("v14 khung Chính muse.ai", WebViews.UrlFor("Chính") == WebViews.MuseUrl && WebViews.IsValidView("Chính"));
-    Check("v14 phiên Chính kiểm riêng chưa đăng nhập", !SessionChecker.CheckStation(tmp, "Chính").HasSession);
-    Check("v14 file mẫu trạng thái có Chính", StationStatus.SampleJson().Contains("\"Chính\""));
-    Check("v14 @tatca gồm Chính", HallQueue.PlanSend("@tatca báo cáo").Targets.Contains("Chính"));
+    // V20: bỏ trạm Chính minhduc7812 khỏi mặc định + tự thêm + sảnh
+    Check("v20 Chính không hợp lệ", !Stations.IsValid("Chính"));
+    Check("v20 @chinh không nhận", Stations.Canonical("chinh") is null && Stations.Canonical("CHINH") is null);
+    Check("v20 sảnh @chinh không đích", HallQueue.PlanSend("@chinh kiểm tra").Targets.Count == 0);
+    Check("v20 mention @chinh không nhận diện", ChatFilter.ExtractMentions("@chinh chào").Count == 0);
+    Check("v20 thêm lại Chính bị chặn", Stations.ValidateCustom("Chính", "x@example.com") is not null);
+    Check("v20 thêm mail minhduc7812 bị chặn", Stations.ValidateCustom("Nova2", "minhduc7812@gmail.com") is not null);
+    Check("v20 khung Chính không hợp lệ", !WebViews.IsValidView("Chính"));
+    Check("v20 file mẫu trạng thái không Chính", !StationStatus.SampleJson().Contains("\"Chính\""));
+    Check("v20 @tatca không gồm Chính", !HallQueue.PlanSend("@tatca báo cáo").Targets.Contains("Chính"));
+    Check("v20 Quan đầu danh sách", Stations.All[0].Name == "Quan");
 
     // V14 sảnh thẳng muse.ai (DOM giả lập, không Telegram/token)
     var sendScript = MuseHall.BuildSendScript("alo \"500\" anh em");
@@ -387,21 +387,21 @@ try
     Check("v14 chống trùng mốc cũ, giữ tin mới lặp thật", dedupe.Count == 2 && dedupe.All(m => m.Sender == "Ember" && m.Kind == "claim"));
     var dedupe2 = MuseHall.DedupeReplies("Ember", new[] { "CLAIM mới", "CLAIM mới" }, null, dedupe);
     Check("v14 chống trùng tin đã vào sảnh", dedupe2.Count == 0);
-    Check("v14 đích sảnh không @ = @tatca 8 trạm", MuseHall.TargetsFor("họp").Targets.Count == 8 && MuseHall.TargetsFor("họp").Draft == "họp");
-    Check("v14 đích sảnh @chinh + nội dung", MuseHall.TargetsFor("@chinh alo").Targets.SequenceEqual(new[] { "Chính" }) && MuseHall.TargetsFor("@chinh alo").Draft == "alo");
-    Check("v14 tóm tắt ghi rõ chưa đăng nhập", MuseHall.DescribeResults(new[] { ("Chính", "login"), ("Ember", "sent") }).Contains("CHƯA ĐĂNG NHẬP"));
+    Check("v20 đích sảnh không @ = @tatca 7 trạm", MuseHall.TargetsFor("họp").Targets.Count == 7 && MuseHall.TargetsFor("họp").Draft == "họp");
+    Check("v20 đích sảnh @quan + nội dung", MuseHall.TargetsFor("@quan alo").Targets.SequenceEqual(new[] { "Quan" }) && MuseHall.TargetsFor("@quan alo").Draft == "alo");
+    Check("v14 tóm tắt ghi rõ chưa đăng nhập", MuseHall.DescribeResults(new[] { ("Quan", "login"), ("Ember", "sent") }).Contains("CHƯA ĐĂNG NHẬP"));
     // V14 trạng thái thật từng đường
     var sessAll = Stations.All.ToDictionary(x => x.Name, _ => true);
     Check("v14 trạng thái sảnh đạt đủ phiên", RealStatus.HallLine(sessAll).Contains("ĐẠT"));
-    sessAll["Chính"] = false;
-    Check("v14 trạng thái sảnh chưa đạt nêu Chính", RealStatus.HallLine(sessAll).Contains("CHƯA ĐẠT") && RealStatus.HallLine(sessAll).Contains("Chính"));
+    sessAll["Quan"] = false;
+    Check("v20 trạng thái sảnh chưa đạt nêu Quan", RealStatus.HallLine(sessAll).Contains("CHƯA ĐẠT") && RealStatus.HallLine(sessAll).Contains("Quan"));
     Check("v14 trạng thái Hermes đạt/chưa đạt", RealStatus.HermesLine(true, true).Contains("ĐẠT") && RealStatus.HermesLine(false, false).Contains("CHƯA ĐẠT"));
     Check("v14 trạng thái GitHub bản mới/lỗi", RealStatus.UpdateLine("14.0.0", "15.0.0").Contains("15.0.0") && RealStatus.UpdateLine("14.0.0", null, "404").Contains("CHƯA ĐẠT"));
     Check("v14 URL GitHub thật mặc định", RealStatus.DefaultUpdateUrl.Contains("github.com/minhduc7812/Muse-Hub"));
 
 
     // V15 thẻ hồ sơ khung trái + scheduled tasks trường lich/lịch
-    Check("v15 avatar chữ đầu trạm", ProfileCard.AvatarInitial("Ember") == "E" && ProfileCard.AvatarInitial("Chính") == "C");
+    Check("v15 avatar chữ đầu trạm", ProfileCard.AvatarInitial("Ember") == "E" && ProfileCard.AvatarInitial("Quan") == "Q");
     var lichDir = Path.Combine(tmp, "lich"); Directory.CreateDirectory(lichDir);
     File.WriteAllText(StationStatus.FilePath(lichDir),
         "{\"tram\":{\"Ember\":{\"trangThai\":\"is working\",\"lich\":[{\"ten\":\"Nhịp tim Ember\",\"chiTiet\":\"in 3 min · Every 5 minutes\"},{\"ten\":\"Gác listener Telegram Ember 15 phút\",\"chiTiet\":\"in 14 min\"}]},\"Milo\":{\"lịch\":[\"Ký lô 42\"]}}}");
@@ -422,7 +422,7 @@ try
     var customFile = Path.Combine(tmp, "data", "tram-tuy-chinh.json");
     Check("v16 mail Quan tongquan7812", Stations.MailFor("Quan") == "tongquan7812@outlook.com.vn");
     Check("v17 PA2 không mail mặc định", Stations.MailFor("PA2") == "");
-    Check("v16 Chính đầu danh sách mail minhduc7812", Stations.All[0].Name == "Chính" && Stations.All[0].Role.Contains("minhduc7812@gmail.com"));
+    Check("v20 Quan đầu danh sách mail tongquan7812", Stations.All[0].Name == "Quan" && Stations.All[0].Role.Contains("tongquan7812@outlook.com.vn"));
     Check("v16 thêm trạm đạt", CustomStationStore.Add(customFile, "Nova", "nova@example.com") is null);
     Check("v16 trạm mới hiện danh sách + IsCustom", Stations.All.Any(x => x.Name == "Nova") && Stations.IsCustom("Nova"));
     Check("v16 sảnh @nova đích danh", MuseHall.TargetsFor("@nova alo").Targets.SequenceEqual(new[] { "Nova" }));
@@ -441,7 +441,7 @@ try
         foreach (var dir in CookieCleaner.DirsFor(hub18, st))
         { Directory.CreateDirectory(Path.Combine(dir, "EBWebView", "Default", "Network")); File.WriteAllText(Path.Combine(dir, "EBWebView", "Default", "Network", "Cookies"), "x"); }
     Check("v18 mail bị bỏ cookie đủ 2", CookieCleaner.BlockedSessionMails.SequenceEqual(new[] { "minhduc7812@gmail.com", "daominhduc7812@gmail.com" }));
-    Check("v18 Chính mặc định Cần đăng nhập", Stations.All[0].Name == "Chính" && Stations.All[0].State == "Cần đăng nhập");
+    Check("v20 Chính không còn mặc định", !Stations.IsValid("Chính") && Stations.MailFor("Chính") == "");
     Check("v18 lần đầu xoá phiên Chính+PA2", CookieCleaner.ClearLegacyOnce(hub18)
         && !Directory.Exists(CookieCleaner.DirsFor(hub18, "Chính")[1])
         && !Directory.Exists(CookieCleaner.DirsFor(hub18, "PA2")[0]));
@@ -462,11 +462,11 @@ finally
 }
     // V19 gỡ PA2 khỏi tram-tuy-chinh.json + xoá cookie PA2/Chính, 8 trạm
     var cf19 = Path.Combine(tmp, "data19", "tram-tuy-chinh.json");
-    CustomStationStore.Save(cf19, new[] { new CustomStation("PA2", "daominhduc7812@gmail.com"), new CustomStation("Video", "daominhduc7812@gmail.com") });
-    Check("v19 gỡ PA2 khỏi trạm tự thêm", CustomStationStore.RemoveLegacyPa2(cf19)
+    CustomStationStore.Save(cf19, new[] { new CustomStation("PA2", "daominhduc7812@gmail.com"), new CustomStation("Chính", "minhduc7812@gmail.com"), new CustomStation("Video", "daominhduc7812@gmail.com") });
+    Check("v20 gỡ Chính+PA2 khỏi trạm tự thêm", CustomStationStore.RemoveLegacyPa2(cf19)
         && CustomStationStore.Load(cf19).Count == 0);
     Stations.SetCustom(CustomStationStore.Load(cf19));
-    Check("v19 danh sách 8 trạm không PA2", Stations.All.Length == 8 && !Stations.All.Any(x => x.Name == "PA2"));
+    Check("v20 danh sách 7 trạm không Chính/PA2", Stations.All.Length == 7 && !Stations.All.Any(x => x.Name == "Chính") && !Stations.All.Any(x => x.Name == "PA2"));
 Console.WriteLine($"KET QUA: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 
