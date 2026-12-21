@@ -280,7 +280,7 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v29 phiên bản hiện tại 29.0.0", Updater.CurrentVersion == "29.0.0");
+    Check("v30 phiên bản hiện tại 30.0.0", Updater.CurrentVersion == "30.0.0");
     Check("v21 mới hơn v20", Updater.IsNewer("v21.0.0", "20.0.0"));
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
@@ -517,7 +517,7 @@ Check("v24 AutoMode mặc định bật + lưu/đọc settings", new HubSettings
 var setFile24 = Path.Combine(tmp, "settings24.json");
 new HubSettings { AutoMode = false, LibraryRoot = "D:/thu-vien" }.Save(setFile24);
 Check("v24 AutoMode tắt lưu bền không mất LibraryRoot", !HubSettings.Load(setFile24).AutoMode && HubSettings.Load(setFile24).LibraryRoot == "D:/thu-vien");
-Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("29.0.0") && !Updater.IsNewer("25.0.0") && Updater.IsNewer("29.0.1"));
+Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("30.0.0") && !Updater.IsNewer("25.0.0") && Updater.IsNewer("30.0.1"));
 
 
 // V25 QA/QS tự thêm + sảnh + hồ sơ

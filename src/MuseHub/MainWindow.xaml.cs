@@ -47,6 +47,10 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // V30: lăn chuột ở bất cứ đâu trong panel trái/phải đều cuộn toàn panel
+        // (trừ ô text nhiều dòng tự cuộn riêng).
+        LeftPanelScroll.PreviewMouseWheel += PanelScroll_PreviewMouseWheel;
+        RightPanelScroll.PreviewMouseWheel += PanelScroll_PreviewMouseWheel;
         // V18 lần đầu: bỏ cookie/phiên minhduc7812 (Chính) + daominhduc7812 (PA2 cũ), giữ Quan.
         bool legacyCleared = false;
         try { CustomStationStore.RemoveLegacyPa2(_paths.CustomStationsFile); } catch { }
@@ -73,6 +77,20 @@ public partial class MainWindow : Window
         _refreshTimer.Tick += (_, _) => { RefreshSessionStatus(); _ = PollMuseHallAsync(); }; // V29 kênh chung luôn đọc trả lời trạm đã nhận tin, mỗi 10 giây
         _refreshTimer.Start();
         _ = CheckForUpdateAsync(); // kiểm bản mới nền khi mở app
+    }
+
+    private void PanelScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject src)
+        {
+            for (var d = src; d is not null; d = VisualTreeHelper.GetParent(d))
+                if (d is TextBox { AcceptsReturn: true }) return; // ô nhiều dòng tự cuộn
+        }
+        if (sender is ScrollViewer sv)
+        {
+            sv.ScrollToVerticalOffset(sv.VerticalOffset - e.Delta);
+            e.Handled = true;
+        }
     }
 
     // ---------- trạm / đăng nhập ----------
