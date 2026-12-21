@@ -80,6 +80,21 @@ public static class TailscaleHall
         return b.Length == 4 && b[0] == 100 && b[1] >= 64 && b[1] <= 127;
     }
 
+    /// <summary>V46: chọn IP tailnet thật trong danh sách ứng viên (CLI,
+    /// card mạng); IP 100.x ngoài dải 100.64.0.0/10 không phải tailnet.</summary>
+    public static string? PickTailnetIp(IEnumerable<string?> candidates)
+    {
+        foreach (var c in candidates)
+            if (IsTailscaleIp(c)) return c!.Trim();
+        return null;
+    }
+
+    /// <summary>V46: kênh đang bind loopback/IP cũ mà máy đã có IP tailnet
+    /// khác thì phải mở lại kênh trên IP tailnet, trạm mới gọi tới được.</summary>
+    public static bool NeedsRebind(string? bindIp, string? detectedIp)
+        => IsTailscaleIp(detectedIp)
+           && !string.Equals((bindIp ?? "").Trim(), detectedIp!.Trim(), StringComparison.Ordinal);
+
     /// <summary>Chọn IP bind: ưu tiên IP Tailscale thật; chưa có thì loopback
     /// (chỉ máy này), TUYỆT ĐỐI không 0.0.0.0 để không lộ ra LAN/internet.</summary>
     public static IPAddress ChooseBindIp(IEnumerable<string?> candidates)
