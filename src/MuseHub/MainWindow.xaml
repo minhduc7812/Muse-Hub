@@ -258,8 +258,11 @@
                                        Text="Kênh chung Tailscale: đang mở khi Hub chạy…"/>
                             <Button Content="Bật kênh chung Tailscale" Click="TailscaleHall_Click" Background="{StaticResource Accent}"/>
                             <Button Content="Chép địa chỉ + khóa kênh Tailscale" Click="CopyTailscaleHall_Click"/>
+                            <TextBlock x:Name="StationTailnetStatus" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,8"
+                                       Text="Trạm trong kênh Tailnet: mỗi trạm danh tính + khóa riêng, gọi nhau @tram/@tatca tại kênh chung."/>
+                            <Button Content="Chép danh tính kênh Tailnet của trạm đang chọn" Click="CopyStationTailnet_Click"/>
                             <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0"
-                                       Text="Điện thoại/Local cùng tailnet mở địa chỉ kênh, nhập khóa 1 lần, gửi @tatca/@trạm và đọc trả lời sảnh. Trạm Muse đám mây không trong tailnet: Hub chuyển tin qua muse.ai vào cùng sảnh. Máy chủ chỉ bind IP Tailscale, không mở LAN/internet."/>
+                                       Text="Điện thoại/Local cùng tailnet mở địa chỉ kênh, nhập khóa 1 lần, gửi @tatca/@trạm và đọc trả lời sảnh. Mỗi trạm có danh tính + khóa kênh riêng tại Hub, gửi/đọc kênh chung và gọi nhau @tram; Hub chuyển tin @tram qua muse.ai vào trạm đích, trả lời đồng bộ ngược kênh. Máy chủ chỉ bind IP Tailscale, không mở LAN/internet."/>
                             <Separator Margin="0,8,0,8"/>
                             <TextBlock Text="Lịch tự dậy toàn trạm" FontSize="13" FontWeight="SemiBold"/>
                             <TextBlock x:Name="AllScheduleText" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,8"/>

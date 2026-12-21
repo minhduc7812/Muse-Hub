@@ -124,7 +124,7 @@ public static class TailscaleHall
     }
 
     public static (string? Sender, string? Target, string Text, string? ClientId, string? Error)
-        ParsePost(string? json)
+        ParsePost(string? json, string? forcedSender = null)
     {
         try
         {
@@ -132,12 +132,20 @@ public static class TailscaleHall
             var r = doc.RootElement;
             string Get(string name) => r.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String
                 ? v.GetString() ?? "" : "";
-            var sender = CanonicalSender(Get("sender"));
+            // V43: khóa riêng trạm ép sender theo danh tính, không giả danh.
+            var sender = forcedSender is not null ? CanonicalSender(forcedSender) : CanonicalSender(Get("sender"));
             if (sender is null) return (null, null, "", null, "sender không phải trạm/Cậu/điện thoại của nhà");
             var target = CanonicalTarget(Get("target"));
             if (target is null) return (null, null, "", null, "target không phải @tatca/tên trạm");
             var text = Get("text").Trim();
             if (text.Length == 0) return (null, null, "", null, "thiếu text");
+            // V43: trạm nói nhau bằng @tram ngay đầu tin khi chưa ghi target.
+            if (target == "@tatca" && text.StartsWith('@'))
+            {
+                var sp = text.IndexOf(' ');
+                if (sp > 1 && CanonicalTarget(text[..sp]) is { } mention && mention != "@tatca")
+                { target = mention; text = text[(sp + 1)..].Trim(); }
+            }
             if (text.Length > MaxTextChars) text = text[..MaxTextChars];
             var clientId = Get("clientId");
             return (sender, target, text, clientId.Length == 0 ? null : clientId, null);
@@ -213,6 +221,7 @@ public sealed class TailscaleHallServer : IDisposable
     private readonly TailscaleHallStore _store;
     private readonly string _token;
     private readonly Action<TailMessage>? _onMessage;
+    private readonly StationTailnetRegistry? _stations; // V43 danh tính riêng từng trạm
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
 
@@ -221,8 +230,8 @@ public sealed class TailscaleHallServer : IDisposable
     public int BoundPort { get; private set; }
 
     public TailscaleHallServer(TailscaleHallStore store, string token = "",
-        Action<TailMessage>? onMessage = null)
-    { _store = store; _token = token ?? ""; _onMessage = onMessage; }
+        Action<TailMessage>? onMessage = null, StationTailnetRegistry? stations = null)
+    { _store = store; _token = token ?? ""; _onMessage = onMessage; _stations = stations; }
 
     public void Start(IPAddress bindIp, int port = TailscaleHall.Port)
     {
@@ -325,16 +334,19 @@ public sealed class TailscaleHallServer : IDisposable
 
     private (string Status, string ContentType, string Payload) Route(
         string method, string rawPath, Dictionary<string, string> headers, string body)
-        => RouteRequest(_store, _token, method, rawPath, headers, body, _onMessage);
+        => RouteRequest(_store, _token, method, rawPath, headers, body, _onMessage, _stations);
 
     /// <summary>Định tuyến HTTP kênh chung (tách khỏi socket để test thật
     /// routing/auth/store/callback ngay cả khi máy build chặn TCP).</summary>
     public static (string Status, string ContentType, string Payload) RouteRequest(
         TailscaleHallStore store, string token, string method, string rawPath,
-        Dictionary<string, string> headers, string body, Action<TailMessage>? onMessage = null)
+        Dictionary<string, string> headers, string body, Action<TailMessage>? onMessage = null,
+        StationTailnetRegistry? stations = null)
     {
-        bool Authorized() => token.Length == 0
-            || (headers.TryGetValue("X-Hub-Token", out var t) && t == token);
+        headers.TryGetValue("X-Hub-Token", out var presented);
+        // V43: khóa riêng trạm -> danh tính trạm; khóa chung -> Cậu/điện thoại.
+        var identityStation = stations?.StationForToken(presented);
+        bool Authorized() => token.Length == 0 || presented == token || identityStation is not null;
         var path = rawPath.Split('?')[0].TrimEnd('/');
         if (path.Length == 0) path = "/";
         var query = ParseQuery(rawPath);
@@ -347,20 +359,45 @@ public sealed class TailscaleHallServer : IDisposable
         if (method == "GET" && path == "/health")
             return ("200 OK", "application/json", Json(new
             { ok = true, service = "muse-hub-tailscale-hall", version = Updater.CurrentVersion, latestSeq = store.LatestSeq }));
-        if (path == "/messages" && !Authorized())
+        if ((path is "/messages" or "/stations" or "/presence") && !Authorized())
             return ("401 Unauthorized", "application/json", Json(new { ok = false, error = "thiếu/sai X-Hub-Token" }));
+        if (method == "GET" && path == "/stations")
+        {
+            if (identityStation is not null) stations!.Touch(identityStation);
+            var list = (stations?.Presence() ?? Array.Empty<(string, string, bool, DateTime?)>())
+                .Select(x => new { station = x.Station, handle = x.Handle, online = x.Online,
+                    lastSeen = x.LastSeen?.ToString("yyyy-MM-dd HH:mm:ss") }).ToList();
+            return ("200 OK", "application/json", Json(new { ok = true, stations = list }));
+        }
+        if (method == "POST" && path == "/presence")
+        {
+            if (identityStation is null)
+                return ("403 Forbidden", "application/json", Json(new { ok = false, error = "heartbeat cần khóa riêng của trạm" }));
+            stations!.Touch(identityStation);
+            return ("200 OK", "application/json", Json(new { ok = true, station = identityStation,
+                handle = StationTailnetRegistry.Handle(identityStation), online = true }));
+        }
         if (method == "GET" && path == "/messages")
         {
             var since = query.TryGetValue("since", out var s) && long.TryParse(s, out var v) ? v : 0;
             var station = query.TryGetValue("station", out var st) ? st : null;
+            if (identityStation is not null)
+            {
+                stations!.Touch(identityStation);
+                // Khóa trạm chỉ đọc hộp tin của chính trạm (+ @tatca).
+                if (station is not null && Stations.Canonical(station) != identityStation)
+                    return ("403 Forbidden", "application/json", Json(new { ok = false, error = "khóa trạm chỉ đọc tin của chính trạm" }));
+                station = identityStation;
+            }
             var messages = store.Since(since, station).Select(ToJson).ToList();
             return ("200 OK", "application/json", Json(new { ok = true, latestSeq = store.LatestSeq, messages }));
         }
         if (method == "POST" && path == "/messages")
         {
-            var (sender, target, text, clientId, error) = TailscaleHall.ParsePost(body);
+            var (sender, target, text, clientId, error) = TailscaleHall.ParsePost(body, identityStation);
             if (error is not null || sender is null || target is null)
                 return ("400 Bad Request", "application/json", Json(new { ok = false, error }));
+            if (identityStation is not null) stations!.Touch(identityStation);
             var (msg, added) = store.Add(sender, target, text, "tailnet", "tailscale", clientId);
             if (added) { try { onMessage?.Invoke(msg); } catch { } }
             return ("200 OK", "application/json", Json(new { ok = true, added, message = ToJson(msg) }));

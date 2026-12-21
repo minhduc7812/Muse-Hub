@@ -55,6 +55,7 @@ public partial class MainWindow : Window
     // gửi/đọc sảnh; trạm Muse đám mây qua muse.ai chuyển vào cùng sảnh.
     private readonly TailscaleHallStore _tailStore = new();
     private TailscaleHallServer? _tailServer;
+    private StationTailnetRegistry? _stationTailnet; // V43 danh tính kênh riêng từng trạm
     private string _tailToken = "";
     private string? _tailIp;
 
@@ -92,7 +93,7 @@ public partial class MainWindow : Window
         RefreshSessionStatus();
         Loaded += (_, _) => TryCreateShortcuts(silent: true);
         Activated += (_, _) => RefreshSessionStatus();
-        _refreshTimer.Tick += (_, _) => { RefreshSessionStatus(); SyncHallToTailscale(); _ = PollMuseHallAsync(); }; // V29 kênh chung luôn đọc trả lời trạm đã nhận tin, mỗi 10 giây
+        _refreshTimer.Tick += (_, _) => { RefreshSessionStatus(); SyncHallToTailscale(); if (_stationTailnet is not null) StationTailnetStatus.Text = _stationTailnet.DescribePresence(); _ = PollMuseHallAsync(); }; // V29 kênh chung luôn đọc trả lời trạm đã nhận tin, mỗi 10 giây
         _refreshTimer.Start();
         Closed += (_, _) => _tailServer?.Dispose();
         _ = StartTailscaleHallAsync(); // V37 tự mở kênh chung Tailscale khi Hub chạy
@@ -589,10 +590,12 @@ public partial class MainWindow : Window
                 Path.Combine(_paths.DataDir, "tailscale-hall-token.txt"));
             var bind = TailscaleHall.ChooseBindIp(new[] { ip });
             _tailServer?.Dispose();
-            _tailServer = new TailscaleHallServer(_tailStore, _tailToken, OnTailscaleMessage);
+            _stationTailnet = StationTailnetRegistry.LoadOrCreate(_paths.DataDir);
+            _tailServer = new TailscaleHallServer(_tailStore, _tailToken, OnTailscaleMessage, _stationTailnet);
             _tailServer.Start(bind, TailscaleHall.Port);
             SyncHallToTailscale();
             TailscaleHallStatus.Text = TailscaleHall.Describe(_tailServer.BindIp, true, _tailServer.BoundPort);
+            StationTailnetStatus.Text = _stationTailnet.DescribePresence();
             TailscaleStatus.Text = EverClaw.DescribeTailscale(ip, ip is not null);
         }
         catch (Exception ex)
@@ -614,6 +617,22 @@ public partial class MainWindow : Window
             StatusText.Text = "Đã chép địa chỉ + khóa kênh chung Tailscale — dán sang điện thoại/Local cùng tailnet. Không gửi khóa ra ngoài nhà.";
         }
         catch (Exception ex) { StatusText.Text = $"Không chép được địa chỉ kênh Tailscale: {ex.Message}"; }
+    }
+
+    // V43: chép thẻ danh tính kênh riêng của trạm đang chọn để cấp cho trạm đó.
+    private void CopyStationTailnet_Click(object sender, RoutedEventArgs e)
+    {
+        var station = _currentStation ?? _cardStation;
+        _stationTailnet ??= StationTailnetRegistry.LoadOrCreate(_paths.DataDir);
+        var ip = _tailServer?.BindIp ?? _tailIp ?? "127.0.0.1";
+        var card = _stationTailnet.ClipboardForStation(station, ip, _tailServer?.BoundPort ?? TailscaleHall.Port);
+        if (card is null) { StatusText.Text = $"Chưa có danh tính kênh Tailnet cho trạm {station}."; return; }
+        try
+        {
+            Clipboard.SetText(card);
+            StatusText.Text = $"Đã chép danh tính kênh Tailnet riêng của {station} ({StationTailnetRegistry.Handle(station)}) — chỉ cấp cho trạm {station}, không gửi khóa ra ngoài nhà.";
+        }
+        catch (Exception ex) { StatusText.Text = $"Không chép được danh tính kênh {station}: {ex.Message}"; }
     }
 
     // Tin từ điện thoại/Local/trạm tailnet: vào sảnh Hub + chuyển muse.ai đích.
