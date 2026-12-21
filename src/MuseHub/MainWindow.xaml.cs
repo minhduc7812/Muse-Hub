@@ -941,8 +941,8 @@ public partial class MainWindow : Window
         _webViewActive = false;
         // V40: khung trạm nền vẫn Visible (đủ kích thước, ô soạn không rộng 0)
         // nhưng nằm SAU khung chat Cậu đang xem — poll/gửi không nhảy khung.
-        WebViewHost.Visibility = Visibility.Visible;
-        Panel.SetZIndex(WebViewHost, 1);
+        foreach (var child in WebViewGrid.Children.OfType<WebView2>()) { child.Visibility = Visibility.Hidden; child.IsHitTestVisible = false; }
+        WebViewHost.Visibility = Visibility.Hidden;
         Panel.SetZIndex(ChatScroll, 2);
         WebViewFallback.Visibility = Visibility.Collapsed;
         ChatScroll.Visibility = Visibility.Visible;
@@ -971,8 +971,8 @@ public partial class MainWindow : Window
             Panel.SetZIndex(WebViewHost, 1);
             foreach (var child in WebViewGrid.Children.OfType<WebView2>())
             {
-                child.Visibility = Visibility.Visible;
                 var isCurrent = ReferenceEquals(child, webView);
+                child.Visibility = isCurrent ? Visibility.Visible : Visibility.Hidden;
                 Panel.SetZIndex(child, isCurrent ? 10 : 0);
                 child.IsHitTestVisible = isCurrent;
             }
@@ -1304,10 +1304,10 @@ public partial class MainWindow : Window
 
     private async Task<WebView2?> EnsureStationWebViewAsync(string station)
     {
-        var (webView, created) = _webViewCache.GetOrCreate(station, () => new WebView2 { Visibility = Visibility.Visible, IsHitTestVisible = false, DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x12, 0x10, 0x1D) });
+        var (webView, created) = _webViewCache.GetOrCreate(station, () => new WebView2 { Visibility = Visibility.Hidden, IsHitTestVisible = false, DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x12, 0x10, 0x1D) });
         if (created) { Panel.SetZIndex(webView, 0); WebViewGrid.Children.Add(webView); }
         // V40: chuẩn bị khung nền KHÔNG đổi khung Cậu đang xem.
-        webView.Visibility = Visibility.Visible;
+        webView.Visibility = _webViewCurrent == station ? Visibility.Visible : Visibility.Hidden;
         if (_webViewCurrent != station) { Panel.SetZIndex(webView, 0); webView.IsHitTestVisible = false; }
         WebViewHost.Visibility = Visibility.Visible;
         if (_webViewLoaded.Contains(station) && webView.CoreWebView2 is not null) return webView;
