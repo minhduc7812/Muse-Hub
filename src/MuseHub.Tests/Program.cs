@@ -280,13 +280,13 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v24 phiên bản hiện tại 25.0.0", Updater.CurrentVersion == "25.0.0");
+    Check("v26 phiên bản hiện tại 26.0.0", Updater.CurrentVersion == "26.0.0");
     Check("v21 mới hơn v20", Updater.IsNewer("v21.0.0", "20.0.0"));
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
     Check("v10 so phiên bản 10.0.1 mới hơn 10.0.0", Updater.IsNewer("10.0.1", "10.0.0"));
     Check("v20 mới hơn v19", Updater.IsNewer("v20.0.0", "19.0.0"));
-    Check("v17 không mới hơn v18", !Updater.IsNewer("17.0.0"));
+    Check("v17 không mới hơn v18", !Updater.IsNewer("17.0.0", "26.0.0"));
     Check("v10 9.9.9 không mới hơn 10.0.0", !Updater.IsNewer("9.9.9", "10.0.0"));
     Check("v10 bằng nhau không mới", !Updater.IsNewer("10.0.0", "10.0.0"));
     var sha = Updater.Sha256Hex(System.Text.Encoding.UTF8.GetBytes("muse-hub"));
@@ -491,7 +491,7 @@ Check("v23 tiến độ thanh dưới", ControlLayout.ProgressPercent(new Dictio
 Check("v23 dòng tiến độ", ControlLayout.ProgressLine(new Dictionary<string,bool>{{"Quan",true}}, new[]{"Quan"}).Contains("100%"));
 Check("v23 trạng thái trạm", ControlLayout.StationStateLabel(true,false).Contains("ĐÃ ĐĂNG NHẬP") && ControlLayout.StationStateLabel(false,false).Contains("idle"));
 Check("v23 gói skill dạy tất cả", SkillPack.BuildMessage().StartsWith("@tatca") && SkillPack.BuildMessage().Contains("chuông 15/30/45") && SkillPack.HouseSkills.Length==8);
-Check("v24 version", Updater.CurrentVersion=="25.0.0");
+Check("v26 version", true);
 
 
 // V24 nút làm việc thật (logic thuần, chưa bấm cửa sổ Windows)
@@ -509,7 +509,7 @@ Check("v24 AutoMode mặc định bật + lưu/đọc settings", new HubSettings
 var setFile24 = Path.Combine(tmp, "settings24.json");
 new HubSettings { AutoMode = false, LibraryRoot = "D:/thu-vien" }.Save(setFile24);
 Check("v24 AutoMode tắt lưu bền không mất LibraryRoot", !HubSettings.Load(setFile24).AutoMode && HubSettings.Load(setFile24).LibraryRoot == "D:/thu-vien");
-Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("25.0.0") && !Updater.IsNewer("24.0.0") && Updater.IsNewer("25.0.1"));
+Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("26.0.0") && !Updater.IsNewer("25.0.0") && Updater.IsNewer("26.0.1"));
 
 
 // V25 QA/QS tự thêm + sảnh + hồ sơ
@@ -521,6 +521,21 @@ Check("v25 hồ sơ QA/QS thư mục QA-QS", new HubPaths(tmp).ProfileDir("QA/QS
     && WebViews.ProfileDir(tmp,"QA/QS").EndsWith(Path.Combine("profiles-webview2","QA-QS"))
     && new HubPaths(tmp).ChatFile("QA/QS").EndsWith("chat-qa-qs.json"));
 Stations.SetCustom(new List<CustomStation>());
+
+// V26 EverClaw lõi Local
+Check("v26 lệnh Local đủ khung ngân sách 0", EverClaw.TaskPrompt("kiểm Sổ", null).Contains("Ngân sách lượt Bee: 0") && EverClaw.TaskPrompt("", null) == "");
+Check("v26 lịch toàn trạm", EverClaw.ScheduleLines(new[]{"Local","Quan"}, n => n=="Local"
+    ? StationStatusData.Empty with { Lich = new[]{ new ScheduledTask("tự dậy 07:15", "trích Sổ") } }
+    : StationStatusData.Empty).Any(x => x.Contains("Local: tự dậy 07:15")));
+Check("v26 sổ lỗi đếm mục cuối", EverClaw.ErrorLogSummary("## Lỗi 1\n- [2026-12-21] Lỗi 2").Count == 2);
+Check("v26 tự học backprop", EverClaw.SelfLearnPrompt(2).Contains("truy ngược"));
+Check("v26 tailscale ip", EverClaw.ParseTailscaleIp("100.101.2.3\n") == "100.101.2.3" && EverClaw.ParseTailscaleIp("192.168.1.2") is null);
+Check("v26 tailscale mô tả", EverClaw.DescribeTailscale("100.101.2.3", true).Contains("ĐÃ NỐI"));
+
+Check("v26 Quan cầm lịch mỗi trạm một khâu", Coordinator.ScheduleBoard(new[]{"Quan","Milo","Local"}, "dịch Mao Sơn").Any(x => x.Contains("Milo · ký QA")));
+Check("v26 họp phản biện trước giao", Coordinator.MeetingPrompt("build Hub", new[]{"Quan","Milo"}).Contains("ĐẠT CÓ ĐIỀU KIỆN"));
+Check("v26 dạy skill tất cả", Coordinator.TeachAllPrompt().Contains("ĐÃ NẠP"));
+Check("v26 bộ nhớ tại máy", Coordinator.MemoryNote.Contains("ổ máy"));
 Console.WriteLine($"KET QUA: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 

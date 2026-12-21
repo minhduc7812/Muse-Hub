@@ -1,7 +1,7 @@
 <Window x:Class="MuseHub.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Muse Control v24 — Muse Hub" Width="1440" Height="860" MinWidth="980" MinHeight="580"
+        Title="Muse Control v26 — Muse Hub" Width="1440" Height="860" MinWidth="980" MinHeight="580"
         Background="{StaticResource Bg}" FontFamily="Segoe UI">
     <Grid>
         <Grid.RowDefinitions>
@@ -14,7 +14,7 @@
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="M  Muse Control" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBlock Text="v24" Foreground="{StaticResource Accent}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                    <TextBlock Text="v26" Foreground="{StaticResource Accent}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0"/>
                     <Button Content="Dự án" Tag="Dự án" Click="TopTab_Click" Margin="0,0,4,0"/>
                     <Button Content="Kịch bản" Tag="Kịch bản" Click="TopTab_Click" Margin="0,0,4,0"/>
                     <Button Content="Tham chiếu" Tag="Tham chiếu" Click="TopTab_Click" Margin="0,0,4,0"/>
@@ -216,7 +216,7 @@
                     <TextBox x:Name="UpdateUrlBox" Padding="8,6" Margin="0,4,0,8" TextWrapping="Wrap"/>
                     <Button Content="Lưu URL cập nhật + kiểm bản mới" Click="SaveUpdateUrl_Click"/>
                     <Separator Margin="0,8,0,10"/>
-                    <TextBlock Text="Trạng thái thật từng đường (v24)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Trạng thái thật từng đường (v26)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
                     <TextBlock x:Name="HallStatusText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
                     <Button Content="Sửa sảnh: đăng nhập trạm chưa có phiên" Click="FixHall_Click" Margin="0,0,0,8"/>
                     <TextBlock x:Name="HermesStatusText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
@@ -227,6 +227,29 @@
                 </StackPanel>
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
+                    <!-- V26 EverClaw: lõi Local tại máy, giao việc thẳng Hermes, lịch, tự học, Tailscale -->
+                    <Border Background="{StaticResource Panel2}" CornerRadius="10" Padding="12" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Lõi Local tại máy — giao việc thẳng Hermes" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="EverClawStatus" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,6"/>
+                            <TextBlock x:Name="TailscaleStatus" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,8"/>
+                            <TextBox x:Name="LocalTaskBox" Padding="8,6" Height="64" AcceptsReturn="True" TextWrapping="Wrap"
+                                     ToolTip="Việc giao cho Hermes/Local tại máy, không qua Telegram"/>
+                            <Button Content="Giao việc cho Local/Hermes" Click="LocalTask_Click" Background="{StaticResource Accent}" Margin="0,8,0,0"/>
+                            <Button Content="Kiểm Tailscale tại máy" Click="Tailscale_Click"/>
+                            <Separator Margin="0,8,0,8"/>
+                            <TextBlock Text="Lịch tự dậy toàn trạm" FontSize="13" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="AllScheduleText" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,8"/>
+                            <TextBlock Text="Tự học ban đêm — sổ lỗi backprop" FontSize="13" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="ErrorLogText" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,8"/>
+                            <Button Content="Chạy tự học/sổ lỗi tại Local" Click="SelfLearn_Click" Background="{StaticResource Accent2}" Foreground="#1B1830" FontWeight="SemiBold"/>
+                            <Separator Margin="0,8,0,8"/>
+                            <TextBlock Text="Quan cầm lịch — mỗi trạm một khâu" FontSize="13" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="ScheduleBoardText" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,8"/>
+                            <Button Content="Họp phản biện trước giao (sảnh thẳng)" Click="Meeting_Click" Background="{StaticResource Accent}"/>
+                            <TextBlock x:Name="MemoryNoteText" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
                     <TextBlock x:Name="StationStatusTitle" Text="Trạng thái hoạt động — sảnh chung" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
                     <TextBlock Text="Đổi theo trạm đang mở. Chỉ hiện phiên + việc đang làm + tín hiệu cuối có nguồn giờ; trường chưa có dữ liệu thật ẩn hẳn."
                                TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,8,0,12"/>

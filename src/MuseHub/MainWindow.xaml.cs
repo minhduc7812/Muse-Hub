@@ -60,6 +60,8 @@ public partial class MainWindow : Window
         _autoMode = _settings.AutoMode;
         AutoButton.Content = _autoMode ? "Tự động bật" : "Tự động tắt";
         ApplyRightTab("Skill");
+        UpdateEverClawPanel();
+        TailscaleStatus.Text = EverClaw.DescribeTailscale(null, false);
         LibraryRootBox.Text = _settings.LibraryRoot ?? _paths.DefaultLibrary;
         UpdateUrlBox.Text = string.IsNullOrWhiteSpace(_settings.UpdateLatestUrl) || Updater.IsPlaceholderUrl(_settings.UpdateLatestUrl)
             ? RealStatus.DefaultUpdateUrl : _settings.UpdateLatestUrl;
@@ -267,9 +269,83 @@ public partial class MainWindow : Window
 
     private void FixUpdate_Click(object sender, RoutedEventArgs e) => Update_Click(sender, e);
 
+    // V26 EverClaw: lõi Local giao việc thẳng Hermes, lịch toàn trạm, tự học sổ lỗi, Tailscale.
+    private void UpdateEverClawPanel()
+    {
+        EverClawStatus.Text = EverClaw.CoreNote + "\n" + AiLocal.DescribeHermesPort(_hermesPortOpen ?? false);
+        var data = StationStatus.Load(_paths.DataDir);
+        AllScheduleText.Text = string.Join("\n",
+            EverClaw.ScheduleLines(Stations.All.Select(s => s.Name), data.For));
+        string? log = null;
+        try
+        {
+            var f = Path.Combine(_paths.DataDir, "so-loi-tram.md");
+            if (File.Exists(f)) log = File.ReadAllText(f);
+        }
+        catch { }
+        var (count, last) = EverClaw.ErrorLogSummary(log);
+        ErrorLogText.Text = $"Sổ lỗi tại máy: {count} mục. Mục cuối: {last}";
+        ScheduleBoardText.Text = string.Join("\n", Coordinator.ScheduleBoard(
+            Stations.All.Select(s => s.Name), LocalTaskBox.Text));
+        MemoryNoteText.Text = Coordinator.MemoryNote;
+    }
+
+    private async void Meeting_Click(object sender, RoutedEventArgs e)
+    {
+        var msg = Coordinator.MeetingPrompt(LocalTaskBox.Text, Stations.All.Select(s => s.Name));
+        if (msg.Length == 0) { StatusText.Text = "Nhập việc ở ô giao Local trước, rồi họp phản biện, Cậu ạ."; return; }
+        if (_hallSending) { StatusText.Text = "Đang gửi tin sảnh trước — chờ xong rồi họp, tránh trùng."; return; }
+        new ChatStore(_paths.HallFile).Append("Cậu", msg, "cau");
+        ShowHall();
+        await SendHallDirectAsync(msg);
+        StatusText.Text = "Đã mở họp phản biện thẳng sảnh Hub — chờ trạm chốt ĐẠT/ĐẠT CÓ ĐIỀU KIỆN/DỪNG.";
+    }
+
+    private async void LocalTask_Click(object sender, RoutedEventArgs e)
+    {
+        var prompt = EverClaw.TaskPrompt(LocalTaskBox.Text, null);
+        if (prompt.Length == 0) { StatusText.Text = "Nhập việc giao cho Local/Hermes trước, Cậu ạ."; return; }
+        LocalTaskBox.Clear();
+        await SendToHermesAsync(prompt);
+        UpdateEverClawPanel();
+    }
+
+    private async void SelfLearn_Click(object sender, RoutedEventArgs e)
+    {
+        string? log = null;
+        try
+        {
+            var f = Path.Combine(_paths.DataDir, "so-loi-tram.md");
+            if (File.Exists(f)) log = File.ReadAllText(f);
+        }
+        catch { }
+        await SendToHermesAsync(EverClaw.SelfLearnPrompt(EverClaw.ErrorLogSummary(log).Count));
+    }
+
+    private async void Tailscale_Click(object sender, RoutedEventArgs e)
+    {
+        TailscaleStatus.Text = "Tailscale: đang kiểm tại máy…";
+        var (ip, found) = await Task.Run(() =>
+        {
+            try
+            {
+                var psi = new ProcessStartInfo("tailscale", "ip -4")
+                { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+                using var p = Process.Start(psi);
+                if (p is null) return ((string?)null, false);
+                var output = p.StandardOutput.ReadToEnd();
+                if (!p.WaitForExit(5000)) { try { p.Kill(); } catch { } }
+                return (EverClaw.ParseTailscaleIp(output), true);
+            }
+            catch { return ((string?)null, false); }
+        });
+        TailscaleStatus.Text = EverClaw.DescribeTailscale(ip, found);
+    }
+
     private void RefreshStatus_Click(object sender, RoutedEventArgs e)
     {
         RefreshSessionStatus();
+        UpdateEverClawPanel();
         StatusText.Text = "Đã làm mới trạng thái thật trạm đang mở (phiên từ hồ sơ thật; việc/tín hiệu từ data\\trang-thai-tram.json khi có).";
     }
 

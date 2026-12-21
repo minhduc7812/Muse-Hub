@@ -431,7 +431,7 @@ public sealed class HubSettings
     public string? HermesApiUrl { get; set; }
     /// <summary>Token bot Quản gia cho sảnh chung Telegram hai chiều. Chỉ tại máy, không hiện/log.</summary>
     public string? TelegramBotToken { get; set; }
-    /// <summary>V24 nút Tự động thật: bật = đọc trả lời sảnh mỗi 10 giây, tắt = ngừng đọc tự động.
+    /// <summary>V26 nút Tự động thật: bật = đọc trả lời sảnh mỗi 10 giây, tắt = ngừng đọc tự động.
     /// Mặc định bật giữ đúng hành vi thật v23 (v23 nhãn tắt nhưng vẫn đọc).</summary>
     public bool AutoMode { get; set; } = true;
     public static HubSettings Load(string file)
@@ -843,7 +843,7 @@ public static class StationStatus
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "25.0.0";
+    public const string CurrentVersion = "26.0.0";
     public const string PlaceholderUrl = "https://github.com/CHUA-DIEN-TEN/muse-hub/releases/latest/download/latest.json";
     public static bool IsPlaceholderUrl(string? url) =>
         string.IsNullOrWhiteSpace(url) || url.Contains("CHUA-DIEN-TEN", StringComparison.OrdinalIgnoreCase);
