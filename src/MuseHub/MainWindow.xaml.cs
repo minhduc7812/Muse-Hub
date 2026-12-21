@@ -672,6 +672,103 @@ public partial class MainWindow : Window
         await ShowWebViewAsync(AiLocal.Station);
     }
 
+
+    // V39: đặt lại mật khẩu n8n quên — sao lưu workflow+credential trước,
+    // docker exec n8n user-management:reset, restart, mở trang tạo chủ mới.
+    private bool _n8nResetRunning;
+    private async void ResetN8nPassword_Click(object sender, RoutedEventArgs e)
+    {
+        if (_n8nResetRunning) { N8nResetStatus.Text = "Đang đặt lại mật khẩu n8n, chờ Hub báo xong…"; return; }
+        _n8nResetRunning = true;
+        try
+        {
+            N8nResetStatus.Text = "Đang tìm container n8n trong Docker…";
+            var (psCode, psOut) = await RunDockerAsync(N8nPasswordReset.PsArgs, 30);
+            var container = psCode == 0 ? N8nPasswordReset.FindContainer(psOut) : null;
+            if (container is null)
+            {
+                N8nResetStatus.Text = "Không thấy container n8n trong Docker — bấm Bật Hermes/n8n trước (Docker Desktop chạy, container n8n có mặt), rồi bấm lại nút này.";
+                return;
+            }
+            var stamp = N8nPasswordReset.Stamp(DateTime.Now);
+            var backupDir = N8nPasswordReset.BackupDir(_paths.DataDir, stamp);
+            if (MessageBox.Show(N8nPasswordReset.ConfirmText(container, backupDir),
+                    "Muse Hub — đặt lại mật khẩu n8n", MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+            { N8nResetStatus.Text = "Đã huỷ đặt lại mật khẩu n8n, không đụng gì."; return; }
+
+            // Container có thể đang dừng: start trước để exec sao lưu/reset được.
+            await RunDockerAsync(N8nPasswordReset.StartArgs(container), 60);
+            Directory.CreateDirectory(backupDir);
+            N8nResetStatus.Text = $"Đang sao lưu workflow n8n vào {backupDir}…";
+            var (wfCode, wfOut) = await RunDockerAsync(N8nPasswordReset.BackupWorkflowsArgs(container, stamp), 120);
+            var (cpWfCode, _) = wfCode == 0
+                ? await RunDockerAsync(N8nPasswordReset.CopyOutArgs(container, stamp, "workflows", backupDir), 60)
+                : (-1, "");
+            if (wfCode != 0 || cpWfCode != 0 ||
+                !File.Exists(Path.Combine(backupDir, $"backup-workflows-{stamp}.json")))
+            {
+                N8nResetStatus.Text = N8nPasswordReset.BackupFailedText(
+                    wfOut.Trim().Length > 0 ? wfOut.Trim() : "export workflow không ra file sao lưu.");
+                return;
+            }
+            N8nResetStatus.Text = "Đã sao lưu workflow. Đang sao lưu credential…";
+            var (crCode, _) = await RunDockerAsync(N8nPasswordReset.BackupCredentialsArgs(container, stamp), 120);
+            if (crCode == 0)
+                await RunDockerAsync(N8nPasswordReset.CopyOutArgs(container, stamp, "credentials", backupDir), 60);
+
+            N8nResetStatus.Text = "Sao lưu xong. Đang reset tài khoản n8n trong container (workflow giữ nguyên)…";
+            var (resetCode, resetOut) = await RunDockerAsync(N8nPasswordReset.ResetArgs(container), 120);
+            if (!N8nPasswordReset.ResetSucceeded(resetCode, resetOut))
+            {
+                N8nResetStatus.Text = $"Reset n8n hỏng (exit {resetCode}): {resetOut.Trim()} — sao lưu vẫn ở {backupDir}, workflow chưa đụng.";
+                return;
+            }
+            N8nResetStatus.Text = "Reset xong. Đang khởi động lại n8n, chờ cổng 5678…";
+            await RunDockerAsync(N8nPasswordReset.RestartArgs(container), 120);
+            var deadline = DateTime.UtcNow.AddSeconds(N8nPasswordReset.WaitSeconds);
+            var open = false;
+            while (DateTime.UtcNow < deadline)
+            {
+                open = await PortChecker.IsOpenAsync(AiLocal.Host, AiLocalLauncher.N8nPort);
+                if (open) break;
+                await Task.Delay(N8nPasswordReset.PollSeconds * 1000);
+            }
+            _localPortOpen = open;
+            UpdateRealStatus();
+            OpenN8n_Click(sender, e);
+            try { _webView?.CoreWebView2?.Navigate(N8nPasswordReset.SetupUrl); } catch { }
+            N8nResetStatus.Text = open
+                ? N8nPasswordReset.DoneText(backupDir)
+                : $"Đã reset + sao lưu tại {backupDir}, nhưng cổng 5678 chưa mở sau 60 giây — bấm Bật Hermes/n8n rồi Mở n8n, trang tạo tài khoản chủ mới sẽ hiện.";
+            StatusText.Text = N8nResetStatus.Text;
+        }
+        catch (Exception ex) { N8nResetStatus.Text = $"Không đặt lại được mật khẩu n8n: {ex.Message}"; }
+        finally { _n8nResetRunning = false; }
+    }
+
+    private static async Task<(int, string)> RunDockerAsync(string args, int timeoutSeconds)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo("docker", args)
+            { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+            using var proc = Process.Start(psi);
+            if (proc is null) return (-1, "không chạy được docker");
+            var outTask = proc.StandardOutput.ReadToEndAsync();
+            var errTask = proc.StandardError.ReadToEndAsync();
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
+            try { await proc.WaitForExitAsync(cts.Token); }
+            catch (OperationCanceledException)
+            {
+                try { proc.Kill(entireProcessTree: true); } catch { }
+                return (-1, $"docker quá {timeoutSeconds} giây chưa xong");
+            }
+            var text = (await outTask) + (await errTask);
+            return (proc.ExitCode, text);
+        }
+        catch (Exception ex) { return (-1, ex.Message); }
+    }
+
     private void OpenHermes_Click(object sender, RoutedEventArgs e)
     {
         try

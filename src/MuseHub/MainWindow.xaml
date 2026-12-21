@@ -1,7 +1,7 @@
 <Window x:Class="MuseHub.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Muse Control v38 — Muse Hub" Width="1440" Height="860" MinWidth="980" MinHeight="580"
+        Title="Muse Control v39 — Muse Hub" Width="1440" Height="860" MinWidth="980" MinHeight="580"
         Background="{StaticResource Bg}" FontFamily="Segoe UI">
     <Grid>
         <Grid.RowDefinitions>
@@ -14,7 +14,7 @@
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="M  Muse Control" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBlock Text="v38" Foreground="{StaticResource Accent}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                    <TextBlock Text="v39" Foreground="{StaticResource Accent}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0"/>
                     <Button Content="Dự án" Tag="Dự án" Click="TopTab_Click" Margin="0,0,4,0"/>
                     <Button Content="Kịch bản" Tag="Kịch bản" Click="TopTab_Click" Margin="0,0,4,0"/>
                     <Button Content="Tham chiếu" Tag="Tham chiếu" Click="TopTab_Click" Margin="0,0,4,0"/>
@@ -231,7 +231,7 @@
                     <TextBox x:Name="UpdateUrlBox" Padding="8,6" Margin="0,4,0,8" TextWrapping="Wrap"/>
                     <Button Content="Lưu URL cập nhật + kiểm bản mới" Click="SaveUpdateUrl_Click"/>
                     <Separator Margin="0,8,0,10"/>
-                    <TextBlock Text="Trạng thái thật từng đường (v38)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Trạng thái thật từng đường (v39)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
                     <TextBlock x:Name="HallStatusText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
                     <Button Content="Sửa sảnh: đăng nhập trạm chưa có phiên" Click="FixHall_Click" Margin="0,0,0,8"/>
                     <TextBlock x:Name="HermesStatusText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
@@ -288,6 +288,8 @@
                     <Button Content="Bật Hermes/n8n (AI Local trong Hub)" Click="FixHermes_Click" Background="{StaticResource Accent}"/>
                     <Button Content="Chat thẳng Hermes trong app (127.0.0.1:8642)" Click="OpenHermesChat_Click"/>
                     <Button Content="Mở n8n AI Local (phụ, 127.0.0.1:5678)" Click="OpenN8n_Click"/>
+                    <Button Content="Đặt lại mật khẩu n8n (quên mật khẩu)" Click="ResetN8nPassword_Click" Background="{StaticResource Accent}"/>
+                    <TextBlock x:Name="N8nResetStatus" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,4,0,8" Text="Quên mật khẩu n8n: bấm nút trên — Hub sao lưu workflow + credential trước, reset tài khoản trong container, mở trang tạo tài khoản chủ mới. Workflow giữ nguyên."/>
                     <Button Content="Mở Hermes qua bot Telegram" Click="OpenHermes_Click"/>
                     <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,4,0,8" FontSize="12"
                                Text="Hermes nối thẳng tại máy qua API Server 127.0.0.1:8642, không qua Telegram. Chưa mở cổng: bấm Bật Hermes/n8n ngay trong Hub (tự bật gateway + Docker/n8n, chờ cổng 60 giây, đăng ký lịch giám sát 5 phút). Khóa API chỉ nằm settings.json tại máy, không hiện trong app."/>

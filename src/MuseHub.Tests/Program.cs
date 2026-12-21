@@ -280,7 +280,7 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v38 phiên bản hiện tại 38.0.0", Updater.CurrentVersion == "38.0.0");
+    Check("v38 phiên bản hiện tại 39.0.0", Updater.CurrentVersion == "39.0.0");
     Check("v21 mới hơn v20", Updater.IsNewer("v21.0.0", "20.0.0"));
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
@@ -523,7 +523,7 @@ Check("v24 AutoMode mặc định bật + lưu/đọc settings", new HubSettings
 var setFile24 = Path.Combine(tmp, "settings24.json");
 new HubSettings { AutoMode = false, LibraryRoot = "D:/thu-vien" }.Save(setFile24);
 Check("v24 AutoMode tắt lưu bền không mất LibraryRoot", !HubSettings.Load(setFile24).AutoMode && HubSettings.Load(setFile24).LibraryRoot == "D:/thu-vien");
-Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("38.0.0") && !Updater.IsNewer("37.0.0") && Updater.IsNewer("38.0.1"));
+Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("39.0.0") && !Updater.IsNewer("37.0.0") && Updater.IsNewer("39.0.1"));
 
 
 // V25 QA/QS tự thêm + sảnh + hồ sơ
@@ -650,7 +650,7 @@ Check("v35 @tatca đủ Beacon/Ember/Milo/Rocky/TTS/Local", new[]{"Beacon","Embe
 Check("v35 TargetsFor @tatca điểm danh đủ trạm hiện hữu", MuseHall.TargetsFor("@tatca alo, trạm điểm danh").Targets.Count == Stations.All.Length && MuseHall.TargetsFor("@tatca alo").Draft == "alo");
 Check("v35 không @ cũng điểm danh mọi trạm", MuseHall.TargetsFor("alo, trạm điểm danh").Targets.Count == Stations.All.Length);
 Check("v35 báo nhận x/y rõ trạm chưa nhận", MuseHall.SummarizeResults(new List<(string,string)>{("Beacon","delivered"),("Ember","login"),("Milo","sent"),("Local","hermes")}).StartsWith("Trạm nhận 3/4; chưa nhận: Ember"));
-Check("v38 phiên bản 38.0.0", Updater.CurrentVersion == "38.0.0");
+Check("v38 phiên bản 39.0.0", Updater.CurrentVersion == "39.0.0");
 // V36 vòng poll thật: baseline cũ -> trả lời mới lượt 1 pending -> lượt 2 nguyên văn lên sảnh -> lượt 3 không trùng
 var tw36 = new TwoWayChannelState();
 tw36.SetBaseline("Ember", new[]{"tin cũ"});
@@ -700,7 +700,7 @@ Check("v37 server bind loopback cổng thật", server37.Running && server37.Bou
     => TailscaleHallServer.RouteRequest(serverStore, "khoa-test-37", method, path,
         key is null ? new() : new() { ["X-Hub-Token"] = key }, body, m => received37 = m);
 var health37 = Route37("GET", "/health");
-Check("v37 server health thật", health37.Item1.Contains("200") && health37.Item3.Contains("muse-hub-tailscale-hall") && health37.Item3.Contains("38.0.0"));
+Check("v37 server health thật", health37.Item1.Contains("200") && health37.Item3.Contains("muse-hub-tailscale-hall") && health37.Item3.Contains("39.0.0"));
 Check("v37 server thiếu khóa bị 401", Route37("GET", "/messages?since=0").Item1.Contains("401"));
 var postBody37 = Route37("POST", "/messages",
     "{\"sender\":\"Local\",\"target\":\"@tatca\",\"text\":\"Local điểm danh qua Tailscale\",\"clientId\":\"l1\"}", "khoa-test-37");
@@ -721,6 +721,16 @@ Check("v38 tìm exe Program Files", TailscaleSetup.FindExe(p=>p.Contains("Progra
 Check("v38 chưa cài không bịa exe", TailscaleSetup.FindExe(_=>false,@"C:\Program Files") is null && !TailscaleSetup.IsInstalled(_=>false,@"C:\Program Files"));
 Check("v38 lệnh up hostname + ip -4", TailscaleSetup.UpArgs.Contains("up --hostname=muse-hub-van-phong") && TailscaleSetup.IpArgs=="ip -4" && TailscaleSetup.InstallerArgs=="/S");
 Check("v38 bộ cài quá nhỏ bị chặn", !TailscaleSetup.InstallerLooksValid(1000) && TailscaleSetup.InstallerLooksValid(5_000_000));
+
+// V39 đặt lại mật khẩu n8n
+Check("v39 lệnh reset đúng cú pháp docker exec -u node user-management:reset", N8nPasswordReset.ResetArgs()=="exec -u node n8n n8n user-management:reset" && N8nPasswordReset.ResetArgs("n8n-1").Contains("n8n-1 n8n user-management:reset"));
+Check("v39 sao lưu workflow+credential trước reset", N8nPasswordReset.BackupWorkflowsArgs("n8n","20261221-161300").Contains("export:workflow --all") && N8nPasswordReset.BackupCredentialsArgs("n8n","20261221-161300").Contains("export:credentials --all") && N8nPasswordReset.CopyOutArgs("n8n","20261221-161300","workflows",@"C:\data\ai-local\n8n-backup-x").Contains("docker") == false && N8nPasswordReset.CopyOutArgs("n8n","20261221-161300","workflows",@"C:\data").StartsWith("cp n8n:/home/node/.n8n/backup-workflows-"));
+Check("v39 thư mục sao lưu data/ai-local/n8n-backup-giờ", N8nPasswordReset.BackupDir(@"C:\Hub\data","20261221-161300").Contains("ai-local") && N8nPasswordReset.BackupDir(@"C:\Hub\data","20261221-161300").EndsWith("n8n-backup-20261221-161300") && N8nPasswordReset.Stamp(new DateTime(2026,12,21,16,13,0))=="20261221-161300");
+Check("v39 tìm container tên n8n ưu tiên, sau image n8nio", N8nPasswordReset.FindContainer("khac n8nio/n8n\nn8n n8nio/n8n\n")=="n8n" && N8nPasswordReset.FindContainer("n8n-1 n8nio/n8n:latest\n")=="n8n-1" && N8nPasswordReset.FindContainer("redis redis:7\n") is null && N8nPasswordReset.FindContainer("") is null);
+Check("v39 xác nhận nói rõ giữ workflow xoá tài khoản", N8nPasswordReset.ConfirmText("n8n",@"C:\bk").Contains("GIỮ NGUYÊN") && N8nPasswordReset.ConfirmText("n8n",@"C:\bk").Contains("minhduc7812@gmail.com") && N8nPasswordReset.ConfirmText("n8n",@"C:\bk").Contains(@"C:\bk"));
+Check("v39 sao lưu hỏng dừng không reset", N8nPasswordReset.BackupFailedText("loi").Contains("DỪNG") && N8nPasswordReset.BackupFailedText("loi").Contains("chưa reset"));
+Check("v39 reset đạt chỉ khi exit 0 + restart/trang tạo chủ mới", N8nPasswordReset.ResetSucceeded(0,"ok") && !N8nPasswordReset.ResetSucceeded(1,"ok") && N8nPasswordReset.RestartArgs()=="restart n8n" && N8nPasswordReset.SetupUrl=="http://127.0.0.1:5678/" && N8nPasswordReset.DoneText(@"C:\bk").Contains("Workflow cũ giữ nguyên"));
+Check("v39 phiên bản 39.0.0", Updater.CurrentVersion == "39.0.0");
 Console.WriteLine($"KET QUA: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 
