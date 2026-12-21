@@ -36,6 +36,8 @@ public partial class MainWindow : Window
     private int _webViewSwitchSeq;
     private LatestRelease? _latestRelease;
     private bool _updateChecking;
+    private bool _updateApplying; // V47 chống tải/cài trùng khi kiểm định kỳ + bấm tay
+    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(Updater.AutoCheckIntervalMinutes) };
     private bool? _localPortOpen;
     private bool? _hermesPortOpen;
     private bool _hermesSending;
@@ -106,7 +108,9 @@ public partial class MainWindow : Window
         Closed += (_, _) => _tailServer?.Dispose();
         _ = StartTailscaleHallAsync(); // V37 tự mở kênh chung Tailscale khi Hub chạy
         if (_hallAwaiting.Count > 0) _ = PollMuseHallAsync(); // V32 đọc tiếp trả lời lượt chờ trước khi tắt Hub
-        _ = CheckForUpdateAsync(); // kiểm bản mới nền khi mở app
+        _updateTimer.Tick += (_, _) => _ = CheckForUpdateAsync(autoInstall: true); // V47 kiểm mỗi 15 phút, tự cài bản mới
+        _updateTimer.Start();
+        _ = CheckForUpdateAsync(autoInstall: true); // V47 mở app: kiểm + tự tải/cài/khởi động lại nếu có bản mới
     }
 
     private void PanelScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
@@ -1851,15 +1855,15 @@ public partial class MainWindow : Window
         return http;
     }
 
-    private async Task CheckForUpdateAsync()
+    private async Task CheckForUpdateAsync(bool autoInstall = false)
     {
-        if (_updateChecking) return;
+        if (_updateChecking || _updateApplying) return;
         _updateChecking = true;
-        try { await CheckForUpdateCoreAsync(); }
+        try { await CheckForUpdateCoreAsync(autoInstall); }
         finally { _updateChecking = false; }
     }
 
-    private async Task CheckForUpdateCoreAsync()
+    private async Task CheckForUpdateCoreAsync(bool autoInstall = false)
     {
         var url = UpdateUrlBox.Text.Trim();
         if (Updater.IsPlaceholderUrl(url))
@@ -1881,9 +1885,10 @@ public partial class MainWindow : Window
             }
             if (Updater.IsNewer(_latestRelease.Version))
             {
-                UpdateStatus.Text = $"Có bản mới {_latestRelease.Version} (đang dùng {Updater.CurrentVersion}). Bấm Cập nhật Muse Hub: app tự tải, kiểm SHA-256, sao lưu bản cũ .old rồi khởi động lại.";
+                UpdateStatus.Text = $"Có bản mới {_latestRelease.Version} (đang dùng {Updater.CurrentVersion}). App tự tải, kiểm SHA-256, sao lưu bản cũ .old rồi khởi động lại — không chờ bấm.";
                 UpdateButton.Content = $"Cập nhật Muse Hub lên {_latestRelease.Version}";
                 UpdateRealStatus();
+                if (autoInstall) await ApplyUpdateAsync(); // V47 tự cài ngay, không chờ Cậu bấm
             }
             else
             {
@@ -1912,19 +1917,22 @@ public partial class MainWindow : Window
         _settings.UpdateLatestUrl = url;
         _settings.LibraryRoot = LibraryRootBox.Text.Trim();
         _settings.Save(_paths.SettingsFile);
-        _ = CheckForUpdateAsync();
+        _ = CheckForUpdateAsync(autoInstall: true);
     }
 
     private async void Update_Click(object sender, RoutedEventArgs e)
     {
-        if (_latestRelease is null) { StatusText.Text = "Đang kiểm bản mới trên GitHub…"; _ = CheckForUpdateAsync(); return; }
-        if (!Updater.IsNewer(_latestRelease.Version))
-        {
-            UpdateStatus.Text = $"Đã là bản mới nhất ({Updater.CurrentVersion}) — không tải/cài lại. Đang kiểm lại GitHub…";
-            _latestRelease = null;
-            _ = CheckForUpdateAsync();
-            return;
-        }
+        // Nút tay giữ nguyên: chưa có thông tin bản mới thì kiểm + tự cài nếu mới hơn.
+        if (_latestRelease is null || !Updater.IsNewer(_latestRelease.Version))
+        { StatusText.Text = "Đang kiểm bản mới trên GitHub…"; await CheckForUpdateAsync(autoInstall: true); return; }
+        await ApplyUpdateAsync();
+    }
+
+    /// <summary>V47: tải bản mới, kiểm SHA-256, sao lưu .old qua script thay exe, khởi động lại. Dùng chung tự động + nút tay.</summary>
+    private async Task ApplyUpdateAsync()
+    {
+        if (_updateApplying || _latestRelease is null || !Updater.IsNewer(_latestRelease.Version)) return;
+        _updateApplying = true;
         try
         {
             UpdateButton.IsEnabled = false;
@@ -1952,9 +1960,10 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            UpdateStatus.Text = $"Cập nhật chưa xong: {ex.Message}. Bản cũ giữ nguyên.";
+            UpdateStatus.Text = $"Cập nhật chưa xong: {ex.Message}. Bản cũ giữ nguyên, lượt kiểm 15 phút sau tự thử lại.";
             UpdateButton.IsEnabled = true;
         }
+        finally { _updateApplying = false; }
     }
 
 

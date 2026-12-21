@@ -874,7 +874,9 @@ public static class StationStatus
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "46.0.0";
+    public const string CurrentVersion = "47.0.0";
+    /// <summary>V47: tự kiểm latest.json khi mở app và mỗi 15 phút, có bản mới tự cài không chờ bấm.</summary>
+    public const int AutoCheckIntervalMinutes = 15;
     public const string PlaceholderUrl = "https://github.com/CHUA-DIEN-TEN/muse-hub/releases/latest/download/latest.json";
     public static bool IsPlaceholderUrl(string? url) =>
         string.IsNullOrWhiteSpace(url) || url.Contains("CHUA-DIEN-TEN", StringComparison.OrdinalIgnoreCase);
