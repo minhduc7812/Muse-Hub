@@ -1022,22 +1022,31 @@ public partial class MainWindow : Window
                 }
                 try
                 {
+                    // V36: hiện khung trạm TRƯỚC baseline+điền+gửi. Khung ẩn
+                    // Collapsed có ô soạn rộng 0, script báo notfound, chỉ
+                    // trạm đang hiện (Quan) nhận được điểm danh ở v35.
+                    await ShowWebViewAsync(station);
+                    await Task.Delay(900);
                     var webView = await EnsureStationWebViewAsync(station);
-                    if (webView?.CoreWebView2 is null) { results.Add((station, "notfound")); continue; }
+                    if (webView?.CoreWebView2 is null) { _hallState.UnmarkSent(station, draft); SaveHallState(); results.Add((station, "notfound")); continue; }
                     // Mốc trả lời cũ trước khi gửi để chống trùng/tràn tin cũ vào sảnh.
                     var (_, baseline) = await ReadStationRepliesAsync(station);
                     _hallBaseline[station] = baseline.ToList();
+                    _twoWay.SetBaseline(station, baseline); SaveTwoWay();
                     var status = await SendStationDirectAsync(webView, draft);
                     if (status is "sent" or "delivered")
                     {
                         _hallAwaiting.Add(station);
                         _hallState.MarkAwaiting(station, baseline, draft, DateTime.Now); SaveHallState();
                     }
+                    else { _hallState.UnmarkSent(station, draft); SaveHallState(); }
                     results.Add((station, status));
                 }
-                catch (Exception ex) { results.Add((station, ex.Message)); }
+                catch (Exception ex) { _hallState.UnmarkSent(station, draft); SaveHallState(); results.Add((station, ex.Message)); }
             }
-            if (_currentStation is null) ShowHall(); // V35: gửi xong về kênh chung
+            if (_currentStation is null) ShowHall(); // gửi xong về kênh chung
+            else if (_currentStation == AiLocal.Station) ShowLocalChat();
+            else await ShowWebViewAsync(_currentStation);
             var summary = MuseHall.SummarizeResults(results);
             new ChatStore(_paths.HallFile).Append("Hub", "Kết quả gửi sảnh: " + summary, "hub");
             if (_currentStation is null && !_webViewActive) RenderChat();
@@ -1086,8 +1095,7 @@ public partial class MainWindow : Window
                 if (!_twoWay.HasBaseline(station))
                     _twoWay.SetBaseline(station, _hallBaseline.GetValueOrDefault(station) ?? new());
                 var stable = _twoWay.FreshStable(station, texts, store.Load());
-                _twoWay.SetBaseline(station, texts);
-                SaveTwoWay();
+                SaveTwoWay(); // V36 FreshStable tự tiến baseline, không ghi đè
                 foreach (var text in stable)
                 {
                     var all = store.Load();

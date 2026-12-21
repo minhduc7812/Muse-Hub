@@ -39,6 +39,12 @@ public sealed class TwoWayChannelState
         var seen = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var t in Baselines.GetValueOrDefault(station) ?? new()) seen[t] = seen.GetValueOrDefault(t) + 1;
         foreach (var m in hall.Where(m => m.Sender == station)) seen[m.Text] = seen.GetValueOrDefault(m.Text) + 1;
+        // V36: tin Cậu đã gửi (bỏ tiền tố @tram) không phải trả lời trạm.
+        foreach (var m in hall.Where(m => m.Kind == "cau"))
+        {
+            var t = Regex.Replace(m.Text.Trim(), @"^@\S+\s*", "");
+            if (t.Length > 0) seen[t] = seen.GetValueOrDefault(t) + 1;
+        }
         var fresh = new List<string>();
         foreach (var raw in texts)
         {
@@ -50,6 +56,12 @@ public sealed class TwoWayChannelState
         var pending = Pending.GetValueOrDefault(station) ?? new();
         var stable = fresh.Where(pending.Contains).ToList();
         Pending[station] = fresh.Where(t => !stable.Contains(t)).ToList();
+        // V36 baseline tự tiến: baseline = texts trừ tin pending chưa ổn định.
+        // V35 caller ghi đè baseline=texts sau FreshStable làm pending thành
+        // baseline, lượt đọc sau fresh rỗng, trả lời không bao giờ lên sảnh.
+        var keep = texts.Select(t => (t ?? "").Trim()).Where(t => t.Length > 0).ToList();
+        foreach (var t in Pending[station]) keep.Remove(t);
+        Baselines[station] = keep;
         return stable;
     }
 

@@ -155,7 +155,9 @@ public static class MuseHall
           const cur = ((el.value ?? el.innerText ?? el.textContent) || '').trim();
           if (cur && cur.includes(snippet.slice(0, 40))) return 'filled-nosend';
           const main = document.querySelector('main') || document.body;
-          const pageText = (main?.innerText || '');
+          const clone = main.cloneNode(true);
+          clone.querySelectorAll('textarea,input,[contenteditable="true"],form').forEach(n => n.remove());
+          const pageText = (clone.innerText || clone.textContent || '');
           return pageText.includes(snippet) ? 'delivered' : 'sent';
         })()
         """;
@@ -451,6 +453,11 @@ public sealed class HallChannelState
         SentKeys[key] = now;
         return true;
     }
+
+    /// <summary>V36: gửi hỏng (login/notfound/filled-nosend) gỡ khóa chống
+    /// trùng để Cậu sửa đăng nhập rồi gửi lại ngay, không bị chặn 2 phút.</summary>
+    public void UnmarkSent(string station, string draft)
+        => SentKeys.Remove(DraftHash(station, draft));
 
     public void MarkAwaiting(string station, IReadOnlyList<string> baseline, string draft, DateTime now)
         => Waiting[station] = new Awaiting

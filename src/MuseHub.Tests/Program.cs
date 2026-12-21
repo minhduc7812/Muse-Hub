@@ -280,7 +280,7 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v34 phiên bản hiện tại 35.0.0", Updater.CurrentVersion == "35.0.0");
+    Check("v36 phiên bản hiện tại 36.0.0", Updater.CurrentVersion == "36.0.0");
     Check("v21 mới hơn v20", Updater.IsNewer("v21.0.0", "20.0.0"));
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
@@ -523,7 +523,7 @@ Check("v24 AutoMode mặc định bật + lưu/đọc settings", new HubSettings
 var setFile24 = Path.Combine(tmp, "settings24.json");
 new HubSettings { AutoMode = false, LibraryRoot = "D:/thu-vien" }.Save(setFile24);
 Check("v24 AutoMode tắt lưu bền không mất LibraryRoot", !HubSettings.Load(setFile24).AutoMode && HubSettings.Load(setFile24).LibraryRoot == "D:/thu-vien");
-Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("35.0.0") && !Updater.IsNewer("33.0.0") && Updater.IsNewer("35.0.1"));
+Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("36.0.0") && !Updater.IsNewer("35.0.0") && Updater.IsNewer("36.0.1"));
 
 
 // V25 QA/QS tự thêm + sảnh + hồ sơ
@@ -650,7 +650,22 @@ Check("v35 @tatca đủ Beacon/Ember/Milo/Rocky/TTS/Local", new[]{"Beacon","Embe
 Check("v35 TargetsFor @tatca điểm danh đủ trạm hiện hữu", MuseHall.TargetsFor("@tatca alo, trạm điểm danh").Targets.Count == Stations.All.Length && MuseHall.TargetsFor("@tatca alo").Draft == "alo");
 Check("v35 không @ cũng điểm danh mọi trạm", MuseHall.TargetsFor("alo, trạm điểm danh").Targets.Count == Stations.All.Length);
 Check("v35 báo nhận x/y rõ trạm chưa nhận", MuseHall.SummarizeResults(new List<(string,string)>{("Beacon","delivered"),("Ember","login"),("Milo","sent"),("Local","hermes")}).StartsWith("Trạm nhận 3/4; chưa nhận: Ember"));
-Check("v35 phiên bản 35.0.0", Updater.CurrentVersion == "35.0.0");
+Check("v36 phiên bản 36.0.0", Updater.CurrentVersion == "36.0.0");
+// V36 vòng poll thật: baseline cũ -> trả lời mới lượt 1 pending -> lượt 2 nguyên văn lên sảnh -> lượt 3 không trùng
+var tw36 = new TwoWayChannelState();
+tw36.SetBaseline("Ember", new[]{"tin cũ"});
+Check("v36 poll lượt1 trả lời mới chưa lên sảnh", tw36.FreshStable("Ember", new[]{"tin cũ","Ember điểm danh"}, Array.Empty<ChatMessage>()).Count == 0);
+Check("v36 poll lượt2 trả lời lên sảnh", tw36.FreshStable("Ember", new[]{"tin cũ","Ember điểm danh"}, Array.Empty<ChatMessage>()).Contains("Ember điểm danh"));
+Check("v36 poll lượt3 không trùng", tw36.FreshStable("Ember", new[]{"tin cũ","Ember điểm danh"}, Array.Empty<ChatMessage>()).Count == 0);
+var tw36b = new TwoWayChannelState(); tw36b.SetBaseline("Milo", new[]{"cũ"});
+var hallCau = new List<ChatMessage>{ new("1","Cậu","@tatca alo, trạm điểm danh",DateTime.Now,"cau") };
+tw36b.FreshStable("Milo", new[]{"cũ","alo, trạm điểm danh"}, hallCau);
+Check("v36 tin Cậu không thành trả lời trạm", tw36b.FreshStable("Milo", new[]{"cũ","alo, trạm điểm danh"}, hallCau).Count == 0);
+var hs36 = new HallChannelState(); var now36 = DateTime.Now;
+Check("v36 chống trùng chặn gửi đúp", hs36.TryMarkSent("Ember","alo",now36) && !hs36.TryMarkSent("Ember","alo",now36));
+hs36.UnmarkSent("Ember","alo");
+Check("v36 gửi hỏng gỡ khóa gửi lại được", hs36.TryMarkSent("Ember","alo",now36));
+Check("v36 verify delivered loại ô soạn", MuseHall.BuildVerifyDeliveredScript("alo").Contains("cloneNode"));
 Console.WriteLine($"KET QUA: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 
