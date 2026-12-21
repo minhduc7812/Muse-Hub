@@ -280,7 +280,7 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v22 phiên bản hiện tại 22.0.0", Updater.CurrentVersion == "22.0.0");
+    Check("v22 phiên bản hiện tại 23.0.0", Updater.CurrentVersion == "23.0.0");
     Check("v21 mới hơn v20", Updater.IsNewer("v21.0.0", "20.0.0"));
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
@@ -480,6 +480,17 @@ var cmds22 = TaiTruyen.Commands("cao-sach-nha.py", taiDir, job22, cand22, urls22
 Check("v22 lệnh neo/tai/kiem", cmds22.Length == 3 && cmds22[0][1] == "neo" && cmds22[1][1] == "tai" && cmds22[2][1] == "kiem");
 Check("v22 đọc tiến độ log", TaiTruyen.ParseProgress("TAI 12/100 chuong -> x") == (12, 100));
 Check("v22 thư mục tải data/tai-truyen", TaiTruyen.OutDir("/data", "Đại Tần").Replace('\\', '/').EndsWith("data/tai-truyen/dai-tan"));
+
+
+// V23 Muse Control layout
+Check("v23 thanh trên đủ 7 tab", ControlLayout.TopTabs.Length==7 && ControlLayout.TopTabs[0]=="Dự án" && ControlLayout.TopTabs[6]=="Final video");
+Check("v23 tab phải đủ 4", ControlLayout.RightTabs.SequenceEqual(new[]{"Xem task","Skill","Quản lí các Muse","Chế độ"}));
+Check("v23 tab lạ về mặc định", ControlLayout.NormalizeTop("x")=="Dự án" && ControlLayout.NormalizeRight("x")=="Skill");
+Check("v23 tiến độ thanh dưới", ControlLayout.ProgressPercent(new Dictionary<string,bool>{{"Quan",true},{"Ember",false}}, new[]{"Quan","Ember"})==50);
+Check("v23 dòng tiến độ", ControlLayout.ProgressLine(new Dictionary<string,bool>{{"Quan",true}}, new[]{"Quan"}).Contains("100%"));
+Check("v23 trạng thái trạm", ControlLayout.StationStateLabel(true,false).Contains("ĐÃ ĐĂNG NHẬP") && ControlLayout.StationStateLabel(false,false).Contains("idle"));
+Check("v23 gói skill dạy tất cả", SkillPack.BuildMessage().StartsWith("@tatca") && SkillPack.BuildMessage().Contains("chuông 15/30/45") && SkillPack.HouseSkills.Length==8);
+Check("v23 version", Updater.CurrentVersion=="23.0.0");
 
 Console.WriteLine($"KET QUA: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;

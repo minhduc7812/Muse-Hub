@@ -3,20 +3,31 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <SolidColorBrush x:Key="Bg" Color="#FAF9F5"/>
-        <SolidColorBrush x:Key="Panel" Color="#F0EEE6"/>
-        <SolidColorBrush x:Key="Ink" Color="#1F1E1D"/>
-        <SolidColorBrush x:Key="Muted" Color="#6B6963"/>
-        <SolidColorBrush x:Key="Accent" Color="#C96442"/>
+        <SolidColorBrush x:Key="Bg" Color="#12101D"/>
+        <SolidColorBrush x:Key="Panel" Color="#1B1830"/>
+        <SolidColorBrush x:Key="Panel2" Color="#241F3D"/>
+        <SolidColorBrush x:Key="Ink" Color="#F2F0FA"/>
+        <SolidColorBrush x:Key="Muted" Color="#A79FC4"/>
+        <SolidColorBrush x:Key="Accent" Color="#7C5CFF"/>
+        <SolidColorBrush x:Key="Accent2" Color="#FF9F2E"/>
+        <SolidColorBrush x:Key="Line" Color="#322B52"/>
         <Style TargetType="Button">
-            <Setter Property="Background" Value="#1F1E1D"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Background" Value="#241F3D"/>
+            <Setter Property="Foreground" Value="#F2F0FA"/>
+            <Setter Property="BorderBrush" Value="#322B52"/>
+            <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="12,7"/>
             <Setter Property="Margin" Value="0,0,0,8"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
+        </Style>
+        <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#F2F0FA"/></Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="#1B1830"/>
+            <Setter Property="Foreground" Value="#F2F0FA"/>
+            <Setter Property="BorderBrush" Value="#322B52"/>
+            <Setter Property="CaretBrush" Value="#F2F0FA"/>
         </Style>
     </Application.Resources>
 </Application>

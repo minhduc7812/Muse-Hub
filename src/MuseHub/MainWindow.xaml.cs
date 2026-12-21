@@ -54,7 +54,7 @@ public partial class MainWindow : Window
         EnsureStatusSample();
         SeedHallIfEmpty();
         ShowHall();
-        if (legacyCleared) StatusText.Text = "V20 đã gỡ Chính + PA2, xoá file cookie hồ sơ minhduc7812@gmail.com + daominhduc7812@gmail.com. Quan giữ nguyên.";
+        if (legacyCleared) StatusText.Text = "V23 Muse Control — đã gỡ Chính + PA2, xoá file cookie hồ sơ minhduc7812@gmail.com + daominhduc7812@gmail.com. Quan giữ nguyên.";
         _settings = HubSettings.Load(_paths.SettingsFile);
         LibraryRootBox.Text = _settings.LibraryRoot ?? _paths.DefaultLibrary;
         UpdateUrlBox.Text = string.IsNullOrWhiteSpace(_settings.UpdateLatestUrl) || Updater.IsPlaceholderUrl(_settings.UpdateLatestUrl)
@@ -210,6 +210,8 @@ public partial class MainWindow : Window
             }
             _sessions[s.Name] = has;
         }
+        BottomProgress.Value = ControlLayout.ProgressPercent(_sessions, Stations.All.Select(x => x.Name));
+        BottomProgressText.Text = ControlLayout.ProgressLine(_sessions, Stations.All.Select(x => x.Name));
         _ = RefreshLocalPortAsync();
         UpdateStationStatusPanel();
         UpdateRealStatus();
@@ -1036,6 +1038,44 @@ public partial class MainWindow : Window
             UpdateStatus.Text = $"Cập nhật chưa xong: {ex.Message}. Bản cũ giữ nguyên.";
             UpdateButton.IsEnabled = true;
         }
+    }
+
+
+    // V23 Muse Control: thanh trên / phải / dạy skill
+    private bool _autoMode;
+    private void TopTab_Click(object sender, RoutedEventArgs e)
+    {
+        var tab = ControlLayout.NormalizeTop((sender as Button)?.Tag as string);
+        StatusText.Text = ControlLayout.TopTabNote(tab);
+        if (tab == "Tham chiếu") ScanLibrary();
+    }
+    private void RightTab_Click(object sender, RoutedEventArgs e)
+    {
+        var tab = ControlLayout.NormalizeRight((sender as Button)?.Tag as string);
+        SkillPanel.Visibility = tab == "Skill" ? Visibility.Visible : Visibility.Collapsed;
+        StatusText.Text = tab switch
+        {
+            "Xem task" => "Xem task: trạng thái + scheduled tasks trạm đang chọn ở khung trái/phải.",
+            "Skill" => "Skill: bấm Dạy tất cả skill cho tất cả Muse để gửi gói kỹ năng nhà vào chat từng trạm.",
+            "Quản lí các Muse" => "Quản lí các Muse: thêm/xoá trạm, xoá cookie, cập nhật GitHub khung phải.",
+            _ => "Chế độ: Tự động bật/tắt trên thanh trên, Tự giao gửi tin sảnh tới trạm.",
+        };
+    }
+    private void Auto_Click(object sender, RoutedEventArgs e)
+    {
+        _autoMode = !_autoMode;
+        AutoButton.Content = _autoMode ? "Tự động bật" : "Tự động tắt";
+        StatusText.Text = _autoMode ? "Tự động bật: sảnh đọc trả lời trạm mỗi 10 giây." : "Tự động tắt.";
+    }
+    private void Board_Click(object sender, RoutedEventArgs e) => ShowHall();
+    private async void TeachSkills_Click(object sender, RoutedEventArgs e)
+    {
+        var msg = SkillPack.BuildMessage();
+        new ChatStore(_paths.HallFile).Append("Cậu", msg, "cau");
+        SkillStatus.Text = "Đang gửi gói kỹ năng nhà vào chat muse.ai từng trạm…";
+        ShowHall();
+        await SendHallDirectAsync(msg);
+        SkillStatus.Text = "Đã gửi gói kỹ năng nhà tới các trạm — chờ biên nhận ĐÃ NẠP trong sảnh.";
     }
 
     // V22 công cụ tải truyện của nhà (bộ tải V2 nhúng trong exe)
