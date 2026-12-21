@@ -12,7 +12,7 @@
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <Version>18.0.0</Version>
+    <Version>19.0.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../MuseHub.Core/MuseHub.Core.csproj" />

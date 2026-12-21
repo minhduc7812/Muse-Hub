@@ -47,13 +47,14 @@ public partial class MainWindow : Window
         InitializeComponent();
         // V18 lần đầu: bỏ cookie/phiên minhduc7812 (Chính) + daominhduc7812 (PA2 cũ), giữ Quan.
         bool legacyCleared = false;
+        try { CustomStationStore.RemoveLegacyPa2(_paths.CustomStationsFile); } catch { }
         try { legacyCleared = CookieCleaner.ClearLegacyOnce(_paths.Root); } catch { }
         Stations.SetCustom(CustomStationStore.Load(_paths.CustomStationsFile));
         BuildStationList();
         EnsureStatusSample();
         SeedHallIfEmpty();
         ShowHall();
-        if (legacyCleared) StatusText.Text = "V18 đã xoá cookie/phiên minhduc7812@gmail.com (Chính) + daominhduc7812@gmail.com (PA2 cũ). Chính chưa đăng nhập, Quan giữ nguyên.";
+        if (legacyCleared) StatusText.Text = "V19 đã gỡ PA2 + xoá cookie/phiên minhduc7812@gmail.com (Chính) + daominhduc7812@gmail.com (PA2 cũ). Chính chưa đăng nhập, Quan giữ nguyên.";
         _settings = HubSettings.Load(_paths.SettingsFile);
         LibraryRootBox.Text = _settings.LibraryRoot ?? _paths.DefaultLibrary;
         UpdateUrlBox.Text = string.IsNullOrWhiteSpace(_settings.UpdateLatestUrl) || Updater.IsPlaceholderUrl(_settings.UpdateLatestUrl)

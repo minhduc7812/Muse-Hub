@@ -128,6 +128,15 @@ public static class CustomStationStore
         var list = Load(file); list.Add(new CustomStation(name.Trim(), mail.Trim()));
         Save(file, list); Stations.SetCustom(list); return null;
     }
+    /// <summary>V19: gỡ PA2/daominhduc7812 khỏi trạm tự thêm (lỗi PA2 còn 9 trạm).</summary>
+    public static bool RemoveLegacyPa2(string file)
+    {
+        var list = Load(file);
+        var kept = list.Where(c => !string.Equals(c.Name, "PA2", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(c.Mail, "daominhduc7812@gmail.com", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (kept.Count == list.Count) return false;
+        Save(file, kept); Stations.SetCustom(kept); return true;
+    }
     public static bool Remove(string file, string name)
     {
         var list = Load(file);
@@ -223,7 +232,7 @@ public static class SessionChecker
 }
 
 
-/// <summary>V18 xoá cookie/phiên trạm: xoá cả hồ sơ Chrome ngoài (profiles\<tram>)
+/// <summary>V19 xoá cookie/phiên trạm: xoá cả hồ sơ Chrome ngoài (profiles\<tram>)
 /// lẫn WebView2 nhúng (profiles-webview2\<tram>) trong gốc Hub. Lần mở đầu v18 tự
 /// xoá phiên Chính (minhduc7812@gmail.com) + PA2 cũ (daominhduc7812@gmail.com,
 /// trạm đã bỏ) đúng 1 lần theo marker; Quan tongquan7812@outlook.com.vn giữ nguyên.</summary>
@@ -231,7 +240,7 @@ public static class CookieCleaner
 {
     public static readonly string[] BlockedSessionMails = { "minhduc7812@gmail.com", "daominhduc7812@gmail.com" };
     public static readonly string[] LegacyStationsToClear = { "Chính", "PA2" };
-    public static string MarkerFile(string root) => Path.Combine(root, "data", "da-xoa-cookie-v18.json");
+    public static string MarkerFile(string root) => Path.Combine(root, "data", "da-xoa-cookie-v19.json");
     public static string[] DirsFor(string root, string station)
     {
         var name = (station ?? "").Trim();
@@ -253,7 +262,7 @@ public static class CookieCleaner
         }
         return (deleted, errors);
     }
-    /// <returns>true nếu vừa xoá phiên cũ lần đầu v18.</returns>
+    /// <returns>true nếu vừa xoá phiên cũ lần đầu v19.</returns>
     public static bool ClearLegacyOnce(string root)
     {
         var marker = MarkerFile(root);
@@ -264,7 +273,7 @@ public static class CookieCleaner
         Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
         File.WriteAllText(marker, JsonSerializer.Serialize(new
         {
-            version = "18.0.0", cleared = LegacyStationsToClear, mails = BlockedSessionMails,
+            version = "19.0.0", cleared = LegacyStationsToClear, mails = BlockedSessionMails,
             time = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
         }, new JsonSerializerOptions { WriteIndented = true }));
         return true;
@@ -826,7 +835,7 @@ public static class StationStatus
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "18.0.0";
+    public const string CurrentVersion = "19.0.0";
     public const string PlaceholderUrl = "https://github.com/CHUA-DIEN-TEN/muse-hub/releases/latest/download/latest.json";
     public static bool IsPlaceholderUrl(string? url) =>
         string.IsNullOrWhiteSpace(url) || url.Contains("CHUA-DIEN-TEN", StringComparison.OrdinalIgnoreCase);

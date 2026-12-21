@@ -280,11 +280,11 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v18 phiên bản hiện tại 18.0.0", Updater.CurrentVersion == "18.0.0");
+    Check("v19 phiên bản hiện tại 19.0.0", Updater.CurrentVersion == "19.0.0");
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
     Check("v10 so phiên bản 10.0.1 mới hơn 10.0.0", Updater.IsNewer("10.0.1", "10.0.0"));
-    Check("v19 mới hơn v18", Updater.IsNewer("v19.0.0"));
+    Check("v19 mới hơn v18", Updater.IsNewer("v19.0.0", "18.0.0"));
     Check("v17 không mới hơn v18", !Updater.IsNewer("17.0.0"));
     Check("v10 9.9.9 không mới hơn 10.0.0", !Updater.IsNewer("9.9.9", "10.0.0"));
     Check("v10 bằng nhau không mới", !Updater.IsNewer("10.0.0", "10.0.0"));
@@ -460,6 +460,13 @@ finally
 {
     try { Directory.Delete(tmp, recursive: true); } catch { }
 }
+    // V19 gỡ PA2 khỏi tram-tuy-chinh.json + xoá cookie PA2/Chính, 8 trạm
+    var cf19 = Path.Combine(tmp, "data19", "tram-tuy-chinh.json");
+    CustomStationStore.Save(cf19, new[] { new CustomStation("PA2", "daominhduc7812@gmail.com"), new CustomStation("Video", "daominhduc7812@gmail.com") });
+    Check("v19 gỡ PA2 khỏi trạm tự thêm", CustomStationStore.RemoveLegacyPa2(cf19)
+        && CustomStationStore.Load(cf19).Count == 0);
+    Stations.SetCustom(CustomStationStore.Load(cf19));
+    Check("v19 danh sách 8 trạm không PA2", Stations.All.Length == 8 && !Stations.All.Any(x => x.Name == "PA2"));
 Console.WriteLine($"KET QUA: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 
