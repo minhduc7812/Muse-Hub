@@ -108,7 +108,7 @@
                         <Border x:Name="AddStationForm" Visibility="Collapsed" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,10">
                             <StackPanel>
                                 <TextBlock Text="Thêm trạm mới" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                                <TextBlock Text="Tên trạm (1 từ, gọi @tên trong sảnh):" FontSize="12" Foreground="{StaticResource Muted}"/>
+                                <TextBlock Text="Tên trạm (gọi @tên trong sảnh, vd QA/QS):" FontSize="12" Foreground="{StaticResource Muted}"/>
                                 <TextBox x:Name="NewStationName" Padding="8,6" Margin="0,4,0,8"/>
                                 <TextBlock Text="Mail đăng nhập trạm:" FontSize="12" Foreground="{StaticResource Muted}"/>
                                 <TextBox x:Name="NewStationMail" Padding="8,6" Margin="0,4,0,8"/>

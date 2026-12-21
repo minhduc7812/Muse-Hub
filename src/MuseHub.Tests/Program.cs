@@ -280,7 +280,7 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v22 phiên bản hiện tại 23.0.0", Updater.CurrentVersion == "23.0.0");
+    Check("v24 phiên bản hiện tại 24.0.0", Updater.CurrentVersion == "24.0.0");
     Check("v21 mới hơn v20", Updater.IsNewer("v21.0.0", "20.0.0"));
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
@@ -368,7 +368,8 @@ try
     Check("v20 sảnh @chinh không đích", HallQueue.PlanSend("@chinh kiểm tra").Targets.Count == 0);
     Check("v20 mention @chinh không nhận diện", ChatFilter.ExtractMentions("@chinh chào").Count == 0);
     Check("v20 thêm lại Chính bị chặn", Stations.ValidateCustom("Chính", "x@example.com") is not null);
-    Check("v20 thêm mail minhduc7812 bị chặn", Stations.ValidateCustom("Nova2", "minhduc7812@gmail.com") is not null);
+    Check("v24 thêm mail minhduc7812 đạt", Stations.ValidateCustom("Nova2", "minhduc7812@gmail.com") is null);
+    Check("v24 thêm QA/QS daominhduc7812 đạt", Stations.ValidateCustom("QA/QS", "daominhduc7812@gmail.com") is null);
     Check("v20 khung Chính không hợp lệ", !WebViews.IsValidView("Chính"));
     Check("v20 file mẫu trạng thái không Chính", !StationStatus.SampleJson().Contains("\"Chính\""));
     Check("v20 @tatca không gồm Chính", !HallQueue.PlanSend("@tatca báo cáo").Targets.Contains("Chính"));
@@ -464,10 +465,10 @@ finally
     // V19 gỡ PA2 khỏi tram-tuy-chinh.json + xoá cookie PA2/Chính, 8 trạm
     var cf19 = Path.Combine(tmp, "data19", "tram-tuy-chinh.json");
     CustomStationStore.Save(cf19, new[] { new CustomStation("PA2", "daominhduc7812@gmail.com"), new CustomStation("Chính", "minhduc7812@gmail.com"), new CustomStation("Video", "daominhduc7812@gmail.com") });
-    Check("v20 gỡ Chính+PA2 khỏi trạm tự thêm", CustomStationStore.RemoveLegacyPa2(cf19)
-        && CustomStationStore.Load(cf19).Count == 0);
+    Check("v24 gỡ tên Chính+PA2, giữ trạm mail daominhduc7812", CustomStationStore.RemoveLegacyPa2(cf19)
+        && CustomStationStore.Load(cf19).Count == 1 && CustomStationStore.Load(cf19)[0].Name == "Video");
     Stations.SetCustom(CustomStationStore.Load(cf19));
-    Check("v20 danh sách 7 trạm không Chính/PA2", Stations.All.Length == 7 && !Stations.All.Any(x => x.Name == "Chính") && !Stations.All.Any(x => x.Name == "PA2"));
+    Check("v24 danh sách 8 trạm gồm Video tự thêm, không Chính/PA2", Stations.All.Length == 8 && !Stations.All.Any(x => x.Name == "Chính") && !Stations.All.Any(x => x.Name == "PA2"));
 // V22 công cụ tải truyện của nhà
 Check("v22 slug tiếng Việt", TaiTruyen.Slug("Đại Tần Đế Quốc") == "dai-tan-de-quoc");
 Check("v22 parse link", TaiTruyen.ParseLinks("https://a/1\nhttps://a/2 https://a/1\nrác").Count == 2);
@@ -490,7 +491,18 @@ Check("v23 tiến độ thanh dưới", ControlLayout.ProgressPercent(new Dictio
 Check("v23 dòng tiến độ", ControlLayout.ProgressLine(new Dictionary<string,bool>{{"Quan",true}}, new[]{"Quan"}).Contains("100%"));
 Check("v23 trạng thái trạm", ControlLayout.StationStateLabel(true,false).Contains("ĐÃ ĐĂNG NHẬP") && ControlLayout.StationStateLabel(false,false).Contains("idle"));
 Check("v23 gói skill dạy tất cả", SkillPack.BuildMessage().StartsWith("@tatca") && SkillPack.BuildMessage().Contains("chuông 15/30/45") && SkillPack.HouseSkills.Length==8);
-Check("v23 version", Updater.CurrentVersion=="23.0.0");
+Check("v24 version", Updater.CurrentVersion=="24.0.0");
+
+
+// V24 QA/QS tự thêm + sảnh + hồ sơ
+var cf24 = Path.Combine(tmp, "data24", "tram-tuy-chinh.json");
+Check("v24 thêm QA/QS daominhduc7812 lưu bền", CustomStationStore.Add(cf24, "QA/QS", "daominhduc7812@gmail.com") is null
+    && Stations.IsValid("QA/QS") && Stations.MailFor("QA/QS") == "daominhduc7812@gmail.com");
+Check("v24 sảnh @QA/QS đích danh", HallQueue.PlanSend("@QA/QS kiểm tra").Targets.SequenceEqual(new[]{"QA/QS"}));
+Check("v24 hồ sơ QA/QS thư mục QA-QS", new HubPaths(tmp).ProfileDir("QA/QS").EndsWith(Path.Combine("profiles","QA-QS"))
+    && WebViews.ProfileDir(tmp,"QA/QS").EndsWith(Path.Combine("profiles-webview2","QA-QS"))
+    && new HubPaths(tmp).ChatFile("QA/QS").EndsWith("chat-qa-qs.json"));
+Stations.SetCustom(new List<CustomStation>());
 
 Console.WriteLine($"KET QUA: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;

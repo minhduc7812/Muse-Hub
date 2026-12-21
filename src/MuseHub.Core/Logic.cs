@@ -40,7 +40,6 @@ public static class Stations
         if (string.Equals(StripDiacritics(n), "Chinh", StringComparison.OrdinalIgnoreCase) || string.Equals(n, "PA2", StringComparison.OrdinalIgnoreCase)) return "Trạm này đã bỏ theo phán Cậu.";
         var m = (mail ?? "").Trim();
         if (!Regex.IsMatch(m, @"^[^@\s]+@[^@\s]+\.[^@\s]+$")) return "Mail chưa đúng dạng ten@domain.";
-        if (string.Equals(m, "minhduc7812@gmail.com", StringComparison.OrdinalIgnoreCase) || string.Equals(m, "daominhduc7812@gmail.com", StringComparison.OrdinalIgnoreCase)) return "Mail này đã bỏ cookie khỏi Hub theo phán Cậu.";
         return null;
     }
     public static (string Name, string Role, string State)[] All =>
@@ -56,6 +55,12 @@ public static class Stations
         ("Local", "AI Local · Hermes/n8n", "Đang thức"),
     };
     public static bool IsValid(string? name) => name is not null && All.Any(s => s.Name == name);
+    /// <summary>V24: tên QA/QS hiện nguyên, thư mục/file dùng QA-QS.</summary>
+    public static string PathSegment(string name)
+    {
+        var seg = Regex.Replace((name ?? "").Trim(), @"[/\\:*?""<>|]", "-");
+        return seg.Length == 0 || seg is "." or ".." ? "tram" : seg;
+    }
     /// <summary>Chuẩn hoá tên trạm không phân biệt hoa thường/dấu: @ember/@EMBER -> Ember, @quan -> Quan.</summary>
     public static string? Canonical(string? name)
         => name is null ? null : All.FirstOrDefault(s => string.Equals(
@@ -78,14 +83,14 @@ public sealed class HubPaths(string root)
     public string ProfileDir(string station)
     {
         if (!Stations.IsValid(station)) throw new ArgumentException($"Trạm không hợp lệ: {station}");
-        return Path.Combine(Root, "profiles", station);
+        return Path.Combine(Root, "profiles", Stations.PathSegment(station));
     }
     public string DataDir => Path.Combine(Root, "data");
     public string HallFile => Path.Combine(DataDir, "sanh-chung.json");
     public string ChatFile(string station)
     {
         if (!Stations.IsValid(station)) throw new ArgumentException($"Trạm không hợp lệ: {station}");
-        return Path.Combine(DataDir, $"chat-{station.ToLowerInvariant()}.json");
+        return Path.Combine(DataDir, $"chat-{Stations.PathSegment(station).ToLowerInvariant()}.json");
     }
     public string SettingsFile => Path.Combine(DataDir, "settings.json");
     public string CustomStationsFile => Path.Combine(DataDir, "tram-tuy-chinh.json");
@@ -133,9 +138,7 @@ public static class CustomStationStore
     {
         var list = Load(file);
         var kept = list.Where(c => !string.Equals(c.Name, "PA2", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(Stations.StripDiacritics(c.Name), "Chinh", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(c.Mail, "daominhduc7812@gmail.com", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(c.Mail, "minhduc7812@gmail.com", StringComparison.OrdinalIgnoreCase)).ToList();
+            && !string.Equals(Stations.StripDiacritics(c.Name), "Chinh", StringComparison.OrdinalIgnoreCase)).ToList();
         if (kept.Count == list.Count) return false;
         Save(file, kept); Stations.SetCustom(kept); return true;
     }
@@ -246,9 +249,10 @@ public static class CookieCleaner
     public static string[] DirsFor(string root, string station)
     {
         var name = (station ?? "").Trim();
-        if (name.Length == 0 || name.Contains('/') || name.Contains('\\') || name.Contains(".."))
+        if (name.Length == 0 || name.Contains(".."))
             throw new ArgumentException($"Tên trạm không hợp lệ: {station}");
-        return new[] { Path.Combine(root, "profiles", name), Path.Combine(root, "profiles-webview2", name) };
+        var seg = Stations.PathSegment(name);
+        return new[] { Path.Combine(root, "profiles", seg), Path.Combine(root, "profiles-webview2", seg) };
     }
     public static (int Deleted, List<string> Errors) Clear(string root, string station)
     {
@@ -308,7 +312,7 @@ public sealed record ChatMessage(string Id, string Sender, string Text, DateTime
 
 public static class ChatFilter
 {
-    private static readonly Regex MentionRx = new(@"@([\p{L}\p{N}]+)", RegexOptions.Compiled);
+    private static readonly Regex MentionRx = new(@"@([\p{L}\p{N}]+(?:/[\p{L}\p{N}]+)*)", RegexOptions.Compiled);
     public static IReadOnlyList<string> ExtractMentions(string text)
         => MentionRx.Matches(text ?? "")
             .Select(m => Stations.Canonical(m.Groups[1].Value))
@@ -457,7 +461,7 @@ public static class WebViews
     public static string ProfileDir(string root, string view)
     {
         if (!IsValidView(view)) throw new ArgumentException($"Khung không hợp lệ: {view}");
-        return Path.Combine(root, "profiles-webview2", view);
+        return Path.Combine(root, "profiles-webview2", Stations.PathSegment(view));
     }
 
     public static string UrlFor(string view)
@@ -481,7 +485,7 @@ public sealed record HallSendPlan(bool HasTarget, IReadOnlyList<string> Targets,
 
 public static class HallQueue
 {
-    private static readonly Regex TokenRx = new(@"@([\p{L}\p{N}]+)", RegexOptions.Compiled);
+    private static readonly Regex TokenRx = new(@"@([\p{L}\p{N}]+(?:/[\p{L}\p{N}]+)*)", RegexOptions.Compiled);
     private static bool IsAllToken(string token)
     {
         var t = Stations.StripDiacritics(token).ToLowerInvariant();
@@ -836,7 +840,7 @@ public static class StationStatus
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "23.0.0";
+    public const string CurrentVersion = "24.0.0";
     public const string PlaceholderUrl = "https://github.com/CHUA-DIEN-TEN/muse-hub/releases/latest/download/latest.json";
     public static bool IsPlaceholderUrl(string? url) =>
         string.IsNullOrWhiteSpace(url) || url.Contains("CHUA-DIEN-TEN", StringComparison.OrdinalIgnoreCase);
