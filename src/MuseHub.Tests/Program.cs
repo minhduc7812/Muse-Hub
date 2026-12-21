@@ -265,7 +265,7 @@ try
     Check("v11 Local URL n8n localhost", WebViews.UrlFor("Local") == "http://127.0.0.1:5678" && AiLocal.N8nPort == 5678);
     Check("v11 trạm khác vẫn muse.ai, sảnh Telegram",
         WebViews.UrlFor("PA2") == WebViews.MuseUrl && WebViews.UrlFor(WebViews.HallView) == WebViews.TelegramUrl);
-    Check("v11 Hermes bot Telegram", AiLocal.HermesBotUrl.Contains("ai_local_nhan_lenh_bot") && AiLocal.HermesNote.Contains("chưa gửi lệnh thẳng Hermes"));
+    Check("v12 Hermes nối thẳng không qua Telegram", AiLocal.HermesPort == 8642 && AiLocal.HermesNote.Contains("không qua Telegram"));
     Check("v11 mô tả cổng mở/đóng", AiLocal.DescribePort(true).Contains("MỞ") && AiLocal.DescribePort(false).Contains("ĐÓNG"));
     var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
     listener.Start();
@@ -280,12 +280,12 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v11 phiên bản hiện tại 11.0.0", Updater.CurrentVersion == "11.0.0");
-    Check("v11 URL mặc định GitHub thật", !Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.PlaceholderUrl.Contains("minhduc7812/Muse-Hub") && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
+    Check("v12 phiên bản hiện tại 12.0.0", Updater.CurrentVersion == "12.0.0");
+    Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
     Check("v10 so phiên bản 10.0.1 mới hơn 10.0.0", Updater.IsNewer("10.0.1", "10.0.0"));
-    Check("v11 v12 mới hơn", Updater.IsNewer("v12.0.0"));
-    Check("v11 10.0.0 không mới hơn 11.0.0", !Updater.IsNewer("10.0.0"));
+    Check("v12 v13 mới hơn", Updater.IsNewer("v13.0.0"));
+    Check("v12 11.0.0 không mới hơn 12.0.0", !Updater.IsNewer("11.0.0"));
     Check("v10 9.9.9 không mới hơn 10.0.0", !Updater.IsNewer("9.9.9", "10.0.0"));
     Check("v10 bằng nhau không mới", !Updater.IsNewer("10.0.0", "10.0.0"));
     var sha = Updater.Sha256Hex(System.Text.Encoding.UTF8.GetBytes("muse-hub"));
@@ -302,6 +302,37 @@ try
     new HubSettings { LibraryRoot = "lib", UpdateLatestUrl = "https://github.com/dao/muse-hub/releases/latest/download/latest.json" }.Save(setFile);
     Check("v10 settings lưu URL cập nhật", HubSettings.Load(setFile).UpdateLatestUrl!.Contains("dao/muse-hub"));
 
+
+    // V12 Hermes API thẳng tại máy
+    Check("v12 URL Hermes mặc định 8642", HermesApi.DefaultUrl == "http://127.0.0.1:8642/v1/chat/completions");
+    Check("v12 chỉ loopback được dùng, URL ngoài rơi mặc định",
+        HermesApi.IsLoopbackUrl("http://127.0.0.1:8642/v1/chat/completions")
+        && HermesApi.IsLoopbackUrl("http://localhost:8642/v1/chat/completions")
+        && !HermesApi.IsLoopbackUrl("https://example.com/v1/chat/completions")
+        && HermesApi.ResolveUrl("https://example.com/x") == HermesApi.DefaultUrl);
+    var hist = new[]
+    {
+        new ChatMessage("1", "Cậu", "alo", DateTime.Now, "cau"),
+        new ChatMessage("2", "Hermes", "chào Cậu", DateTime.Now, "hermes"),
+        new ChatMessage("3", "n8n", "tin mẫu", DateTime.Now, "mau"),
+    };
+    var turns = HermesApi.HistoryTurns(hist, "kiểm tra RAM");
+    Check("v12 lịch sử user/assistant bỏ tin mẫu",
+        turns.Count == 3 && turns[0].Role == "user" && turns[1].Role == "assistant" && turns[2].Content == "kiểm tra RAM");
+    var reqJson = HermesApi.BuildRequestJson(turns);
+    Check("v12 request chat completions đúng dạng",
+        reqJson.Contains("\"model\"") && reqJson.Contains("RAM") && reqJson.Contains("\"stream"));
+    Check("v12 parse trả lời đạt",
+        HermesApi.ParseReply("{\"choices\":[{\"message\":{\"content\":\"RAM còn 2 GB\"}}]}") == "RAM còn 2 GB");
+    Check("v12 parse hỏng/rỗng trả null",
+        HermesApi.ParseReply("khong json") is null && HermesApi.ParseReply("{\"choices\":[]}") is null);
+    Check("v12 lỗi 401 hướng dẫn đồng bộ khóa, không lộ khóa",
+        HermesApi.DescribeError(401).Contains("bấm-đúp") && HermesApi.DescribeError(null).Contains("8642"));
+    Check("v12 mô tả 2 cổng Hermes+n8n",
+        AiLocal.DescribePorts(true, false).Contains("8642 đang MỞ") && AiLocal.DescribePorts(true, false).Contains("5678 đang ĐÓNG"));
+    var setHermes = Path.Combine(tmp, "settings-v12.json");
+    new HubSettings { HermesApiKey = "khoa-thu-nghiem", HermesApiUrl = HermesApi.DefaultUrl }.Save(setHermes);
+    Check("v12 settings giữ khóa Hermes tại máy", HubSettings.Load(setHermes).HermesApiKey == "khoa-thu-nghiem");
 
 }
 finally

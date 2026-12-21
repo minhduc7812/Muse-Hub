@@ -277,6 +277,10 @@ public sealed class HubSettings
     public string? LibraryRoot { get; set; }
     public string? UpdateLatestUrl { get; set; }
     public string? UpdateToken { get; set; }
+    /// <summary>Khóa API Hermes tại máy (API_SERVER_KEY). Chỉ đọc từ settings.json tại máy,
+    /// không hiện trong giao diện/chat. Gói bật API ghi khóa này kèm .env Hermes.</summary>
+    public string? HermesApiKey { get; set; }
+    public string? HermesApiUrl { get; set; }
     public static HubSettings Load(string file)
     {
         try
@@ -619,8 +623,8 @@ public static class StationStatus
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "11.0.0";
-    public const string PlaceholderUrl = "https://github.com/minhduc7812/Muse-Hub/releases/latest/download/latest.json";
+    public const string CurrentVersion = "12.0.0";
+    public const string PlaceholderUrl = "https://github.com/CHUA-DIEN-TEN/muse-hub/releases/latest/download/latest.json";
     public static bool IsPlaceholderUrl(string? url) =>
         string.IsNullOrWhiteSpace(url) || url.Contains("CHUA-DIEN-TEN", StringComparison.OrdinalIgnoreCase);
     public static int[] ParseVersion(string? v) =>
@@ -686,8 +690,8 @@ public static class Updater
             new JsonSerializerOptions { WriteIndented = true });
 }
 
-/// <summary>AI Local tại máy văn phòng: n8n bind 127.0.0.1:5678, Hermes chat qua bot Telegram.
-/// Hub chưa gửi lệnh thẳng Hermes khi chưa có API tại máy; thư viện/trạng thái trạm
+/// <summary>AI Local tại máy văn phòng: Hermes API Server 127.0.0.1:8642 chat thẳng,
+/// n8n bind 127.0.0.1:5678 nút phụ; thư viện/trạng thái trạm
 /// dùng chung thư mục Hub (%LOCALAPPDATA%\MuseHub\library + data\trang-thai-tram.json).</summary>
 public static class AiLocal
 {
@@ -699,9 +703,16 @@ public static class AiLocal
     public static string DescribePort(bool open) => open
         ? "n8n tại máy: cổng 127.0.0.1:5678 đang MỞ — AI Local/n8n đang chạy."
         : "n8n tại máy: cổng 127.0.0.1:5678 đang ĐÓNG — mở Docker/n8n tại máy văn phòng rồi làm mới.";
+    public const int HermesPort = 8642;
+    public const string HermesApiUrl = "http://127.0.0.1:8642/v1/chat/completions";
     public const string HermesNote =
-        "Hermes chat qua bot Telegram @ai_local_nhan_lenh_bot (Điều hành nhà/Bus nhà). " +
-        "Hub chưa gửi lệnh thẳng Hermes khi chưa có API tại máy.";
+        "Hermes nối thẳng tại máy qua API Server 127.0.0.1:8642 (OpenAI-compatible), " +
+        "không qua Telegram. Chưa bật API thì chạy gói BAM-DUP-BAT-API-HERMES kèm Hub.";
+    public static string DescribeHermesPort(bool open) => open
+        ? "Hermes API tại máy: cổng 127.0.0.1:8642 đang MỞ — chat thẳng trong khung Local."
+        : "Hermes API tại máy: cổng 127.0.0.1:8642 đang ĐÓNG — chạy gói bấm-đúp bật API Hermes rồi làm mới.";
+    public static string DescribePorts(bool hermesOpen, bool n8nOpen)
+        => DescribeHermesPort(hermesOpen) + "\n" + DescribePort(n8nOpen);
 }
 
 /// <summary>Kiểm cổng TCP tại máy (mở/đóng), không gửi dữ liệu.</summary>
@@ -722,4 +733,70 @@ public static class PortChecker
         }
         catch { return false; }
     }
+}
+
+
+/// <summary>V12: chat thẳng Hermes API Server tại máy văn phòng.
+/// POST http://127.0.0.1:8642/v1/chat/completions, OpenAI-compatible, Bearer API_SERVER_KEY.
+/// Khóa chỉ đọc từ settings.json tại máy, không hiện trong giao diện/chat/log.</summary>
+public static class HermesApi
+{
+    public const string DefaultUrl = AiLocal.HermesApiUrl;
+    public const string DefaultModel = "hermes-agent";
+
+    /// <summary>Chỉ chấp nhận URL loopback tại máy (127.0.0.1/localhost), chặn gửi khóa ra ngoài.</summary>
+    public static bool IsLoopbackUrl(string? url)
+        => Uri.TryCreate(url, UriKind.Absolute, out var u)
+           && (u.Scheme == "http" || u.Scheme == "https")
+           && (u.Host == "127.0.0.1" || u.Host == "localhost" || u.Host == "::1");
+
+    public static string ResolveUrl(string? configured)
+        => IsLoopbackUrl(configured) ? configured!.Trim() : DefaultUrl;
+
+    public sealed record Turn(string Role, string Content);
+
+    /// <summary>Dựng body chat completions từ lịch sử khung Local (kind cau -> user, hermes -> assistant).
+    /// Tin mẫu/ghi chú khác bị loại. Giữ tối đa 20 lượt gần nhất.</summary>
+    public static IReadOnlyList<Turn> HistoryTurns(IEnumerable<ChatMessage> messages, string newText)
+    {
+        var turns = messages
+            .Where(m => m.Kind is "cau" or "hermes")
+            .Select(m => new Turn(m.Kind == "cau" ? "user" : "assistant", m.Text))
+            .ToList();
+        turns.Add(new Turn("user", (newText ?? "").Trim()));
+        return turns.TakeLast(20).ToList();
+    }
+
+    public static string BuildRequestJson(IEnumerable<Turn> turns, string model = DefaultModel)
+        => JsonSerializer.Serialize(new
+        {
+            model,
+            messages = turns.Select(t => new { role = t.Role, content = t.Content }).ToArray(),
+            stream = false,
+        });
+
+    /// <summary>Đọc choices[0].message.content; lỗi/thiếu -> null, không ném.</summary>
+    public static string? ParseReply(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var choices = doc.RootElement.GetProperty("choices");
+            if (choices.GetArrayLength() == 0) return null;
+            var content = choices[0].GetProperty("message").GetProperty("content");
+            var s = content.ValueKind == JsonValueKind.String ? content.GetString() : null;
+            return string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Thông báo lỗi an toàn: không chứa khóa API.</summary>
+    public static string DescribeError(int? statusCode, string? detail = null)
+        => statusCode switch
+        {
+            401 or 403 => "Hermes API từ chối khóa (401/403) — chạy lại gói bấm-đúp bật API Hermes để đồng bộ khóa .env và settings Hub.",
+            404 => "Hermes API không thấy đường /v1/chat/completions (404) — kiểm bản Hermes/gateway đã khởi động lại sau khi bật API chưa.",
+            null => "Không nối được Hermes API 127.0.0.1:8642 tại máy — gateway chưa chạy hoặc API chưa bật. Chạy gói BAM-DUP-BAT-API-HERMES kèm Hub.",
+            _ => $"Hermes API trả lỗi {statusCode}" + (string.IsNullOrWhiteSpace(detail) ? "." : $": {detail}"),
+        };
 }

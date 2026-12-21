@@ -32,6 +32,8 @@ public partial class MainWindow : Window
     private int _webViewSwitchSeq;
     private LatestRelease? _latestRelease;
     private bool? _localPortOpen;
+    private bool? _hermesPortOpen;
+    private bool _hermesSending;
     private HubSettings _settings = new();
 
     public MainWindow()
@@ -121,12 +123,12 @@ public partial class MainWindow : Window
             : string.Join("\n", StationStatus.LinesForStation(_currentStation, data,
                 _sessions.TryGetValue(_currentStation, out var has) && has));
         if (_currentStation == AiLocal.Station)
-            StationStatusBody.Text += "\n" + AiLocal.DescribePort(_localPortOpen ?? false)
+            StationStatusBody.Text += "\n" + AiLocal.DescribePorts(_hermesPortOpen ?? false, _localPortOpen ?? false)
                 + "\n" + AiLocal.HermesNote;
         CurrentLoginButton.Content = _currentStation is null
             ? "Đăng nhập / Mở trạm: bấm tên trạm bên trái trước"
             : _currentStation == AiLocal.Station
-                ? $"Mở n8n AI Local · cổng 5678 {(_localPortOpen == true ? "đang mở" : "đang đóng")}"
+                ? $"Chat thẳng Hermes · cổng 8642 {(_hermesPortOpen == true ? "đang mở" : "đang đóng")}"
                 : (_sessions.TryGetValue(_currentStation, out var h) && h
                     ? $"Mở {_currentStation} · Đã có phiên đăng nhập"
                     : $"Đăng nhập / Mở {_currentStation} · Chưa đăng nhập");
@@ -138,30 +140,44 @@ public partial class MainWindow : Window
         if (_currentStation is not null) OpenStation(_currentStation);
     }
 
-    // V11 AI Local: kiểm cổng n8n 5678 tại máy, nút mở n8n/Hermes.
+    // V12 AI Local: Hermes API 8642 chat thẳng + n8n 5678 phụ, kiểm cả 2 cổng tại máy.
     private async Task RefreshLocalPortAsync()
     {
-        var open = await PortChecker.IsOpenAsync(AiLocal.Host, AiLocal.N8nPort);
-        if (_localPortOpen == open && LocalPortStatus.Text.Contains(open ? "MỞ" : "ĐÓNG")) return;
-        _localPortOpen = open;
-        LocalPortStatus.Text = AiLocal.DescribePort(open);
+        var hermes = await PortChecker.IsOpenAsync(AiLocal.Host, AiLocal.HermesPort);
+        var n8n = await PortChecker.IsOpenAsync(AiLocal.Host, AiLocal.N8nPort);
+        if (_hermesPortOpen == hermes && _localPortOpen == n8n
+            && LocalPortStatus.Text.Contains("8642")) return;
+        _hermesPortOpen = hermes;
+        _localPortOpen = n8n;
+        LocalPortStatus.Text = AiLocal.DescribePorts(hermes, n8n);
         if (_sessionLabels.TryGetValue(AiLocal.Station, out var label))
         {
-            label.Text = open ? "● n8n cổng 5678 đang mở" : "○ n8n cổng 5678 đang đóng";
-            label.Foreground = open ? Brushes.SeaGreen : Brushes.Gray;
-            label.ToolTip = AiLocal.DescribePort(open) + " " + AiLocal.HermesNote;
+            label.Text = hermes ? "● Hermes 8642 đang mở · chat thẳng" : "○ Hermes 8642 đang đóng";
+            label.Foreground = hermes ? Brushes.SeaGreen : Brushes.Gray;
+            label.ToolTip = AiLocal.DescribePorts(hermes, n8n) + " " + AiLocal.HermesNote;
         }
         UpdateStationStatusPanel();
     }
 
-    private void OpenN8n_Click(object sender, RoutedEventArgs e) => ShowStationChat(AiLocal.Station);
+    private void OpenHermesChat_Click(object sender, RoutedEventArgs e) => ShowStationChat(AiLocal.Station);
+
+    private async void OpenN8n_Click(object sender, RoutedEventArgs e)
+    {
+        // n8n là nút phụ: mở khung WebView2 n8n trong app.
+        _currentStation = AiLocal.Station;
+        ChatTitle.Text = "Local — n8n AI Local tại máy (phụ)";
+        ChatSubtitle.Text = "n8n tại máy văn phòng (127.0.0.1:5678) trong app. Chat Hermes thẳng: bấm Local bên trái.";
+        WebViewButton.Content = "n8n AI Local trong app";
+        UpdateStationStatusPanel();
+        await ShowWebViewAsync(AiLocal.Station);
+    }
 
     private void OpenHermes_Click(object sender, RoutedEventArgs e)
     {
         try
         {
             Process.Start(new ProcessStartInfo(AiLocal.HermesBotUrl) { UseShellExecute = true });
-            StatusText.Text = "Đã mở bot Hermes @ai_local_nhan_lenh_bot trên Telegram. " + AiLocal.HermesNote;
+            StatusText.Text = "Đã mở bot Hermes dự phòng trên Telegram. Đường chính: chat thẳng khung Local qua API 8642.";
         }
         catch (Exception ex) { StatusText.Text = $"Không mở được bot Hermes: {ex.Message}"; }
     }
@@ -191,7 +207,7 @@ public partial class MainWindow : Window
             foreach (var a in BrowserLauncher.BuildArgs(profile, url)) psi.ArgumentList.Add(a);
             Process.Start(psi);
             StatusText.Text = station == AiLocal.Station
-                ? "Đã mở n8n AI Local tại máy (127.0.0.1:5678) bằng Chrome hồ sơ riêng. " + AiLocal.HermesNote
+                ? "Đã mở n8n AI Local tại máy (127.0.0.1:5678) bằng Chrome hồ sơ riêng (phụ)."
                 : $"Đã mở trạm {station} trên muse.ai đúng hồ sơ riêng — đăng nhập 1 lần, lần sau bấm vào ngay.";
         }
         catch (Exception ex) { StatusText.Text = $"Không mở được trạm {station}: {ex.Message}"; }
@@ -243,14 +259,24 @@ public partial class MainWindow : Window
     {
         _currentStation = station;
         var isLocal = station == AiLocal.Station;
-        ChatTitle.Text = isLocal ? "Local — AI Local tại máy (n8n/Hermes)" : $"{station} — khung chat riêng";
+        ChatTitle.Text = isLocal ? "Local — Hermes nối thẳng tại máy" : $"{station} — khung chat riêng";
         ChatSubtitle.Text = isLocal
-            ? "Khung Local nhúng n8n tại máy văn phòng (127.0.0.1:5678) ngay trong app. " + AiLocal.HermesNote + " 'Tin lưu tại máy' là ghi chú tại chỗ."
+            ? "Chat thẳng Hermes API Server tại máy văn phòng (127.0.0.1:8642), không qua Telegram. Gõ tin ở ô dưới, bấm Gửi. n8n 5678 là nút phụ khung phải."
             : $"Chat {station} thật trên muse.ai ngay trong app, hồ sơ riêng của {station}, đăng nhập 1 lần. 'Tin lưu tại máy' là ghi chú tại chỗ, chưa gửi trạm.";
-        OpenStationButton.Content = isLocal ? "Mở n8n bằng Chrome (dự phòng)" : $"Mở {station} bằng Chrome (dự phòng)";
+        OpenStationButton.Content = isLocal ? "Mở n8n bằng Chrome (phụ)" : $"Mở {station} bằng Chrome (dự phòng)";
         OpenStationButton.Visibility = Visibility.Visible;
-        WebViewButton.Content = isLocal ? "n8n AI Local trong app" : $"Chat {station} thật trong app";
+        WebViewButton.Content = isLocal ? "n8n AI Local trong app (phụ)" : $"Chat {station} thật trong app";
         UpdateStationStatusPanel();
+        if (isLocal)
+        {
+            // Khung Local mặc định là chat Hermes thẳng (ô nhập Hub), không nhúng n8n.
+            ShowLocalChat();
+            InputLabel.Text = "Nhắn thẳng Hermes tại máy — Enter hoặc bấm Gửi";
+            StatusText.Text = AiLocal.DescribePorts(_hermesPortOpen ?? false, _localPortOpen ?? false);
+            if (!string.IsNullOrWhiteSpace(draftToFill)) InputBox.Text = draftToFill;
+            InputBox.Focus();
+            return;
+        }
         _tabs = ChatTabs.SelectWeb(_tabs);
         UpdateTabStyles();
         RenderChat();
@@ -297,7 +323,7 @@ public partial class MainWindow : Window
         // V7: ẩn hẳn ô nhập Hub ở khung muse.ai thật từng trạm, chỉ dùng ô Message trong khung.
         InputBar.Visibility = ChatTabs.ShowHubInput(_currentStation, _tabs)
             ? Visibility.Visible : Visibility.Collapsed;
-        InputLabel.Text = ChatTabs.HubInputLabel;
+        InputLabel.Text = _currentStation == AiLocal.Station ? "Nhắn thẳng Hermes tại máy — Enter hoặc bấm Gửi" : ChatTabs.HubInputLabel;
     }
 
     private async Task ShowWebViewAsync(string view, string? draftToFill = null)
@@ -481,6 +507,7 @@ public partial class MainWindow : Window
         }
         var station = plan.Targets[0];
         InputBox.Clear();
+        if (station == AiLocal.Station) { _currentStation = AiLocal.Station; await SendToHermesAsync(plan.Draft); return; }
         await ShowStationChatAsync(station, plan.Draft);
         if (plan.Targets.Count > 1)
             StatusText.Text += $" Còn {plan.Targets.Count - 1} trạm nữa trong @tatca: quay lại sảnh chung gửi tiếp từng trạm.";
@@ -546,10 +573,61 @@ public partial class MainWindow : Window
             }
             return;
         }
+        if (_currentStation == AiLocal.Station) { _ = SendToHermesAsync(text); return; }
         CurrentStore().Append("Cậu", text, "cau");
         InputBox.Clear();
         RenderChat();
         StatusText.Text = "Đã lưu ghi chú tại máy cho khung này. Gửi thật cho trạm: nhắn trong khung muse.ai phía trên.";
+    }
+
+    // V12: gửi thẳng Hermes API tại máy, hiện trả lời trong khung Local.
+    private async Task SendToHermesAsync(string text)
+    {
+        if (_hermesSending) { StatusText.Text = "Hermes đang trả lời tin trước, chờ xong rồi gửi tiếp."; return; }
+        _settings = HubSettings.Load(_paths.SettingsFile); // khóa mới nhất từ gói bật API
+        var store = new ChatStore(_paths.ChatFile(AiLocal.Station));
+        var history = store.Load();
+        store.Append("Cậu", text, "cau");
+        InputBox.Clear();
+        _currentStation = AiLocal.Station;
+        ShowLocalChat();
+        if (string.IsNullOrWhiteSpace(_settings.HermesApiKey))
+        {
+            StatusText.Text = "Chưa có khóa API Hermes trong settings Hub — chạy gói BAM-DUP-BAT-API-HERMES kèm Hub 1 lần (tự sinh khóa, ghi .env + settings, không hiện khóa), rồi gửi lại.";
+            return;
+        }
+        _hermesSending = true;
+        StatusText.Text = "Đang gửi thẳng Hermes tại máy (127.0.0.1:8642)…";
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+            using var req = new HttpRequestMessage(HttpMethod.Post, HermesApi.ResolveUrl(_settings.HermesApiUrl));
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _settings.HermesApiKey.Trim());
+            req.Content = new StringContent(
+                HermesApi.BuildRequestJson(HermesApi.HistoryTurns(history, text)),
+                System.Text.Encoding.UTF8, "application/json");
+            using var resp = await http.SendAsync(req);
+            var body = await resp.Content.ReadAsStringAsync();
+            if (!resp.IsSuccessStatusCode)
+            {
+                StatusText.Text = HermesApi.DescribeError((int)resp.StatusCode);
+                return;
+            }
+            var reply = HermesApi.ParseReply(body);
+            if (reply is null)
+            {
+                StatusText.Text = "Hermes trả về không đúng định dạng chat completions — chưa ghi trả lời. Kiểm gateway/bản Hermes.";
+                return;
+            }
+            store.Append("Hermes", reply, "hermes");
+            RenderChat();
+            StatusText.Text = "Hermes đã trả lời thẳng tại máy, không qua Telegram.";
+        }
+        catch (Exception)
+        {
+            StatusText.Text = HermesApi.DescribeError(null);
+        }
+        finally { _hermesSending = false; _ = RefreshLocalPortAsync(); }
     }
 
     // ---------- thư viện ----------
@@ -567,7 +645,7 @@ public partial class MainWindow : Window
     }
 
     private void SaveLibraryRoot()
-        => new HubSettings { LibraryRoot = LibraryRoot(), UpdateLatestUrl = _settings.UpdateLatestUrl, UpdateToken = _settings.UpdateToken }.Save(_paths.SettingsFile);
+        => new HubSettings { LibraryRoot = LibraryRoot(), UpdateLatestUrl = _settings.UpdateLatestUrl, UpdateToken = _settings.UpdateToken, HermesApiKey = _settings.HermesApiKey, HermesApiUrl = _settings.HermesApiUrl }.Save(_paths.SettingsFile);
 
     private void ScanLibrary_Click(object sender, RoutedEventArgs e) { SaveLibraryRoot(); ScanLibrary(); }
 

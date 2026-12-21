@@ -15,7 +15,7 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <TextBlock Text="Muse" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource Ink}"/>
-                    <TextBlock Text="APP NATIVE WINDOWS V11 · TỰ CẬP NHẬT GITHUB · CHAT MUSE.AI THẬT TRONG APP TỪNG TRẠM · SẢNH TELEGRAM THẬT · TIN TẠI MÁY GHI RÕ"
+                    <TextBlock Text="APP NATIVE WINDOWS V12 · HERMES NỐI THẲNG TẠI MÁY 127.0.0.1:8642 · TỰ CẬP NHẬT GITHUB · CHAT MUSE.AI THẬT TỪNG TRẠM"
                                TextWrapping="Wrap" FontSize="10" Foreground="{StaticResource Accent}" Margin="0,6,0,14"/>
                     <Button x:Name="HallButton" Content="Tổng quan — sảnh chung" Click="HallButton_Click"/>
                     <TextBlock Text="CÁC TRẠM (bấm mở khung chat riêng)" FontSize="11" Foreground="{StaticResource Muted}" Margin="0,6,0,8"/>
@@ -115,11 +115,12 @@
                     <Separator Margin="0,8,0,14"/>
                     <TextBlock Text="AI Local tại máy (Hermes/n8n)" FontSize="18" FontWeight="SemiBold"/>
                     <TextBlock x:Name="LocalPortStatus" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,8,0,8"
-                               Text="Đang kiểm cổng n8n 127.0.0.1:5678 tại máy…"/>
-                    <Button Content="Mở n8n AI Local trong app (127.0.0.1:5678)" Click="OpenN8n_Click" Background="{StaticResource Accent}"/>
+                               Text="Đang kiểm cổng Hermes 8642 + n8n 5678 tại máy…"/>
+                    <Button Content="Chat thẳng Hermes trong app (127.0.0.1:8642)" Click="OpenHermesChat_Click" Background="{StaticResource Accent}"/>
+                    <Button Content="Mở n8n AI Local (phụ, 127.0.0.1:5678)" Click="OpenN8n_Click"/>
                     <Button Content="Mở Hermes qua bot Telegram" Click="OpenHermes_Click"/>
                     <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,4,0,8" FontSize="12"
-                               Text="Hermes chat qua bot Telegram @ai_local_nhan_lenh_bot (Điều hành nhà/Bus nhà). Hub chưa gửi lệnh thẳng Hermes khi chưa có API tại máy. Thư viện/trạng thái trạm dùng chung thư mục Hub này."/>
+                               Text="Hermes nối thẳng tại máy qua API Server 127.0.0.1:8642, không qua Telegram. Chưa bật API: chạy gói BAM-DUP-BAT-API-HERMES kèm Hub. Khóa API chỉ nằm settings.json tại máy, không hiện trong app."/>
                     <Button Content="Tạo shortcut Desktop + tự mở khi đăng nhập Windows" Click="CreateShortcuts_Click" Background="{StaticResource Accent}"/>
                     <Separator Margin="0,8,0,14"/>
 
