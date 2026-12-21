@@ -280,12 +280,12 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v17 phiên bản hiện tại 17.0.0", Updater.CurrentVersion == "17.0.0");
+    Check("v18 phiên bản hiện tại 18.0.0", Updater.CurrentVersion == "18.0.0");
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
     Check("v10 so phiên bản 10.0.1 mới hơn 10.0.0", Updater.IsNewer("10.0.1", "10.0.0"));
-    Check("v16 v17 mới hơn", Updater.IsNewer("v18.0.0"));
-    Check("v16 16.0.0 không mới hơn 17.0.0", !Updater.IsNewer("16.0.0"));
+    Check("v19 mới hơn v18", Updater.IsNewer("v19.0.0"));
+    Check("v17 không mới hơn v18", !Updater.IsNewer("17.0.0"));
     Check("v10 9.9.9 không mới hơn 10.0.0", !Updater.IsNewer("9.9.9", "10.0.0"));
     Check("v10 bằng nhau không mới", !Updater.IsNewer("10.0.0", "10.0.0"));
     var sha = Updater.Sha256Hex(System.Text.Encoding.UTF8.GetBytes("muse-hub"));
@@ -434,6 +434,26 @@ try
     Check("v16 xoá trạm tự thêm", CustomStationStore.Remove(customFile, "Nova") && !Stations.All.Any(x => x.Name == "Nova"));
     Check("v16 xoá xong file rỗng trạm", CustomStationStore.Load(customFile).Count == 0);
     Stations.SetCustom(Array.Empty<CustomStation>());
+
+    // V18 xoá cookie: Chính minhduc + PA2 daominhduc bỏ phiên lần đầu, Quan giữ
+    var hub18 = Path.Combine(tmp, "hub18");
+    foreach (var st in new[] { "Chính", "PA2", "Quan" })
+        foreach (var dir in CookieCleaner.DirsFor(hub18, st))
+        { Directory.CreateDirectory(Path.Combine(dir, "EBWebView", "Default", "Network")); File.WriteAllText(Path.Combine(dir, "EBWebView", "Default", "Network", "Cookies"), "x"); }
+    Check("v18 mail bị bỏ cookie đủ 2", CookieCleaner.BlockedSessionMails.SequenceEqual(new[] { "minhduc7812@gmail.com", "daominhduc7812@gmail.com" }));
+    Check("v18 Chính mặc định Cần đăng nhập", Stations.All[0].Name == "Chính" && Stations.All[0].State == "Cần đăng nhập");
+    Check("v18 lần đầu xoá phiên Chính+PA2", CookieCleaner.ClearLegacyOnce(hub18)
+        && !Directory.Exists(CookieCleaner.DirsFor(hub18, "Chính")[1])
+        && !Directory.Exists(CookieCleaner.DirsFor(hub18, "PA2")[0]));
+    Check("v18 Quan tongquan giữ nguyên phiên", Directory.Exists(CookieCleaner.DirsFor(hub18, "Quan")[1])
+        && Stations.MailFor("Quan") == "tongquan7812@outlook.com.vn");
+    Check("v18 marker chống xoá lặp", File.Exists(CookieCleaner.MarkerFile(hub18)) && !CookieCleaner.ClearLegacyOnce(hub18));
+    var (del18, err18) = CookieCleaner.Clear(hub18, "Quan");
+    Check("v18 nút xoá cookie trạm xoá 2 hồ sơ", del18 == 2 && err18.Count == 0 && !Directory.Exists(CookieCleaner.DirsFor(hub18, "Quan")[0]));
+    bool blocked18=false; try { CookieCleaner.DirsFor(hub18, "../Quan"); } catch (ArgumentException) { blocked18=true; }
+    Check("v18 tên trạm đường dẫn lạ bị chặn", blocked18);
+    var cache18 = new ViewCache<string>(); cache18.GetOrCreate("Quan", () => "khung");
+    Check("v18 gỡ khung đệm khi xoá cookie", cache18.Remove("Quan") == "khung" && !cache18.Contains("Quan"));
 
 }
 finally

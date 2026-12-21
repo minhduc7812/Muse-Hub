@@ -67,8 +67,10 @@
                     </Border>
                     <StackPanel x:Name="StationList"/>
                     <Button x:Name="DeleteStationButton" Content="Xoá trạm tự thêm đang chọn" Click="DeleteStation_Click" Visibility="Collapsed" Margin="0,4,0,0"/>
+                    <Button x:Name="ClearCookieButton" Content="Xoá cookie trạm đang chọn" Click="ClearCookie_Click" Margin="0,4,0,0"
+                            ToolTip="Xoá hồ sơ đăng nhập (cookie/phiên) của trạm đang chọn trong Hub, đăng nhập lại từ đầu. Không đụng trạm khác."/>
                     <Separator Margin="0,10,0,10"/>
-                    <TextBlock Text="Trạng thái thật từng đường (v16)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Trạng thái thật từng đường (v18)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
                     <TextBlock x:Name="HallStatusText" Text="Sảnh muse.ai: đang kiểm phiên từng trạm…" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
                     <Button Content="Sửa sảnh: đăng nhập trạm chưa có phiên" Click="FixHall_Click" Margin="0,0,0,8"/>
                     <TextBlock x:Name="HermesStatusText" Text="Hermes 8642: đang kiểm cổng tại máy…" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>

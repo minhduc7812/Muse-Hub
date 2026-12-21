@@ -45,11 +45,15 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // V18 lần đầu: bỏ cookie/phiên minhduc7812 (Chính) + daominhduc7812 (PA2 cũ), giữ Quan.
+        bool legacyCleared = false;
+        try { legacyCleared = CookieCleaner.ClearLegacyOnce(_paths.Root); } catch { }
         Stations.SetCustom(CustomStationStore.Load(_paths.CustomStationsFile));
         BuildStationList();
         EnsureStatusSample();
         SeedHallIfEmpty();
         ShowHall();
+        if (legacyCleared) StatusText.Text = "V18 đã xoá cookie/phiên minhduc7812@gmail.com (Chính) + daominhduc7812@gmail.com (PA2 cũ). Chính chưa đăng nhập, Quan giữ nguyên.";
         _settings = HubSettings.Load(_paths.SettingsFile);
         LibraryRootBox.Text = _settings.LibraryRoot ?? _paths.DefaultLibrary;
         UpdateUrlBox.Text = string.IsNullOrWhiteSpace(_settings.UpdateLatestUrl) || Updater.IsPlaceholderUrl(_settings.UpdateLatestUrl)
@@ -109,7 +113,8 @@ public partial class MainWindow : Window
         ProfileName.Text = _cardStation;
         ProfileMail.Text = Stations.MailFor(_cardStation);
         DeleteStationButton.Visibility = Stations.IsCustom(_cardStation) ? Visibility.Visible : Visibility.Collapsed;
-        DeleteStationButton.Visibility = Stations.IsCustom(_cardStation) ? Visibility.Visible : Visibility.Collapsed;
+        ClearCookieButton.Content = $"Xoá cookie trạm {_cardStation}";
+        ClearCookieButton.Visibility = _cardStation == AiLocal.Station ? Visibility.Collapsed : Visibility.Visible;
         ProfileWorking.Text = ProfileCard.WorkingLabel(_cardStation, data, has);
         ScheduledHeader.Text = ProfileCard.ScheduledHeader(data);
         ScheduledList.Children.Clear();
@@ -161,6 +166,27 @@ public partial class MainWindow : Window
         _cardStation = "Chính"; _currentStation = null;
         BuildStationList(); ShowHall(); RefreshSessionStatus();
         StatusText.Text = $"Đã xoá trạm {name} khỏi danh sách Hub.";
+    }
+
+
+    // V18 nút Xoá cookie trạm đang chọn: gỡ khung WebView2 + xoá 2 hồ sơ trạm đó.
+    private void ClearCookie_Click(object sender, RoutedEventArgs e)
+    {
+        var name = _cardStation;
+        if (name == AiLocal.Station) return;
+        if (MessageBox.Show($"Xoá cookie/phiên đăng nhập của trạm {name} ({Stations.MailFor(name)}) trong Hub? Trạm này sẽ đăng nhập lại từ đầu, trạm khác không đụng.",
+                "Muse Hub", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        var view = _webViewCache.Remove(name);
+        if (view is not null) { WebViewGrid.Children.Remove(view); view.Dispose(); }
+        _webViewLoaded.Remove(name); _hallAwaiting.Remove(name); _hallBaseline.Remove(name);
+        if (_webViewCurrent == name) { _webView = null; _webViewCurrent = null; }
+        var (deleted, errors) = CookieCleaner.Clear(_paths.Root, name);
+        _sessions[name] = false;
+        if (_currentStation == name) { _currentStation = null; ShowHall(); }
+        RefreshSessionStatus();
+        StatusText.Text = errors.Count == 0
+            ? $"Đã xoá cookie trạm {name} ({deleted} hồ sơ). Bấm {name} đăng nhập lại đúng mail {Stations.MailFor(name)}."
+            : $"Xoá cookie trạm {name} chưa sạch: {string.Join("; ", errors)}. Đóng Chrome hồ sơ trạm này rồi bấm lại.";
     }
 
     private void RefreshSessionStatus()

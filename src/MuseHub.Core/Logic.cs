@@ -222,6 +222,55 @@ public static class SessionChecker
         => CheckAny(StationProfileDirs(root, station), now);
 }
 
+
+/// <summary>V18 xoá cookie/phiên trạm: xoá cả hồ sơ Chrome ngoài (profiles\<tram>)
+/// lẫn WebView2 nhúng (profiles-webview2\<tram>) trong gốc Hub. Lần mở đầu v18 tự
+/// xoá phiên Chính (minhduc7812@gmail.com) + PA2 cũ (daominhduc7812@gmail.com,
+/// trạm đã bỏ) đúng 1 lần theo marker; Quan tongquan7812@outlook.com.vn giữ nguyên.</summary>
+public static class CookieCleaner
+{
+    public static readonly string[] BlockedSessionMails = { "minhduc7812@gmail.com", "daominhduc7812@gmail.com" };
+    public static readonly string[] LegacyStationsToClear = { "Chính", "PA2" };
+    public static string MarkerFile(string root) => Path.Combine(root, "data", "da-xoa-cookie-v18.json");
+    public static string[] DirsFor(string root, string station)
+    {
+        var name = (station ?? "").Trim();
+        if (name.Length == 0 || name.Contains('/') || name.Contains('\\') || name.Contains(".."))
+            throw new ArgumentException($"Tên trạm không hợp lệ: {station}");
+        return new[] { Path.Combine(root, "profiles", name), Path.Combine(root, "profiles-webview2", name) };
+    }
+    public static (int Deleted, List<string> Errors) Clear(string root, string station)
+    {
+        var rootFull = Path.GetFullPath(root);
+        var deleted = 0; var errors = new List<string>();
+        foreach (var dir in DirsFor(root, station))
+        {
+            var full = Path.GetFullPath(dir);
+            if (!full.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            { errors.Add($"Bỏ qua đường ngoài gốc Hub: {dir}"); continue; }
+            try { if (Directory.Exists(full)) { Directory.Delete(full, recursive: true); deleted++; } }
+            catch (Exception ex) { errors.Add($"{dir}: {ex.Message}"); }
+        }
+        return (deleted, errors);
+    }
+    /// <returns>true nếu vừa xoá phiên cũ lần đầu v18.</returns>
+    public static bool ClearLegacyOnce(string root)
+    {
+        var marker = MarkerFile(root);
+        if (File.Exists(marker)) return false;
+        var errors = new List<string>();
+        foreach (var st in LegacyStationsToClear) errors.AddRange(Clear(root, st).Errors);
+        if (errors.Count > 0) return false; // còn file khoá: thử lại lần mở sau, chưa ghi marker
+        Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
+        File.WriteAllText(marker, JsonSerializer.Serialize(new
+        {
+            version = "18.0.0", cleared = LegacyStationsToClear, mails = BlockedSessionMails,
+            time = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+        }, new JsonSerializerOptions { WriteIndented = true }));
+        return true;
+    }
+}
+
 public static class BrowserLauncher
 {
     public static string[] CandidatePaths(string localAppData) => new[]
@@ -511,6 +560,8 @@ public sealed class ViewCache<T> where T : class
     public int Count => _views.Count;
     public IReadOnlyCollection<string> Views => _views.Keys.ToList();
     public bool Contains(string view) => _views.ContainsKey(view);
+    /// <summary>V18: gỡ khung khỏi đệm khi xoá cookie trạm, trả khung để Dispose.</summary>
+    public T? Remove(string view) => _views.Remove(view, out var v) ? v : null;
     /// <returns>(khung, created=true nếu vừa tạo lần đầu, false nếu lấy từ đệm)</returns>
     public (T View, bool Created) GetOrCreate(string view, Func<T> factory)
     {
@@ -775,7 +826,7 @@ public static class StationStatus
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "17.0.0";
+    public const string CurrentVersion = "18.0.0";
     public const string PlaceholderUrl = "https://github.com/CHUA-DIEN-TEN/muse-hub/releases/latest/download/latest.json";
     public static bool IsPlaceholderUrl(string? url) =>
         string.IsNullOrWhiteSpace(url) || url.Contains("CHUA-DIEN-TEN", StringComparison.OrdinalIgnoreCase);
