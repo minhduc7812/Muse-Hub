@@ -1,7 +1,7 @@
 <Window x:Class="MuseHub.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Muse Control v26 — Muse Hub" Width="1440" Height="860" MinWidth="980" MinHeight="580"
+        Title="Muse Control v27 — Muse Hub" Width="1440" Height="860" MinWidth="980" MinHeight="580"
         Background="{StaticResource Bg}" FontFamily="Segoe UI">
     <Grid>
         <Grid.RowDefinitions>
@@ -14,7 +14,7 @@
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="M  Muse Control" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBlock Text="v26" Foreground="{StaticResource Accent}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                    <TextBlock Text="v27" Foreground="{StaticResource Accent}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0"/>
                     <Button Content="Dự án" Tag="Dự án" Click="TopTab_Click" Margin="0,0,4,0"/>
                     <Button Content="Kịch bản" Tag="Kịch bản" Click="TopTab_Click" Margin="0,0,4,0"/>
                     <Button Content="Tham chiếu" Tag="Tham chiếu" Click="TopTab_Click" Margin="0,0,4,0"/>
@@ -39,7 +39,7 @@
         </Grid.ColumnDefinitions>
 
         <!-- Trái V21: thẻ hồ sơ trạm CỐ ĐỊNH trên cùng như ảnh Ember, danh sách trạm gọn dưới -->
-        <Border Grid.Column="0" Background="{StaticResource Panel}" Padding="18,14" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+        <Border Grid.Column="0" Background="{StaticResource Panel}" Padding="12,8" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -53,37 +53,39 @@
                         <Button Content="✕" HorizontalAlignment="Right" Click="HallButton_Click" Padding="8,2"
                                 ToolTip="Về sảnh chung" Background="Transparent" BorderThickness="0" FontSize="16"/>
                     </Grid>
-                    <Grid Width="140" Height="140" HorizontalAlignment="Center" Margin="0,10,0,8">
+                    <StackPanel Orientation="Horizontal" Margin="0,2,0,6">
+                    <Grid Width="52" Height="52" HorizontalAlignment="Left" Margin="0,4,10,0">
                         <Ellipse Fill="{StaticResource Panel2}" Stroke="{StaticResource Line}" StrokeThickness="1"/>
-                        <TextBlock x:Name="ProfileAvatar" Text="Q" FontSize="60" FontWeight="SemiBold"
+                        <TextBlock x:Name="ProfileAvatar" Text="Q" FontSize="24" FontWeight="SemiBold"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource Ink}"/>
-                        <Button Content="✎" Width="34" Height="34" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                        <Button Content="✎" Width="20" Height="20" FontSize="10" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                                 Click="EditProfile_Click" ToolTip="Mở thư mục data sửa trang-thai-tram.json (lịch/trạng thái trạm)"/>
                     </Grid>
-                    <TextBlock x:Name="ProfileName" Text="Quan" FontSize="28" FontWeight="SemiBold"
-                               HorizontalAlignment="Center" Foreground="{StaticResource Ink}"/>
-                    <TextBlock x:Name="ProfileMail" Text="tongquan7812@outlook.com.vn" FontSize="13" HorizontalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,2,0,0"/>
-                    <TextBlock x:Name="ProfileWorking" Text="○ idle" FontSize="14" HorizontalAlignment="Center"
-                               Foreground="{StaticResource Muted}" Margin="0,4,0,10"/>
-                    <Border Background="{StaticResource Panel2}" CornerRadius="18" Padding="6" Margin="0,0,0,12">
+                    <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="ProfileName" Text="Quan" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource Ink}"/>
+                    <TextBlock x:Name="ProfileMail" Text="tongquan7812@outlook.com.vn" FontSize="11" Foreground="{StaticResource Muted}"/>
+                    <TextBlock x:Name="ProfileWorking" Text="○ idle" FontSize="11" Foreground="{StaticResource Muted}"/>
+                    </StackPanel>
+                    </StackPanel>
+                    <Border Background="{StaticResource Panel2}" CornerRadius="12" Padding="3" Margin="0,0,0,6">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <Button Grid.Column="0" Content="☰" Click="HallButton_Click" ToolTip="Sảnh chung" Padding="0,6"/>
-                            <Button Grid.Column="1" Content="🛡" Click="RefreshStatus_Click" ToolTip="Làm mới trạng thái thật" Padding="0,6"/>
-                            <Button Grid.Column="2" Content="◉" Click="ProfileLogin_Click" ToolTip="Đăng nhập / mở trạm đang chọn" Padding="0,6"/>
+                            <Button Grid.Column="0" Content="☰" Click="HallButton_Click" ToolTip="Sảnh chung" Padding="0,3"/>
+                            <Button Grid.Column="1" Content="🛡" Click="RefreshStatus_Click" ToolTip="Làm mới trạng thái thật" Padding="0,3"/>
+                            <Button Grid.Column="2" Content="◉" Click="ProfileLogin_Click" ToolTip="Đăng nhập / mở trạm đang chọn" Padding="0,3"/>
                         </Grid>
                     </Border>
                     <Grid Margin="0,0,0,6">
-                        <TextBlock x:Name="ScheduledHeader" Text="0 scheduled tasks" FontSize="16" FontWeight="SemiBold"/>
-                        <Button x:Name="ScheduledToggle" Content="⌄" HorizontalAlignment="Right" Click="ToggleScheduled_Click"
+                        <TextBlock x:Name="ScheduledHeader" Text="0 scheduled tasks" FontSize="13" FontWeight="SemiBold"/>
+                        <Button x:Name="ScheduledToggle" Content="›" HorizontalAlignment="Right" Click="ToggleScheduled_Click"
                                 ToolTip="Ẩn/hiện scheduled tasks của trạm đang chọn" Padding="8,0" Background="Transparent" BorderThickness="0" FontSize="16"/>
                     </Grid>
-                    <StackPanel x:Name="ScheduledList"/>
-                    <Separator Margin="0,10,0,8"/>
+                    <StackPanel x:Name="ScheduledList" Visibility="Collapsed"/>
+                    <Separator Margin="0,4,0,4"/>
                     <Button x:Name="HallButton" Content="Tổng quan — sảnh chung" Click="HallButton_Click"/>
-                    <TextBlock x:Name="StationCountText" Text="Muse của bạn — bấm trạm mở chat riêng" FontSize="11" Foreground="{StaticResource Muted}" Margin="0,8,0,6"/>
+                    <TextBlock x:Name="StationCountText" Text="Muse của bạn — bấm trạm mở chat riêng" FontSize="11" Foreground="{StaticResource Muted}" Margin="0,4,0,4"/>
                 </StackPanel>
                 <!-- Danh sách trạm gọn, cuộn riêng -->
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
@@ -216,7 +218,7 @@
                     <TextBox x:Name="UpdateUrlBox" Padding="8,6" Margin="0,4,0,8" TextWrapping="Wrap"/>
                     <Button Content="Lưu URL cập nhật + kiểm bản mới" Click="SaveUpdateUrl_Click"/>
                     <Separator Margin="0,8,0,10"/>
-                    <TextBlock Text="Trạng thái thật từng đường (v26)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Trạng thái thật từng đường (v27)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
                     <TextBlock x:Name="HallStatusText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
                     <Button Content="Sửa sảnh: đăng nhập trạm chưa có phiên" Click="FixHall_Click" Margin="0,0,0,8"/>
                     <TextBlock x:Name="HermesStatusText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
