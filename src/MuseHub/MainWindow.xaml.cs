@@ -1037,4 +1037,87 @@ public partial class MainWindow : Window
             UpdateButton.IsEnabled = true;
         }
     }
+
+    // V22 công cụ tải truyện của nhà (bộ tải V2 nhúng trong exe)
+    private bool _taiRunning;
+    private void TaiTruyen_Click(object sender, RoutedEventArgs e) =>
+        TaiTruyenForm.Visibility = TaiTruyenForm.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+
+    private void TaiOpenDir_Click(object sender, RoutedEventArgs e)
+    {
+        var dir = Path.Combine(_paths.DataDir, "tai-truyen");
+        Directory.CreateDirectory(dir);
+        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
+    }
+
+    private string ExtractBoTai()
+    {
+        var dir = Path.Combine(_paths.DataDir, "bo-tai-v2");
+        Directory.CreateDirectory(dir);
+        var asm = System.Reflection.Assembly.GetExecutingAssembly();
+        foreach (var name in asm.GetManifestResourceNames().Where(n => n.StartsWith("bo-tai-v2/")))
+        {
+            var dest = Path.Combine(dir, name["bo-tai-v2/".Length..].Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            using var src = asm.GetManifestResourceStream(name)!;
+            using var dst = File.Create(dest);
+            src.CopyTo(dst);
+        }
+        return Path.Combine(dir, "cao-sach-nha.py");
+    }
+
+    private void TaiLog(string line)
+    {
+        TaiLogBox.AppendText(line + "\n");
+        TaiLogBox.ScrollToEnd();
+        var p = TaiTruyen.ParseProgress(line);
+        if (p is { Total: > 0 }) { TaiProgress.Value = 100.0 * p.Value.Done / p.Value.Total; TaiStatus.Text = $"Đã tải {p.Value.Done}/{p.Value.Total} chương."; }
+    }
+
+    private async void TaiRun_Click(object sender, RoutedEventArgs e)
+    {
+        if (_taiRunning) return;
+        var links = TaiTruyen.ParseLinks(TaiLinkBox.Text);
+        var err = TaiTruyen.Validate(TaiTenBox.Text, links);
+        if (err != null) { TaiStatus.Text = err; return; }
+        _taiRunning = true; TaiRunButton.IsEnabled = false; TaiProgress.Value = 0;
+        try
+        {
+            var script = ExtractBoTai();
+            var outDir = TaiTruyen.OutDir(_paths.DataDir, TaiTenBox.Text);
+            var (job, cand, urls) = TaiTruyen.WriteJobFiles(outDir, TaiTenBox.Text, links);
+            TaiLog($"Bộ tải V2: {TaiTenBox.Text.Trim()} — {links.Count} link -> {outDir}");
+            foreach (var cmd in TaiTruyen.Commands(script, outDir, job, cand, urls))
+            {
+                TaiLog("$ python " + string.Join(" ", cmd.Skip(1)));
+                int code = await RunPythonAsync(cmd);
+                TaiLog($"(exit {code}) đã có {TaiTruyen.CountDownloaded(outDir)}/{links.Count} chương tại {outDir}");
+                if (code != 0) { TaiStatus.Text = $"Dừng ở bước {cmd[1]} (exit {code}). Xem log, sửa link rồi chạy lại — tải tiếp chỗ dở."; return; }
+            }
+            TaiProgress.Value = 100;
+            TaiStatus.Text = $"Tải xong {TaiTruyen.CountDownloaded(outDir)}/{links.Count} chương: {outDir}";
+        }
+        catch (Exception ex) { TaiStatus.Text = $"Tải chưa xong: {ex.Message}"; TaiLog(ex.Message); }
+        finally { _taiRunning = false; TaiRunButton.IsEnabled = true; }
+    }
+
+    private async Task<int> RunPythonAsync(string[] args)
+    {
+        foreach (var exe in new[] { "python", "py", "python3" })
+        {
+            try
+            {
+                var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                foreach (var a in args) psi.ArgumentList.Add(a);
+                using var proc = Process.Start(psi)!;
+                proc.OutputDataReceived += (_, ev) => { if (ev.Data != null) Dispatcher.Invoke(() => TaiLog(ev.Data)); };
+                proc.ErrorDataReceived += (_, ev) => { if (ev.Data != null) Dispatcher.Invoke(() => TaiLog(ev.Data)); };
+                proc.BeginOutputReadLine(); proc.BeginErrorReadLine();
+                await proc.WaitForExitAsync();
+                return proc.ExitCode;
+            }
+            catch (System.ComponentModel.Win32Exception) { /* thử tên python kế */ }
+        }
+        throw new InvalidOperationException("Máy chưa có Python. Cài Python 3 từ python.org (tick Add to PATH) rồi chạy lại.");
+    }
 }

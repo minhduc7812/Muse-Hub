@@ -280,7 +280,7 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v21 phiên bản hiện tại 21.0.0", Updater.CurrentVersion == "21.0.0");
+    Check("v22 phiên bản hiện tại 22.0.0", Updater.CurrentVersion == "22.0.0");
     Check("v21 mới hơn v20", Updater.IsNewer("v21.0.0", "20.0.0"));
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
@@ -468,6 +468,19 @@ finally
         && CustomStationStore.Load(cf19).Count == 0);
     Stations.SetCustom(CustomStationStore.Load(cf19));
     Check("v20 danh sách 7 trạm không Chính/PA2", Stations.All.Length == 7 && !Stations.All.Any(x => x.Name == "Chính") && !Stations.All.Any(x => x.Name == "PA2"));
+// V22 công cụ tải truyện của nhà
+Check("v22 slug tiếng Việt", TaiTruyen.Slug("Đại Tần Đế Quốc") == "dai-tan-de-quoc");
+Check("v22 parse link", TaiTruyen.ParseLinks("https://a/1\nhttps://a/2 https://a/1\nrác").Count == 2);
+Check("v22 validate thiếu link", TaiTruyen.Validate("Bộ", new List<string>()) != null);
+Check("v22 validate đạt", TaiTruyen.Validate("Bộ", new List<string> { "https://a/1" }) == null);
+var taiDir = Path.Combine(tmp, "tai22");
+var (job22, cand22, urls22) = TaiTruyen.WriteJobFiles(taiDir, "Đại Tần", new List<string> { "https://a/1", "https://a/2" });
+Check("v22 ghi job/candidates/urls", File.Exists(job22) && File.Exists(cand22) && File.ReadAllLines(urls22).Length == 2);
+var cmds22 = TaiTruyen.Commands("cao-sach-nha.py", taiDir, job22, cand22, urls22);
+Check("v22 lệnh neo/tai/kiem", cmds22.Length == 3 && cmds22[0][1] == "neo" && cmds22[1][1] == "tai" && cmds22[2][1] == "kiem");
+Check("v22 đọc tiến độ log", TaiTruyen.ParseProgress("TAI 12/100 chuong -> x") == (12, 100));
+Check("v22 thư mục tải data/tai-truyen", TaiTruyen.OutDir("/data", "Đại Tần").Replace('\\', '/').EndsWith("data/tai-truyen/dai-tan"));
+
 Console.WriteLine($"KET QUA: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 

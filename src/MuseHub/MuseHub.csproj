@@ -12,10 +12,14 @@
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <Version>21.0.0</Version>
+    <Version>22.0.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../MuseHub.Core/MuseHub.Core.csproj" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Bộ tải truyện V2 của nhà nhúng trong exe, Hub trích ra data/bo-tai-v2 khi chạy -->
+    <EmbeddedResource Include="bo-tai-v2\**\*" LogicalName="bo-tai-v2/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,25 @@
+{
+  "repo": "POf-L/Fanqie-novel-Downloader",
+  "version": "unsigned-v2026.12.19-310-r935",
+  "published_at": "2026-12-19T03:26:11Z",
+  "release_url": "https://github.com/POf-L/Fanqie-novel-Downloader/releases/tag/unsigned-v2026.12.19-310-r935",
+  "canh_bao": "UNSIGNED (khong chu ky ma), repo KHONG co giay phep: chi dung noi bo lay nguon, khong phan phoi lai, khong dang nhap tai khoan chinh vao app; can tai khoan thi tai khoan phu hoac bao Quan gia.",
+  "asset_linux_amd64_appimage": {
+    "name": "FanqieNovelDownloader-tauri-amd64.AppImage",
+    "size": 99932664,
+    "sha256": "e3339c9150ee08dd5babfe4a059e2e9bacbb52d92d3d84554ce1069e0e471ada",
+    "url": "https://github.com/POf-L/Fanqie-novel-Downloader/releases/download/unsigned-v2026.12.19-310-r935/FanqieNovelDownloader-tauri-amd64.AppImage"
+  },
+  "asset_linux_amd64_deb": {
+    "name": "FanqieNovelDownloader-tauri-linux-amd64.deb",
+    "size": 12479636,
+    "sha256": "43b3c05810e04dd55510638b15e488dfdaf55c13ef70ac05592824aeab220e03",
+    "url": "https://github.com/POf-L/Fanqie-novel-Downloader/releases/download/unsigned-v2026.12.19-310-r935/FanqieNovelDownloader-tauri-linux-amd64.deb"
+  },
+  "asset_windows_x64_portable": {
+    "name": "FanqieNovelDownloader-tauri-windows-x64-portable.exe",
+    "size": 28747264,
+    "sha256": "ffcbfb757a63e65104eb856f82039e986fe154d7690611e7e020a1b66ec57dfd",
+    "url": "https://github.com/POf-L/Fanqie-novel-Downloader/releases/download/unsigned-v2026.12.19-310-r935/FanqieNovelDownloader-tauri-windows-x64-portable.exe"
+  }
+}

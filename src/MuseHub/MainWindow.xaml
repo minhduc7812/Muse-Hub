@@ -21,7 +21,7 @@
                 <!-- Thẻ hồ sơ: luôn thấy ngay khi mở, không cuộn mất -->
                 <StackPanel Grid.Row="0">
                     <Grid>
-                        <TextBlock Text="Muse Hub v21" FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                        <TextBlock Text="Muse Hub v22" FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
                         <Button Content="✕" HorizontalAlignment="Right" Click="HallButton_Click" Padding="8,2"
                                 ToolTip="Về sảnh chung" Background="Transparent" BorderThickness="0" FontSize="16"/>
                     </Grid>
@@ -59,6 +59,22 @@
                 <!-- Danh sách trạm gọn, cuộn riêng -->
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                     <StackPanel>
+                        <Button Content="⬇ Tải truyện" Click="TaiTruyen_Click" Background="{StaticResource Accent}" FontSize="15" FontWeight="SemiBold" Padding="0,10" Margin="0,0,0,8"
+                                ToolTip="Công cụ tải truyện của nhà (bộ tải V2): nhập tên bộ + link chương, tải về data/tai-truyen"/>
+                        <Border x:Name="TaiTruyenForm" Visibility="Collapsed" BorderBrush="#DDD9CE" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="Tải truyện — bộ tải V2 của nhà" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                <TextBlock Text="Tên bộ:" FontSize="12" Foreground="{StaticResource Muted}"/>
+                                <TextBox x:Name="TaiTenBox" Padding="8,6" Margin="0,4,0,8"/>
+                                <TextBlock Text="Link chương (mỗi dòng 1 link):" FontSize="12" Foreground="{StaticResource Muted}"/>
+                                <TextBox x:Name="TaiLinkBox" Padding="8,6" Margin="0,4,0,8" Height="90" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+                                <ProgressBar x:Name="TaiProgress" Height="10" Minimum="0" Maximum="100" Margin="0,0,0,6"/>
+                                <TextBlock x:Name="TaiStatus" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,8"/>
+                                <Button x:Name="TaiRunButton" Content="Chạy tải" Click="TaiRun_Click" Background="{StaticResource Accent}"/>
+                                <Button Content="Mở thư mục tải về" Click="TaiOpenDir_Click"/>
+                                <TextBox x:Name="TaiLogBox" Height="140" Margin="0,8,0,0" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontSize="11"/>
+                            </StackPanel>
+                        </Border>
                         <Button Content="+ Thêm trạm" Click="AddStation_Click" Background="{StaticResource Accent}" FontSize="15" FontWeight="SemiBold" Padding="0,10" Margin="0,0,0,8"
                                 ToolTip="Thêm trạm mới: nhập tên + mail, trạm hiện ngay danh sách/chat riêng/sảnh @tên"/>
                         <Border x:Name="AddStationForm" Visibility="Collapsed" BorderBrush="#DDD9CE" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,10">
@@ -150,7 +166,7 @@
                     <TextBox x:Name="UpdateUrlBox" Padding="8,6" Margin="0,4,0,8" TextWrapping="Wrap"/>
                     <Button Content="Lưu URL cập nhật + kiểm bản mới" Click="SaveUpdateUrl_Click"/>
                     <Separator Margin="0,8,0,10"/>
-                    <TextBlock Text="Trạng thái thật từng đường (v21)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Trạng thái thật từng đường (v22)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
                     <TextBlock x:Name="HallStatusText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
                     <Button Content="Sửa sảnh: đăng nhập trạm chưa có phiên" Click="FixHall_Click" Margin="0,0,0,8"/>
                     <TextBlock x:Name="HermesStatusText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
