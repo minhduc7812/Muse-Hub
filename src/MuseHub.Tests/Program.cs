@@ -280,7 +280,7 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v30 phiên bản hiện tại 30.0.0", Updater.CurrentVersion == "30.0.0");
+    Check("v31 phiên bản hiện tại 31.0.0", Updater.CurrentVersion == "31.0.0");
     Check("v21 mới hơn v20", Updater.IsNewer("v21.0.0", "20.0.0"));
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
@@ -398,6 +398,12 @@ Check("v29 script bấm nút gửi theo vị trí loại mic/cộng", MuseHall.B
 Check("v29 script kiểm ô soạn trống mới sent", MuseHall.BuildVerifySentScript("alo anh em").Contains("filled-nosend") && MuseHall.BuildVerifySentScript("alo anh em").Contains("snippet"));
 Check("v29 mô tả filled-nosend ghi rõ chưa gửi", MuseHall.DescribeResults(new[] { ("Rocky", "filled-nosend") }).Contains("CHƯA gửi được"));
 Check("v29 theme nền tối tím chữ sáng inject muse.ai", MuseTheme.BuildThemeScript().Contains("#12101D") && MuseTheme.BuildThemeScript().Contains("#F2F0FA") && MuseTheme.BuildThemeScript().Contains("musehub-theme") && MuseTheme.BuildThemeScript().Contains("MutationObserver"));
+Check("v31 bong bóng tối tím chữ sáng tương phản", MuseTheme.BuildThemeScript().Contains("#241F3D") && MuseTheme.BuildThemeScript().Contains("[class*=\"bubble\" i]") && MuseTheme.Bubble == "#241F3D");
+Check("v31 xoá nền sáng khung chứa div trong suốt", MuseTheme.BuildThemeScript().Contains("div { background-color: transparent !important"));
+Check("v31 chữ sáng ép !important mọi thẻ chữ", MuseTheme.BuildThemeScript().Contains("blockquote") && MuseTheme.BuildThemeScript().Contains("color: #F2F0FA !important"));
+Check("v31 ô nhập tối chữ sáng placeholder đọc được", MuseTheme.BuildThemeScript().Contains("[contenteditable=\"true\"]") && MuseTheme.BuildThemeScript().Contains("#A79FC4 !important"));
+Check("v31 nút/code/icon tối sáng tương phản", MuseTheme.BuildThemeScript().Contains("button { background: #241F3D !important") && MuseTheme.BuildThemeScript().Contains("code, pre") && MuseTheme.BuildThemeScript().Contains("svg { color: #F2F0FA !important"));
+Check("v31 observer giữ theme render lại subtree", MuseTheme.BuildThemeScript().Contains("subtree: true") && MuseTheme.BuildThemeScript().Contains("theme-dark-purple-v31"));
 Check("v29 script kênh chung không Telegram", !MuseHall.BuildFillScript("alo").Contains("telegram") && !MuseHall.BuildClickSendScript().Contains("telegram"));
 Check("v14 tóm tắt ghi rõ chưa đăng nhập", MuseHall.DescribeResults(new[] { ("Quan", "login"), ("Ember", "sent") }).Contains("CHƯA ĐĂNG NHẬP"));
     // V14 trạng thái thật từng đường
@@ -517,7 +523,7 @@ Check("v24 AutoMode mặc định bật + lưu/đọc settings", new HubSettings
 var setFile24 = Path.Combine(tmp, "settings24.json");
 new HubSettings { AutoMode = false, LibraryRoot = "D:/thu-vien" }.Save(setFile24);
 Check("v24 AutoMode tắt lưu bền không mất LibraryRoot", !HubSettings.Load(setFile24).AutoMode && HubSettings.Load(setFile24).LibraryRoot == "D:/thu-vien");
-Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("30.0.0") && !Updater.IsNewer("25.0.0") && Updater.IsNewer("30.0.1"));
+Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("31.0.0") && !Updater.IsNewer("30.0.0") && Updater.IsNewer("31.0.1"));
 
 
 // V25 QA/QS tự thêm + sảnh + hồ sơ

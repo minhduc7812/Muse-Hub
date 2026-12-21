@@ -261,27 +261,41 @@ public static class MuseHall
 }
 
 
-/// <summary>V29 đồng bộ nền khung chat muse.ai với nền tối tím Hub: CSS inject
-/// nền #12101D/#1B1830, chữ sáng #F2F0FA, viền #322B52; MutationObserver giữ style
-/// khi muse.ai render lại. Chỉ đổi màu, không đụng nội dung/cookie/token.</summary>
+/// <summary>V31 sửa đồng bộ nền khung chat muse.ai với nền tối tím Hub.
+/// Lỗi v29/v30: chỉ tối nền trang + ép chữ sáng (không !important), bong bóng
+/// chat vẫn giữ nền xám nhạt của muse.ai nên chữ trắng trên xám nhạt không đọc
+/// được. V31 ép !important toàn bộ: nền trang #12101D, khung chứa trong suốt
+/// (xoá nền sáng của mọi div/section), bong bóng tối tím #241F3D, chữ sáng
+/// #F2F0FA mọi thẻ chữ, ô nhập/nút/code tối, icon SVG sáng. MutationObserver
+/// giữ style khi muse.ai render lại. Chỉ đổi màu, không đụng nội dung/cookie/token.</summary>
 public static class MuseTheme
 {
     public const string Background = "#12101D";
     public const string Panel = "#1B1830";
+    public const string Bubble = "#241F3D";
     public const string Ink = "#F2F0FA";
     public static string BuildThemeScript() => """
         (() => {
           const css = `
             :root { color-scheme: dark !important; }
-            html, body { background: #12101D !important; color: #F2F0FA !important; }
-            body, main, header, footer, aside, nav, section, article { background-color: #12101D !important; color: #F2F0FA !important; }
-            div, span, p, li, h1, h2, h3, h4, label, td, th { color: #F2F0FA; }
+            html, body { background: #12101D !important; background-color: #12101D !important; color: #F2F0FA !important; }
+            body, main, header, footer, aside, nav, section, article, form, ul, ol {
+              background: transparent !important; background-color: transparent !important; color: #F2F0FA !important; }
+            div { background-color: transparent !important; color: #F2F0FA !important; }
+            [class*="bubble" i], [class*="message" i], [class*="msg" i], [class*="chat" i] {
+              background: #241F3D !important; background-color: #241F3D !important; color: #F2F0FA !important; }
+            div, span, p, li, h1, h2, h3, h4, h5, h6, label, td, th, strong, em, small, time, blockquote {
+              color: #F2F0FA !important; }
             a { color: #B9A7FF !important; }
-            textarea, input, [contenteditable="true"] {
-              background: #1B1830 !important; color: #F2F0FA !important;
+            textarea, input, select, [contenteditable="true"] {
+              background: #1B1830 !important; background-color: #1B1830 !important; color: #F2F0FA !important;
               caret-color: #F2F0FA !important; border-color: #322B52 !important; }
-            textarea::placeholder, input::placeholder { color: #A79FC4 !important; }
-            button { border-color: #322B52; }
+            textarea::placeholder, input::placeholder { color: #A79FC4 !important; opacity: 1 !important; }
+            button { background: #241F3D !important; background-color: #241F3D !important;
+              color: #F2F0FA !important; border-color: #322B52 !important; }
+            code, pre { background: #0D0B18 !important; background-color: #0D0B18 !important; color: #F2F0FA !important; }
+            svg { color: #F2F0FA !important; }
+            hr { border-color: #322B52 !important; }
             ::selection { background: #7C5CFF; color: #FFFFFF; }
             ::-webkit-scrollbar { width: 10px; height: 10px; }
             ::-webkit-scrollbar-track { background: #12101D; }
@@ -291,15 +305,15 @@ public static class MuseTheme
             let st = document.getElementById('musehub-theme');
             if (!st) { st = document.createElement('style'); st.id = 'musehub-theme'; (document.head || document.documentElement).appendChild(st); }
             if (st.textContent !== css) st.textContent = css;
-            document.documentElement.style.background = '#12101D';
-            if (document.body) document.body.style.background = '#12101D';
+            document.documentElement.style.setProperty('background', '#12101D', 'important');
+            if (document.body) document.body.style.setProperty('background', '#12101D', 'important');
           };
           apply();
           if (!window.__museHubThemeObserver) {
             window.__museHubThemeObserver = new MutationObserver(apply);
-            window.__museHubThemeObserver.observe(document.documentElement, { childList: true, subtree: false });
+            window.__museHubThemeObserver.observe(document.documentElement, { childList: true, subtree: true });
           }
-          return 'theme-dark-purple';
+          return 'theme-dark-purple-v31';
         })()
         """;
 }

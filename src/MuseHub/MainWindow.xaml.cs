@@ -578,7 +578,7 @@ public partial class MainWindow : Window
             WebViewFallback.Visibility = Visibility.Collapsed;
             WebViewHost.Visibility = Visibility.Visible;
 
-            var (webView, created) = _webViewCache.GetOrCreate(view, () => new WebView2 { Visibility = Visibility.Collapsed });
+            var (webView, created) = _webViewCache.GetOrCreate(view, () => new WebView2 { Visibility = Visibility.Collapsed, DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x12, 0x10, 0x1D) });
             if (created) WebViewGrid.Children.Add(webView);
             // Ẩn khung trạm khác, hiện khung đích (không nạp lại trang đã mở).
             foreach (var child in WebViewGrid.Children.OfType<WebView2>())
@@ -899,7 +899,7 @@ public partial class MainWindow : Window
 
     private async Task<WebView2?> EnsureStationWebViewAsync(string station)
     {
-        var (webView, created) = _webViewCache.GetOrCreate(station, () => new WebView2 { Visibility = Visibility.Collapsed });
+        var (webView, created) = _webViewCache.GetOrCreate(station, () => new WebView2 { Visibility = Visibility.Collapsed, DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x12, 0x10, 0x1D) });
         if (created) WebViewGrid.Children.Add(webView);
         if (_webViewLoaded.Contains(station) && webView.CoreWebView2 is not null) return webView;
         var profile = WebViews.ProfileDir(_paths.Root, station);
@@ -927,7 +927,7 @@ public partial class MainWindow : Window
     private async Task<(bool Login, IReadOnlyList<string> Texts)> ReadStationRepliesAsync(string station)
     {
         if (!_webViewCache.Contains(station)) return (false, Array.Empty<string>());
-        var (webView, _) = _webViewCache.GetOrCreate(station, () => new WebView2 { Visibility = Visibility.Collapsed });
+        var (webView, _) = _webViewCache.GetOrCreate(station, () => new WebView2 { Visibility = Visibility.Collapsed, DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x12, 0x10, 0x1D) });
         if (webView.CoreWebView2 is null) return (false, Array.Empty<string>());
         try
         {
