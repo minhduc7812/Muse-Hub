@@ -10,13 +10,18 @@ namespace MuseHub.Core;
 /// của trạm đã đăng nhập, đọc tin trả lời mới hiện về sảnh kèm tên trạm, chống trùng.</summary>
 public static class MuseHall
 {
+    /// <summary>V35 điểm danh: @tatca = mọi trạm hiện hữu gồm trạm tự thêm
+    /// (Beacon/Ember/Milo/Rocky/TTS/Local/QS-QA khi đã thêm), không sót trạm ẩn.</summary>
+    public static IReadOnlyList<string> RollCallTargets()
+        => Stations.All.Select(s => s.Name).ToList();
+
     /// <summary>Đích gửi sảnh: @trạm/@tatca theo kế hoạch; không @ = @tatca mọi trạm.</summary>
     public static (IReadOnlyList<string> Targets, string Draft) TargetsFor(string text)
     {
         var plan = HallQueue.PlanSend(text);
         return plan.HasTarget
             ? (plan.Targets, plan.Draft)
-            : (Stations.All.Select(s => s.Name).ToList(), (text ?? "").Trim());
+            : (RollCallTargets(), (text ?? "").Trim());
     }
 
     // JS dùng chung: tìm ô soạn muse.ai đang hiện (ưu tiên placeholder Message).

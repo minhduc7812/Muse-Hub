@@ -280,7 +280,7 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v34 phiên bản hiện tại 34.0.0", Updater.CurrentVersion == "34.0.0");
+    Check("v34 phiên bản hiện tại 35.0.0", Updater.CurrentVersion == "35.0.0");
     Check("v21 mới hơn v20", Updater.IsNewer("v21.0.0", "20.0.0"));
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
@@ -523,7 +523,7 @@ Check("v24 AutoMode mặc định bật + lưu/đọc settings", new HubSettings
 var setFile24 = Path.Combine(tmp, "settings24.json");
 new HubSettings { AutoMode = false, LibraryRoot = "D:/thu-vien" }.Save(setFile24);
 Check("v24 AutoMode tắt lưu bền không mất LibraryRoot", !HubSettings.Load(setFile24).AutoMode && HubSettings.Load(setFile24).LibraryRoot == "D:/thu-vien");
-Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("34.0.0") && !Updater.IsNewer("33.0.0") && Updater.IsNewer("34.0.1"));
+Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("35.0.0") && !Updater.IsNewer("33.0.0") && Updater.IsNewer("35.0.1"));
 
 
 // V25 QA/QS tự thêm + sảnh + hồ sơ
@@ -643,6 +643,14 @@ var envKey = AiLocalLauncher.EnsureHermesEnv(envTmp, "khoa-settings");
 var envText = File.ReadAllText(Path.Combine(envTmp, ".hermes", ".env"));
 Check("v34 ghi .env thật giữ khóa settings + dòng cũ + sao lưu", envKey == "khoa-settings" && envText.Contains("API_SERVER_ENABLED=true") && envText.Contains("BEE_KEY=giu-nguyen") && Directory.GetFiles(Path.Combine(envTmp, ".hermes"), ".env.bak-*").Length == 1);
 Check("v34 .env đã đúng không ghi lại/không sao lưu thêm", AiLocalLauncher.EnsureHermesEnv(envTmp, null) == "khoa-settings" && Directory.GetFiles(Path.Combine(envTmp, ".hermes"), ".env.bak-*").Length == 1);
+
+// V35 điểm danh sảnh
+var roll = MuseHall.RollCallTargets();
+Check("v35 @tatca đủ Beacon/Ember/Milo/Rocky/TTS/Local", new[]{"Beacon","Ember","Milo","Rocky","TTS","Local"}.All(roll.Contains));
+Check("v35 TargetsFor @tatca điểm danh đủ trạm hiện hữu", MuseHall.TargetsFor("@tatca alo, trạm điểm danh").Targets.Count == Stations.All.Length && MuseHall.TargetsFor("@tatca alo").Draft == "alo");
+Check("v35 không @ cũng điểm danh mọi trạm", MuseHall.TargetsFor("alo, trạm điểm danh").Targets.Count == Stations.All.Length);
+Check("v35 báo nhận x/y rõ trạm chưa nhận", MuseHall.SummarizeResults(new List<(string,string)>{("Beacon","delivered"),("Ember","login"),("Milo","sent"),("Local","hermes")}).StartsWith("Trạm nhận 3/4; chưa nhận: Ember"));
+Check("v35 phiên bản 35.0.0", Updater.CurrentVersion == "35.0.0");
 Console.WriteLine($"KET QUA: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 

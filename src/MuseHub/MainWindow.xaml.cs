@@ -921,6 +921,11 @@ public partial class MainWindow : Window
                 StatusText.Text = $"Đang kiểm danh tính hồ sơ {station} (chỉ đọc trang muse.ai của hồ sơ này)…";
                 try
                 {
+                    // V35 điểm danh: khung trạm ẩn (Collapsed) có ô soạn rộng 0,
+                    // script báo notfound nên chỉ trạm đang hiện gửi được.
+                    // Mở HIỆN khung từng trạm trước khi điền+gửi, xong về sảnh.
+                    await ShowWebViewAsync(station);
+                    await Task.Delay(900); // chờ muse.ai render ô soạn khi khung hiện
                     var webView = await EnsureStationWebViewAsync(station);
                     if (webView?.CoreWebView2 is null)
                     {
@@ -1032,6 +1037,7 @@ public partial class MainWindow : Window
                 }
                 catch (Exception ex) { results.Add((station, ex.Message)); }
             }
+            if (_currentStation is null) ShowHall(); // V35: gửi xong về kênh chung
             var summary = MuseHall.SummarizeResults(results);
             new ChatStore(_paths.HallFile).Append("Hub", "Kết quả gửi sảnh: " + summary, "hub");
             if (_currentStation is null && !_webViewActive) RenderChat();
@@ -1065,6 +1071,12 @@ public partial class MainWindow : Window
             SaveHallState();
             foreach (var station in stations)
             {
+                // V35: đọc trả lời cũng phải hiện khung (ẩn thì innerText rỗng).
+                if (_hallAwaiting.Contains(station))
+                {
+                    await ShowWebViewAsync(station);
+                    await Task.Delay(600);
+                }
                 if (!_webViewCache.Contains(station))
                     await EnsureStationWebViewAsync(station);
                 var (login, texts) = await ReadStationRepliesAsync(station);
@@ -1100,6 +1112,7 @@ public partial class MainWindow : Window
                 if (_currentStation is null && !_webViewActive) RenderChat();
                 StatusText.Text = $"Kênh chung nhận trực tiếp {added} tin mới từ kênh riêng trạm.";
             }
+            if (_currentStation is null && relays.Count == 0) ShowHall();
             foreach (var (from, target, text) in relays)
             {
                 var draft = TwoWayChannel.RelayDraft(from, target, text);
