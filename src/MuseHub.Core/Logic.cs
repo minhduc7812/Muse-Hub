@@ -19,7 +19,6 @@ public static class Stations
     {
         "Chính" => "minhduc7812@gmail.com",
         "Quan" => "tongquan7812@outlook.com.vn",
-        "PA2" => "daominhduc7812@gmail.com",
         "TTS" => "daoduc7812@gmail.com",
         "Beacon" => "ducdao7812@outlook.com.vn",
         "Ember" => "minhduc.anhhao78@outlook.com.vn",
@@ -53,7 +52,6 @@ public static class Stations
         ("Ember", "Tải nguồn · dịch Âm Gian", "Đang thức"),
         ("Milo", "Ghế ký", "Đang thức"),
         ("Rocky", "Build TTVH", "Đóng băng"),
-        ("PA2", "PA2 · Video · daominhduc7812@gmail.com", "Đóng băng"),
         ("TTS", "Giọng đọc", "Cần đăng nhập"),
         ("Local", "AI Local · Hermes/n8n", "Đang thức"),
     };
@@ -765,7 +763,6 @@ public static class StationStatus
         "Ember": { "ram": "", "gpu": "", "tokenMienPhiTuan": "", "tokenBoSung": "", "tienTrinh": "", "tinHieuCuoi": "", "viecChoPhan": "", "trangThai": "is working", "lich": [ { "ten": "ví dụ: Nhịp tim Ember trên kênh riêng cố định", "chiTiet": "in 3 min · Every 5 minutes" }, { "ten": "ví dụ: Gác listener Telegram Ember 15 phút", "chiTiet": "in 14 min" } ] },
         "Milo": { "ram": "", "gpu": "", "tokenMienPhiTuan": "", "tokenBoSung": "", "tienTrinh": "", "tinHieuCuoi": "", "viecChoPhan": "" },
         "Rocky": { "ram": "", "gpu": "", "tokenMienPhiTuan": "", "tokenBoSung": "", "tienTrinh": "", "tinHieuCuoi": "", "viecChoPhan": "" },
-        "PA2": { "ram": "", "gpu": "", "tokenMienPhiTuan": "", "tokenBoSung": "", "tienTrinh": "", "tinHieuCuoi": "", "viecChoPhan": "" },
         "TTS": { "ram": "", "gpu": "", "tokenMienPhiTuan": "", "tokenBoSung": "", "tienTrinh": "", "tinHieuCuoi": "", "viecChoPhan": "" },
         "Local": { "ram": "", "gpu": "", "tokenMienPhiTuan": "", "tokenBoSung": "", "tienTrinh": "", "tinHieuCuoi": "", "viecChoPhan": "" }
       }
@@ -778,7 +775,7 @@ public static class StationStatus
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "16.0.0";
+    public const string CurrentVersion = "17.0.0";
     public const string PlaceholderUrl = "https://github.com/CHUA-DIEN-TEN/muse-hub/releases/latest/download/latest.json";
     public static bool IsPlaceholderUrl(string? url) =>
         string.IsNullOrWhiteSpace(url) || url.Contains("CHUA-DIEN-TEN", StringComparison.OrdinalIgnoreCase);
