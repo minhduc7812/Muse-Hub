@@ -34,6 +34,7 @@ public partial class MainWindow : Window
     private bool? _localPortOpen;
     private bool? _hermesPortOpen;
     private bool _hermesSending;
+    private bool _telegramPolling;
     private HubSettings _settings = new();
 
     public MainWindow()
@@ -50,9 +51,10 @@ public partial class MainWindow : Window
         RefreshSessionStatus();
         Loaded += (_, _) => TryCreateShortcuts(silent: true);
         Activated += (_, _) => RefreshSessionStatus();
-        _refreshTimer.Tick += (_, _) => RefreshSessionStatus();
+        _refreshTimer.Tick += (_, _) => { RefreshSessionStatus(); _ = PollTelegramHallAsync(); };
         _refreshTimer.Start();
         _ = CheckForUpdateAsync(); // kiểm bản mới nền khi mở app
+        _ = PollTelegramHallAsync(); // sảnh chung: lấy tin trạm về ngay khi mở
     }
 
     // ---------- trạm / đăng nhập ----------
@@ -244,9 +246,9 @@ public partial class MainWindow : Window
     {
         _currentStation = null;
         ChatTitle.Text = "Tổng quan — khung chat chung";
-        ChatSubtitle.Text = "Sảnh chung: soạn @têntrạm + nội dung (không phân biệt hoa thường, ví dụ @ember alo) rồi bấm Gửi tới trạm: Hub chuyển sang khung muse.ai của trạm đó và tự điền tin vào ô nhập, Cậu bấm gửi trong muse.ai. Tin không gọi @trạm chỉ lưu sảnh tại máy.";
+        ChatSubtitle.Text = "Sảnh chung hai chiều qua Telegram Bus nhà + Điều hành nhà: Cậu gửi 1 tin, mọi trạm nhận; tin trạm hiện về đây mỗi 10 giây. @têntrạm gọi đích danh, không @ là @tatca.";
         OpenStationButton.Visibility = Visibility.Collapsed;
-        WebViewButton.Content = "Sảnh Telegram thật trong app";
+        WebViewButton.Content = "Sảnh Telegram trong app (phụ)";
         _tabs = ChatTabs.Initial;
         UpdateStationStatusPanel();
         ShowLocalChat();
@@ -458,7 +460,7 @@ public partial class MainWindow : Window
                 CurrentStore().Append("Cậu", text, "cau");
                 InputBox.Clear();
                 RenderChat();
-                StatusText.Text = "Tin không gọi @trạm nên chỉ lưu sảnh tại máy, chưa gửi trạm nào. Muốn gửi: soạn @têntrạm + nội dung (ví dụ @ember alo) rồi bấm Gửi tới trạm.";
+                await SendHallTelegramAsync(text); // không @ = @tatca, mọi trạm nhận
                 return;
             }
             if (!plan.HasContent)
@@ -469,7 +471,9 @@ public partial class MainWindow : Window
                 return;
             }
             CurrentStore().Append("Cậu", text, "cau");
-            await DispatchToStationAsync(text);
+            InputBox.Clear();
+            RenderChat();
+            await SendHallTelegramAsync(text);
             return;
         }
         // Đang ở khung trạm: không @ thì gửi cho chính trạm này; có @ thì theo @.
@@ -558,19 +562,11 @@ public partial class MainWindow : Window
                 InputBox.CaretIndex = InputBox.Text.Length;
                 return;
             }
-            // Sảnh chung: luôn lưu tin vào sảnh trước.
+            // V13 sảnh chung hai chiều: 1 tin Cậu đăng lên Bus nhà, mọi trạm nhận.
             CurrentStore().Append("Cậu", text, "cau");
-            if (plan.HasTarget)
-            {
-                // Có @trạm: tự chuyển khung muse.ai trạm đó + tự điền tin vào ô nhập.
-                _ = DispatchToStationAsync(text);
-            }
-            else
-            {
-                InputBox.Clear();
-                RenderChat();
-                StatusText.Text = "Tin không gọi @trạm nên chỉ lưu sảnh tại máy, chưa gửi trạm nào. Muốn gửi: soạn @têntrạm + nội dung (ví dụ @ember alo) rồi bấm Gửi hoặc nút cam Gửi tới trạm cạnh ô nhập.";
-            }
+            InputBox.Clear();
+            RenderChat();
+            _ = SendHallTelegramAsync(text);
             return;
         }
         if (_currentStation == AiLocal.Station) { _ = SendToHermesAsync(text); return; }
@@ -578,6 +574,52 @@ public partial class MainWindow : Window
         InputBox.Clear();
         RenderChat();
         StatusText.Text = "Đã lưu ghi chú tại máy cho khung này. Gửi thật cho trạm: nhắn trong khung muse.ai phía trên.";
+    }
+
+    // V13: sảnh chung hai chiều qua Telegram Bot API (Bus nhà gửi, Bus + Điều hành nhà nhận).
+    private async Task SendHallTelegramAsync(string text)
+    {
+        _settings = HubSettings.Load(_paths.SettingsFile);
+        if (!TelegramHall.IsValidToken(_settings.TelegramBotToken))
+        {
+            StatusText.Text = "Tin đã lưu sảnh tại máy, chưa gửi được tới trạm: chưa có token bot Quản gia trong settings. Chạy gói BAM-DUP-NHAP-TOKEN-TELEGRAM kèm Hub 1 lần, nhập token tại máy (không qua chat), rồi gửi lại.";
+            return;
+        }
+        StatusText.Text = "Đang gửi tin sảnh lên Bus nhà, mọi trạm nhận…";
+        var client = new TelegramClient(null, _settings.TelegramBotToken!);
+        var (ok, error) = await client.SendAsync(TelegramHall.BusChatId, TelegramHall.BuildSendText(text));
+        StatusText.Text = ok
+            ? "Đã gửi lên Bus nhà — mọi trạm nhận được. Tin trạm trả lời hiện về sảnh mỗi 10 giây."
+            : $"Chưa gửi được lên Bus nhà: {error} Tin vẫn lưu sảnh tại máy.";
+        if (ok) _ = PollTelegramHallAsync();
+    }
+
+    private async Task PollTelegramHallAsync()
+    {
+        if (_telegramPolling) return;
+        _settings = HubSettings.Load(_paths.SettingsFile);
+        if (!TelegramHall.IsValidToken(_settings.TelegramBotToken)) return;
+        _telegramPolling = true;
+        try
+        {
+            var state = TelegramHallState.Load(_paths.DataDir);
+            var client = new TelegramClient(null, _settings.TelegramBotToken!);
+            var (messages, nextOffset, error) = await client.GetUpdatesAsync(state.Offset);
+            if (error is not null) { if (_currentStation is null) StatusText.Text = error; return; }
+            var store = new ChatStore(_paths.HallFile);
+            var fresh = TelegramHall.Dedupe(messages, store.Load());
+            if (fresh.Count > 0)
+            {
+                var all = store.Load();
+                all.AddRange(fresh.Select(m => m.ToChatMessage()));
+                store.Save(all.OrderBy(m => m.Time).ToList());
+                if (_currentStation is null && !_tabs.WebViewActive) RenderChat();
+                StatusText.Text = $"Sảnh chung nhận {fresh.Count} tin mới từ trạm qua Telegram.";
+            }
+            if (nextOffset != state.Offset) { state.Offset = nextOffset; state.Save(_paths.DataDir); }
+        }
+        catch { /* lượt sau lấy lại, offset bền chống trùng */ }
+        finally { _telegramPolling = false; }
     }
 
     // V12: gửi thẳng Hermes API tại máy, hiện trả lời trong khung Local.
@@ -645,7 +687,7 @@ public partial class MainWindow : Window
     }
 
     private void SaveLibraryRoot()
-        => new HubSettings { LibraryRoot = LibraryRoot(), UpdateLatestUrl = _settings.UpdateLatestUrl, UpdateToken = _settings.UpdateToken, HermesApiKey = _settings.HermesApiKey, HermesApiUrl = _settings.HermesApiUrl }.Save(_paths.SettingsFile);
+        => new HubSettings { LibraryRoot = LibraryRoot(), UpdateLatestUrl = _settings.UpdateLatestUrl, UpdateToken = _settings.UpdateToken, HermesApiKey = _settings.HermesApiKey, HermesApiUrl = _settings.HermesApiUrl, TelegramBotToken = _settings.TelegramBotToken }.Save(_paths.SettingsFile);
 
     private void ScanLibrary_Click(object sender, RoutedEventArgs e) { SaveLibraryRoot(); ScanLibrary(); }
 

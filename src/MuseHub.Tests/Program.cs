@@ -280,12 +280,12 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v12 phiên bản hiện tại 12.0.0", Updater.CurrentVersion == "12.0.0");
+    Check("v13 phiên bản hiện tại 13.0.0", Updater.CurrentVersion == "13.0.0");
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
     Check("v10 so phiên bản 10.0.1 mới hơn 10.0.0", Updater.IsNewer("10.0.1", "10.0.0"));
-    Check("v12 v13 mới hơn", Updater.IsNewer("v13.0.0"));
-    Check("v12 11.0.0 không mới hơn 12.0.0", !Updater.IsNewer("11.0.0"));
+    Check("v13 v14 mới hơn", Updater.IsNewer("v14.0.0"));
+    Check("v13 12.0.0 không mới hơn 13.0.0", !Updater.IsNewer("12.0.0"));
     Check("v10 9.9.9 không mới hơn 10.0.0", !Updater.IsNewer("9.9.9", "10.0.0"));
     Check("v10 bằng nhau không mới", !Updater.IsNewer("10.0.0", "10.0.0"));
     var sha = Updater.Sha256Hex(System.Text.Encoding.UTF8.GetBytes("muse-hub"));
@@ -334,6 +334,34 @@ try
     new HubSettings { HermesApiKey = "khoa-thu-nghiem", HermesApiUrl = HermesApi.DefaultUrl }.Save(setHermes);
     Check("v12 settings giữ khóa Hermes tại máy", HubSettings.Load(setHermes).HermesApiKey == "khoa-thu-nghiem");
 
+    // V13 sảnh chung Telegram hai chiều (HTTP giả lập, không token thật)
+    Check("v13 chat Bus/Điều hành đúng id", TelegramHall.BusChatId == -1005626126170 && TelegramHall.DieuHanhChatId == -1005741412962);
+    Check("v13 tin không @ thành @tatca", TelegramHall.BuildSendText("500 anh em họp").Contains("@tatca 500"));
+    Check("v13 tin @ember giữ đích danh", TelegramHall.BuildSendText("@ember alo").Contains("@ember alo") && !TelegramHall.BuildSendText("@ember alo").Contains("@tatca"));
+    Check("v13 token đúng dạng/không dạng", TelegramHall.IsValidToken("123456789:AAEabcdefghijklmnopqrstuvwxyz0123456789") && !TelegramHall.IsValidToken("khong-phai-token") && !TelegramHall.IsValidToken(null));
+    Check("v13 tên bot thành tên trạm", TelegramHall.SenderName("ember_nhan_lenh_bot", "Ember") == "Ember" && TelegramHall.SenderName("ai_local_nhan_lenh_bot", null) == "Local" && TelegramHall.SenderName(null, "Dao", 6340617124) == "Cậu");
+    var updJson = "{\"ok\":true,\"result\":["
+        + "{\"update_id\":101,\"message\":{\"message_id\":11,\"date\":1766275200,\"chat\":{\"id\":-1005626126170},\"from\":{\"id\":1,\"username\":\"ember_nhan_lenh_bot\",\"first_name\":\"Ember\"},\"text\":\"CLAIM lo 1\"}},"
+        + "{\"update_id\":102,\"message\":{\"message_id\":12,\"date\":1766275260,\"chat\":{\"id\":-1005741412962},\"from\":{\"id\":6340617124,\"first_name\":\"Dao\"},\"text\":\"@tatca bao cao\"}},"
+        + "{\"update_id\":103,\"message\":{\"message_id\":13,\"date\":1766275260,\"chat\":{\"id\":-999},\"from\":{\"id\":2,\"first_name\":\"La\"},\"text\":\"ngoai sanh\"}}]}";
+    var (incoming, nextOff) = TelegramHall.ParseUpdates(updJson, 100);
+    Check("v13 parse chỉ Bus+Điều hành, offset tiến", incoming.Count == 2 && nextOff == 104 && incoming[0].Sender == "Ember" && incoming[0].Kind == "claim" && incoming[1].Sender == "Cậu");
+    var deduped = TelegramHall.Dedupe(incoming.Concat(incoming), new[] { incoming[0].ToChatMessage() });
+    Check("v13 chống trùng tin đã có + trùng cùng lượt", deduped.Count == 1 && deduped[0].MessageId == 12);
+    var tgState = new TelegramHallState { Offset = 104 }; tgState.Save(tmp);
+    Check("v13 offset lưu bền", TelegramHallState.Load(tmp).Offset == 104);
+    var fake = new FakeTelegramHandler(updJson);
+    var tgClient = new TelegramClient(fake, "123456789:AAEabcdefghijklmnopqrstuvwxyz0123456789");
+    var (sentOk, sentErr) = await tgClient.SendAsync(TelegramHall.BusChatId, TelegramHall.BuildSendText("500 anh em"));
+    Check("v13 gửi Bus qua HTTP giả lập đạt", sentOk && sentErr is null && fake.LastBody.Contains("-1005626126170") && fake.LastBody.Contains("@tatca"));
+    var (gotMsgs, gotOff, gotErr) = await tgClient.GetUpdatesAsync(100);
+    Check("v13 nhận tin qua HTTP giả lập đạt", gotErr is null && gotMsgs.Count == 2 && gotOff == 104 && fake.LastUrl.Contains("offset=100"));
+    Check("v13 lỗi 401 hướng dẫn nhập lại, không lộ token", TelegramClient.DescribeError(401).Contains("nhập token") && !TelegramClient.DescribeError(401).Contains("AAE"));
+    var setTg = Path.Combine(tmp, "settings-v13.json");
+    new HubSettings { TelegramBotToken = "123456789:AAEabcdefghijklmnopqrstuvwxyz0123456789" }.Save(setTg);
+    Check("v13 settings giữ token tại máy", TelegramHall.IsValidToken(HubSettings.Load(setTg).TelegramBotToken));
+
+
 }
 finally
 {
@@ -341,3 +369,17 @@ finally
 }
 Console.WriteLine($"KET QUA: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
+
+sealed class FakeTelegramHandler(string updatesJson) : HttpMessageHandler
+{
+    public string LastBody = "";
+    public string LastUrl = "";
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        LastUrl = request.RequestUri!.ToString();
+        LastBody = request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct);
+        var json = LastUrl.Contains("getUpdates") ? updatesJson : "{\"ok\":true,\"result\":{\"message_id\":99}}";
+        return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") };
+    }
+}

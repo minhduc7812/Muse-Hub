@@ -15,7 +15,7 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <TextBlock Text="Muse" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource Ink}"/>
-                    <TextBlock Text="APP NATIVE WINDOWS V12 · HERMES NỐI THẲNG TẠI MÁY 127.0.0.1:8642 · TỰ CẬP NHẬT GITHUB · CHAT MUSE.AI THẬT TỪNG TRẠM"
+                    <TextBlock Text="APP NATIVE WINDOWS V13 · SẢNH CHUNG TELEGRAM HAI CHIỀU · HERMES NỐI THẲNG 127.0.0.1:8642 · TỰ CẬP NHẬT GITHUB"
                                TextWrapping="Wrap" FontSize="10" Foreground="{StaticResource Accent}" Margin="0,6,0,14"/>
                     <Button x:Name="HallButton" Content="Tổng quan — sảnh chung" Click="HallButton_Click"/>
                     <TextBlock Text="CÁC TRẠM (bấm mở khung chat riêng)" FontSize="11" Foreground="{StaticResource Muted}" Margin="0,6,0,8"/>
@@ -71,7 +71,7 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBox x:Name="InputBox" Grid.Column="0" Padding="10,8" FontSize="14"
-                             KeyDown="InputBox_KeyDown" ToolTip="Ô soạn tin sảnh chung — @TênTrạm nội dung, Gửi tới trạm. Không @ thì tin chỉ lưu sảnh tại máy."/>
+                             KeyDown="InputBox_KeyDown" ToolTip="Ô soạn tin sảnh chung — 1 tin mọi trạm nhận qua Bus nhà. @TênTrạm gọi đích danh, không @ là @tatca."/>
                     <Button Grid.Column="1" Content="Gửi" Click="Send_Click" Margin="8,0,0,0" Padding="18,8"/>
                     <Button x:Name="DispatchButton" Grid.Column="2" Content="Gửi tới trạm →" Click="Dispatch_Click"
                             Background="{StaticResource Accent}" Margin="8,0,0,0" Padding="14,8"

@@ -281,6 +281,8 @@ public sealed class HubSettings
     /// không hiện trong giao diện/chat. Gói bật API ghi khóa này kèm .env Hermes.</summary>
     public string? HermesApiKey { get; set; }
     public string? HermesApiUrl { get; set; }
+    /// <summary>Token bot Quản gia cho sảnh chung Telegram hai chiều. Chỉ tại máy, không hiện/log.</summary>
+    public string? TelegramBotToken { get; set; }
     public static HubSettings Load(string file)
     {
         try
@@ -623,7 +625,7 @@ public static class StationStatus
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "12.0.0";
+    public const string CurrentVersion = "13.0.0";
     public const string PlaceholderUrl = "https://github.com/CHUA-DIEN-TEN/muse-hub/releases/latest/download/latest.json";
     public static bool IsPlaceholderUrl(string? url) =>
         string.IsNullOrWhiteSpace(url) || url.Contains("CHUA-DIEN-TEN", StringComparison.OrdinalIgnoreCase);
