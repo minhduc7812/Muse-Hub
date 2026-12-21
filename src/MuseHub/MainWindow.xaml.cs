@@ -230,7 +230,7 @@ public partial class MainWindow : Window
         if (MessageBox.Show($"Xoá cookie/phiên đăng nhập của trạm {name} ({Stations.MailFor(name)}) trong Hub? Trạm này sẽ đăng nhập lại từ đầu, trạm khác không đụng.",
                 "Muse Hub", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         var view = _webViewCache.Remove(name);
-        if (view is not null) { WebViewGrid.Children.Remove(view); view.Dispose(); }
+        if (view is not null) { WebViewGrid.Children.Remove(view); BackgroundWebViewHost.Children.Remove(view); view.Dispose(); }
         _webViewLoaded.Remove(name); _hallAwaiting.Remove(name); _hallBaseline.Remove(name);
         if (_webViewCurrent == name) { _webView = null; _webViewCurrent = null; }
         var (deleted, errors) = CookieCleaner.Clear(_paths.Root, name);
@@ -936,12 +936,67 @@ public partial class MainWindow : Window
 
 
     // ---------- WebView2 chat thật ----------
+    // V42: chỉ khung Cậu đang xem nằm trong vùng hiện. Khung nền đẩy hẳn ra
+    // ngoài màn hình (Margin -10000, giữ nguyên kích thước để poll/gửi nền
+    // vẫn thấy ô soạn) — WebView2 là HWND airspace, Hidden/ZIndex không đủ
+    // tin: khung Ember từng nổi che mọi trạm, trạm nào cũng hiện Ember.
+    private void AttachFrame(WebView2 frame, string view, bool foreground)
+    {
+        frame.Tag = view;
+        var target = foreground ? (Panel)WebViewGrid : BackgroundWebViewHost;
+        if (frame.Parent is Panel old && !ReferenceEquals(old, target)) old.Children.Remove(frame);
+        if (!target.Children.Contains(frame)) target.Children.Add(frame);
+        if (foreground)
+        {
+            frame.Margin = new Thickness(0);
+            frame.Width = double.NaN; frame.Height = double.NaN;
+            frame.Visibility = Visibility.Visible; frame.IsHitTestVisible = true;
+            Panel.SetZIndex(frame, 10);
+        }
+        else
+        {
+            frame.Width = WebViewGrid.ActualWidth > 200 ? WebViewGrid.ActualWidth : 1000;
+            frame.Height = WebViewGrid.ActualHeight > 200 ? WebViewGrid.ActualHeight : 700;
+            frame.HorizontalAlignment = HorizontalAlignment.Left;
+            frame.VerticalAlignment = VerticalAlignment.Top;
+            frame.Margin = new Thickness(-10000, 0, 0, 0);
+            frame.Visibility = Visibility.Visible; frame.IsHitTestVisible = false;
+            Panel.SetZIndex(frame, 0);
+        }
+    }
+
+    private void MoveAllFramesToBackground()
+    {
+        foreach (var view in _webViewCache.Views.ToList())
+        {
+            var (frame, _) = _webViewCache.GetOrCreate(view, () => new WebView2());
+            AttachFrame(frame, view, foreground: false);
+        }
+    }
+
+    // V42 cổng danh tính: khung trạm hiện email tài khoản khác mail nhãn trạm
+    // thì báo rõ ngay (không tự xoá cookie/phiên của Cậu).
+    private async Task WarnIfWrongAccountAsync(string view, WebView2 frame)
+    {
+        if (view == WebViews.HallView || view == AiLocal.Station || frame.CoreWebView2 is null) return;
+        try
+        {
+            var raw = await frame.CoreWebView2.ExecuteScriptAsync(IdentityCheck.BuildReadScript());
+            var reading = IdentityCheck.Parse(view, Stations.MailFor(view), raw);
+            var label = Stations.MailFor(view).Trim().ToLowerInvariant();
+            var foreign = reading.Emails.FirstOrDefault(e => label.Length > 0 && e != label);
+            if (foreign is not null && !reading.Emails.Contains(label))
+                StatusText.Text = $"CẢNH BÁO: khung {view} đang hiện tài khoản {foreign}, không phải {label}. Hồ sơ {view} riêng tại profiles-webview2\\{Stations.PathSegment(view)} — bấm Xoá cookie trạm đang chọn rồi đăng nhập đúng {label} trong khung {view}.";
+        }
+        catch { }
+    }
+
     private void ShowLocalChat()
     {
         _webViewActive = false;
         // V40: khung trạm nền vẫn Visible (đủ kích thước, ô soạn không rộng 0)
         // nhưng nằm SAU khung chat Cậu đang xem — poll/gửi không nhảy khung.
-        foreach (var child in WebViewGrid.Children.OfType<WebView2>()) { child.Visibility = Visibility.Hidden; child.IsHitTestVisible = false; }
+        MoveAllFramesToBackground();
         WebViewHost.Visibility = Visibility.Hidden;
         Panel.SetZIndex(ChatScroll, 2);
         WebViewFallback.Visibility = Visibility.Collapsed;
@@ -964,18 +1019,11 @@ public partial class MainWindow : Window
             WebViewFallback.Visibility = Visibility.Collapsed;
             WebViewHost.Visibility = Visibility.Visible;
 
-            var (webView, created) = _webViewCache.GetOrCreate(view, () => new WebView2 { Visibility = Visibility.Collapsed, DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x12, 0x10, 0x1D) });
-            if (created) WebViewGrid.Children.Add(webView);
-            // V40: mọi khung trạm Visible xếp chồng, khung Cậu chọn trên cùng
-            // + nhận chuột; khung nền giữ kích thước để poll/gửi chạy nền.
+            var (webView, created) = _webViewCache.GetOrCreate(view, () => new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x12, 0x10, 0x1D) });
+            // V42: khung khác đẩy ra ngoài màn hình, chỉ khung Cậu chọn ở vùng hiện.
+            MoveAllFramesToBackground();
+            AttachFrame(webView, view, foreground: true);
             Panel.SetZIndex(WebViewHost, 1);
-            foreach (var child in WebViewGrid.Children.OfType<WebView2>())
-            {
-                var isCurrent = ReferenceEquals(child, webView);
-                child.Visibility = isCurrent ? Visibility.Visible : Visibility.Hidden;
-                Panel.SetZIndex(child, isCurrent ? 10 : 0);
-                child.IsHitTestVisible = isCurrent;
-            }
             _webView = webView;
             _webViewCurrent = view;
 
@@ -987,6 +1035,7 @@ public partial class MainWindow : Window
                         ? "n8n AI Local tại máy trong app (đã mở sẵn, không nạp lại). " + AiLocal.DescribePort(_localPortOpen ?? false)
                         : $"Chat {view} thật trên muse.ai trong app (đã mở sẵn, không nạp lại).";
                 try { await webView.CoreWebView2.ExecuteScriptAsync(MuseTheme.BuildThemeScript()); } catch { }
+                await WarnIfWrongAccountAsync(view, webView);
                 if (draftToFill is not null && view != WebViews.HallView)
                     await FillDraftAsync(view, draftToFill);
                 return;
@@ -1020,6 +1069,7 @@ public partial class MainWindow : Window
                     ? "n8n AI Local tại máy (127.0.0.1:5678) trong app. " + AiLocal.DescribePort(_localPortOpen ?? false) + " " + AiLocal.HermesNote
                     : $"Chat {view} thật trên muse.ai trong app — đăng nhập 1 lần, phiên lưu hồ sơ riêng của {view}.";
             try { await webView.CoreWebView2.ExecuteScriptAsync(MuseTheme.BuildThemeScript()); } catch { }
+            await WarnIfWrongAccountAsync(view, webView);
             if (draftToFill is not null && view != WebViews.HallView)
                 await FillDraftAsync(view, draftToFill);
         }
@@ -1304,12 +1354,10 @@ public partial class MainWindow : Window
 
     private async Task<WebView2?> EnsureStationWebViewAsync(string station)
     {
-        var (webView, created) = _webViewCache.GetOrCreate(station, () => new WebView2 { Visibility = Visibility.Hidden, IsHitTestVisible = false, DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x12, 0x10, 0x1D) });
-        if (created) { Panel.SetZIndex(webView, 0); WebViewGrid.Children.Add(webView); }
-        // V40: chuẩn bị khung nền KHÔNG đổi khung Cậu đang xem.
-        webView.Visibility = _webViewCurrent == station ? Visibility.Visible : Visibility.Hidden;
-        if (_webViewCurrent != station) { Panel.SetZIndex(webView, 0); webView.IsHitTestVisible = false; }
-        WebViewHost.Visibility = Visibility.Visible;
+        var (webView, created) = _webViewCache.GetOrCreate(station, () => new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x12, 0x10, 0x1D) });
+        // V42: chuẩn bị khung nền ngoài màn hình, KHÔNG hiện WebViewHost,
+        // KHÔNG đổi khung Cậu đang xem (gốc lỗi Ember che mọi trạm).
+        AttachFrame(webView, station, foreground: _webViewActive && _webViewCurrent == station);
         if (_webViewLoaded.Contains(station) && webView.CoreWebView2 is not null) return webView;
         var profile = WebViews.ProfileDir(_paths.Root, station);
         Directory.CreateDirectory(profile);

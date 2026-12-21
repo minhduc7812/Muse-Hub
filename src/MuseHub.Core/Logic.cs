@@ -477,6 +477,14 @@ public static class WebViews
         return Path.Combine(root, "profiles-webview2", Stations.PathSegment(view));
     }
 
+    /// <summary>V42: mọi khung (trạm + sảnh) hồ sơ WebView2 riêng, không khung nào
+    /// dùng chung phiên của khung khác (lỗi trạm nào cũng hiện Ember).</summary>
+    public static bool AllProfileDirsDistinct(string root, IEnumerable<string> views)
+    {
+        var dirs = views.Select(v => ProfileDir(root, v)).ToList();
+        return dirs.Distinct(StringComparer.OrdinalIgnoreCase).Count() == dirs.Count;
+    }
+
     public static string UrlFor(string view)
     {
         if (!IsValidView(view)) throw new ArgumentException($"Khung không hợp lệ: {view}");
@@ -866,7 +874,7 @@ public static class StationStatus
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "41.0.0";
+    public const string CurrentVersion = "42.0.0";
     public const string PlaceholderUrl = "https://github.com/CHUA-DIEN-TEN/muse-hub/releases/latest/download/latest.json";
     public static bool IsPlaceholderUrl(string? url) =>
         string.IsNullOrWhiteSpace(url) || url.Contains("CHUA-DIEN-TEN", StringComparison.OrdinalIgnoreCase);

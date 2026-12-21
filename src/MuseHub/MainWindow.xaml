@@ -150,6 +150,7 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" x:Name="ChatScroll" Background="{StaticResource Bg}" Panel.ZIndex="2">
                     <StackPanel x:Name="ChatPanel"/>
                 </ScrollViewer>
+                <Grid x:Name="BackgroundWebViewHost" Panel.ZIndex="0" IsHitTestVisible="False"/>
                 <Border x:Name="WebViewHost" Visibility="Visible" Panel.ZIndex="1" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="10"><Grid x:Name="WebViewGrid"/></Border>
                 <Border x:Name="WebViewFallback" Visibility="Collapsed" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="10" Padding="18">
                     <StackPanel>
