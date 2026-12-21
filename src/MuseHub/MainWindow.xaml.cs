@@ -1,0 +1,726 @@
+using System.Diagnostics;
+using System.IO;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+using MuseHub.Core;
+
+namespace MuseHub;
+
+public partial class MainWindow : Window
+{
+    private readonly HubPaths _paths = new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MuseHub"));
+    private readonly Dictionary<string, TextBlock> _sessionLabels = new();
+    private readonly Dictionary<string, bool> _sessions = new();
+    private readonly DispatcherTimer _refreshTimer = new() { Interval = TimeSpan.FromSeconds(10) };
+    private string? _currentStation; // null = sảnh chung
+    private ChatTabState _tabs = ChatTabs.Initial;
+    private LibraryScan? _lastScan;
+    private WebView2? _webView;
+    private string? _webViewCurrent;
+    // Đệm WebView2 từng trạm: tạo 1 lần, đổi trạm chỉ ẩn/hiện, không nạp lại muse.ai.
+    private readonly ViewCache<WebView2> _webViewCache = new();
+    private readonly HashSet<string> _webViewLoaded = new(StringComparer.Ordinal);
+    private int _webViewSwitchSeq;
+    private LatestRelease? _latestRelease;
+    private bool? _localPortOpen;
+    private HubSettings _settings = new();
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        BuildStationList();
+        EnsureStatusSample();
+        SeedHallIfEmpty();
+        ShowHall();
+        _settings = HubSettings.Load(_paths.SettingsFile);
+        LibraryRootBox.Text = _settings.LibraryRoot ?? _paths.DefaultLibrary;
+        UpdateUrlBox.Text = _settings.UpdateLatestUrl ?? Updater.PlaceholderUrl;
+        ScanLibrary();
+        RefreshSessionStatus();
+        Loaded += (_, _) => TryCreateShortcuts(silent: true);
+        Activated += (_, _) => RefreshSessionStatus();
+        _refreshTimer.Tick += (_, _) => RefreshSessionStatus();
+        _refreshTimer.Start();
+        _ = CheckForUpdateAsync(); // kiểm bản mới nền khi mở app
+    }
+
+    // ---------- trạm / đăng nhập ----------
+    private void BuildStationList()
+    {
+        foreach (var s in Stations.All)
+        {
+            var name = s.Name;
+            var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 12), Cursor = Cursors.Hand };
+            panel.Children.Add(new TextBlock { Text = $"● {s.Name}   {s.State}", FontWeight = FontWeights.SemiBold, FontSize = 14 });
+            panel.Children.Add(new TextBlock { Text = s.Role, Foreground = Brushes.Gray, FontSize = 12 });
+            var session = new TextBlock { Text = "○ Chưa đăng nhập", Foreground = Brushes.Gray, FontSize = 12, FontWeight = FontWeights.SemiBold };
+            _sessionLabels[name] = session;
+            panel.Children.Add(session);
+            panel.MouseLeftButtonUp += (_, _) => ShowStationChat(name);
+            StationList.Children.Add(panel);
+        }
+    }
+
+    private void RefreshSessionStatus()
+    {
+        foreach (var s in Stations.All)
+        {
+            // V9: kiểm cả hồ sơ Chrome ngoài (profiles\<tram>) lẫn hồ sơ WebView2
+            // nhúng (profiles-webview2\<tram>) — có phiên ở một trong hai là đã đăng nhập.
+            var (has, modified, sourceDir) = SessionChecker.CheckStation(_paths.Root, s.Name);
+            if (_sessionLabels.TryGetValue(s.Name, out var label))
+            {
+                label.Text = has ? "● Đã có phiên đăng nhập" : "○ Chưa đăng nhập";
+                label.Foreground = has ? Brushes.SeaGreen : Brushes.Gray;
+                var source = sourceDir is not null && sourceDir.Contains("profiles-webview2")
+                    ? "hồ sơ WebView2 nhúng trong Hub"
+                    : "hồ sơ Chrome/Edge ngoài";
+                label.ToolTip = modified is null
+                    ? "Chưa thấy dấu hiệu phiên trong cả hồ sơ Chrome ngoài lẫn hồ sơ WebView2 nhúng của trạm."
+                    : $"Dấu hiệu phiên: file Cookies ({source}) sửa lần cuối {modified:dd/MM/yyyy HH:mm}. Hub không đọc nội dung cookie.";
+            }
+            _sessions[s.Name] = has;
+        }
+        _ = RefreshLocalPortAsync();
+        UpdateStationStatusPanel();
+    }
+
+    private void RefreshStatus_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshSessionStatus();
+        StatusText.Text = "Đã làm mới trạng thái hoạt động trạm đang mở (phiên từ hồ sơ thật; RAM/GPU/token/tiến trình từ data\\trang-thai-tram.json, thiếu ghi chờ dữ liệu trạm gửi).";
+    }
+
+    // V8 panel phải: trạng thái hoạt động trạm đang mở; sảnh chung tổng 8 trạm.
+    private void EnsureStatusSample()
+    {
+        try
+        {
+            Directory.CreateDirectory(_paths.DataDir);
+            var sample = StationStatus.SamplePath(_paths.DataDir);
+            if (!File.Exists(sample)) File.WriteAllText(sample, StationStatus.SampleJson());
+        }
+        catch { }
+    }
+
+    private void UpdateStationStatusPanel()
+    {
+        var data = StationStatus.Load(_paths.DataDir);
+        StationStatusTitle.Text = StationStatus.TitleFor(_currentStation);
+        StationStatusBody.Text = _currentStation is null
+            ? string.Join("\n", StationStatus.LinesForHall(data, _sessions))
+            : string.Join("\n", StationStatus.LinesForStation(_currentStation, data,
+                _sessions.TryGetValue(_currentStation, out var has) && has));
+        if (_currentStation == AiLocal.Station)
+            StationStatusBody.Text += "\n" + AiLocal.DescribePort(_localPortOpen ?? false)
+                + "\n" + AiLocal.HermesNote;
+        CurrentLoginButton.Content = _currentStation is null
+            ? "Đăng nhập / Mở trạm: bấm tên trạm bên trái trước"
+            : _currentStation == AiLocal.Station
+                ? $"Mở n8n AI Local · cổng 5678 {(_localPortOpen == true ? "đang mở" : "đang đóng")}"
+                : (_sessions.TryGetValue(_currentStation, out var h) && h
+                    ? $"Mở {_currentStation} · Đã có phiên đăng nhập"
+                    : $"Đăng nhập / Mở {_currentStation} · Chưa đăng nhập");
+        CurrentLoginButton.IsEnabled = _currentStation is not null;
+    }
+
+    private void CurrentLogin_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentStation is not null) OpenStation(_currentStation);
+    }
+
+    // V11 AI Local: kiểm cổng n8n 5678 tại máy, nút mở n8n/Hermes.
+    private async Task RefreshLocalPortAsync()
+    {
+        var open = await PortChecker.IsOpenAsync(AiLocal.Host, AiLocal.N8nPort);
+        if (_localPortOpen == open && LocalPortStatus.Text.Contains(open ? "MỞ" : "ĐÓNG")) return;
+        _localPortOpen = open;
+        LocalPortStatus.Text = AiLocal.DescribePort(open);
+        if (_sessionLabels.TryGetValue(AiLocal.Station, out var label))
+        {
+            label.Text = open ? "● n8n cổng 5678 đang mở" : "○ n8n cổng 5678 đang đóng";
+            label.Foreground = open ? Brushes.SeaGreen : Brushes.Gray;
+            label.ToolTip = AiLocal.DescribePort(open) + " " + AiLocal.HermesNote;
+        }
+        UpdateStationStatusPanel();
+    }
+
+    private void OpenN8n_Click(object sender, RoutedEventArgs e) => ShowStationChat(AiLocal.Station);
+
+    private void OpenHermes_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(AiLocal.HermesBotUrl) { UseShellExecute = true });
+            StatusText.Text = "Đã mở bot Hermes @ai_local_nhan_lenh_bot trên Telegram. " + AiLocal.HermesNote;
+        }
+        catch (Exception ex) { StatusText.Text = $"Không mở được bot Hermes: {ex.Message}"; }
+    }
+
+    private void OpenDataDir_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            EnsureStatusSample();
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_paths.DataDir}\"") { UseShellExecute = true });
+            StatusText.Text = $"Đã mở thư mục data. Điền số thật vào {StationStatus.FileName} (mẫu: {StationStatus.SampleFileName}) rồi bấm Làm mới trạng thái trạm.";
+        }
+        catch (Exception ex) { StatusText.Text = $"Không mở được thư mục data: {ex.Message}"; }
+    }
+
+    private void OpenStation(string station)
+    {
+        try
+        {
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var browser = BrowserLauncher.Find(local);
+            if (browser is null) { StatusText.Text = "Không tìm thấy Chrome/Edge trên máy này."; return; }
+            var profile = _paths.ProfileDir(station);
+            Directory.CreateDirectory(profile);
+            var psi = new ProcessStartInfo { FileName = browser, UseShellExecute = false };
+            var url = station == AiLocal.Station ? AiLocal.N8nUrl : WebViews.MuseUrl;
+            foreach (var a in BrowserLauncher.BuildArgs(profile, url)) psi.ArgumentList.Add(a);
+            Process.Start(psi);
+            StatusText.Text = station == AiLocal.Station
+                ? "Đã mở n8n AI Local tại máy (127.0.0.1:5678) bằng Chrome hồ sơ riêng. " + AiLocal.HermesNote
+                : $"Đã mở trạm {station} trên muse.ai đúng hồ sơ riêng — đăng nhập 1 lần, lần sau bấm vào ngay.";
+        }
+        catch (Exception ex) { StatusText.Text = $"Không mở được trạm {station}: {ex.Message}"; }
+    }
+
+    private void OpenCurrentStation_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentStation is not null) OpenStation(_currentStation);
+    }
+
+    // ---------- chat sảnh chung / riêng ----------
+    private ChatStore CurrentStore() => _currentStation is null
+        ? new ChatStore(_paths.HallFile)
+        : new ChatStore(_paths.ChatFile(_currentStation));
+
+    private void SeedHallIfEmpty()
+    {
+        var store = new ChatStore(_paths.HallFile);
+        if (store.Load().Count > 0) return;
+        (string Who, string Text, string Kind)[] seed =
+        {
+            ("Quan", "Tổng quan là khung chat chung của Cậu và các trạm (tin mẫu). @TênTrạm gọi đích danh.", "mau"),
+            ("n8n", "Giám sát cơ học 0 lượt (tin mẫu).", "mau"),
+            ("Beacon", "Mao Sơn Quỷ Vương ký đạt 4.100/4.264 (tin mẫu).", "mau"),
+            ("Ember", "CLAIM hàng dịch · biên nhận kèm mã băm (tin mẫu).", "claim"),
+            ("Milo", "Ghế ký chính khi PA2 ở lưu trữ (tin mẫu).", "mau"),
+        };
+        foreach (var s in seed) store.Append(s.Who, s.Text, s.Kind);
+    }
+
+    private void HallButton_Click(object sender, RoutedEventArgs e) => ShowHall();
+
+    private void ShowHall()
+    {
+        _currentStation = null;
+        ChatTitle.Text = "Tổng quan — khung chat chung";
+        ChatSubtitle.Text = "Sảnh chung: soạn @têntrạm + nội dung (không phân biệt hoa thường, ví dụ @ember alo) rồi bấm Gửi tới trạm: Hub chuyển sang khung muse.ai của trạm đó và tự điền tin vào ô nhập, Cậu bấm gửi trong muse.ai. Tin không gọi @trạm chỉ lưu sảnh tại máy.";
+        OpenStationButton.Visibility = Visibility.Collapsed;
+        WebViewButton.Content = "Sảnh Telegram thật trong app";
+        _tabs = ChatTabs.Initial;
+        UpdateStationStatusPanel();
+        ShowLocalChat();
+        RenderChat();
+    }
+
+    private void ShowStationChat(string station) => _ = ShowStationChatAsync(station, null);
+
+    private async Task ShowStationChatAsync(string station, string? draftToFill)
+    {
+        _currentStation = station;
+        var isLocal = station == AiLocal.Station;
+        ChatTitle.Text = isLocal ? "Local — AI Local tại máy (n8n/Hermes)" : $"{station} — khung chat riêng";
+        ChatSubtitle.Text = isLocal
+            ? "Khung Local nhúng n8n tại máy văn phòng (127.0.0.1:5678) ngay trong app. " + AiLocal.HermesNote + " 'Tin lưu tại máy' là ghi chú tại chỗ."
+            : $"Chat {station} thật trên muse.ai ngay trong app, hồ sơ riêng của {station}, đăng nhập 1 lần. 'Tin lưu tại máy' là ghi chú tại chỗ, chưa gửi trạm.";
+        OpenStationButton.Content = isLocal ? "Mở n8n bằng Chrome (dự phòng)" : $"Mở {station} bằng Chrome (dự phòng)";
+        OpenStationButton.Visibility = Visibility.Visible;
+        WebViewButton.Content = isLocal ? "n8n AI Local trong app" : $"Chat {station} thật trong app";
+        UpdateStationStatusPanel();
+        _tabs = ChatTabs.SelectWeb(_tabs);
+        UpdateTabStyles();
+        RenderChat();
+        await ShowWebViewAsync(station, draftToFill);
+    }
+
+
+    // ---------- WebView2 chat thật ----------
+    private void WebViewButton_Click(object sender, RoutedEventArgs e)
+        => _ = ShowWebViewAsync(_currentStation ?? WebViews.HallView);
+
+    private void LocalChatButton_Click(object sender, RoutedEventArgs e)
+    {
+        ShowLocalChat();
+        StatusText.Text = $"Đang xem tin lưu tại máy, lọc: {ChatTabs.FilterLabel(_tabs.Filter)}.";
+    }
+
+    private void ShowLocalChat()
+    {
+        _tabs = ChatTabs.SelectLocal(_tabs);
+        WebViewHost.Visibility = Visibility.Collapsed;
+        WebViewFallback.Visibility = Visibility.Collapsed;
+        ChatScroll.Visibility = Visibility.Visible;
+        UpdateTabStyles();
+        RenderChat();
+    }
+
+    // Tab đang chọn: nền cam + chữ đậm; tab còn lại nền đen chữ thường.
+    private void UpdateTabStyles()
+    {
+        void Style(Button btn, bool active)
+        {
+            btn.Background = active
+                ? (Brush)FindResource("Accent")
+                : (Brush)FindResource("Ink");
+            btn.Foreground = Brushes.White;
+            btn.FontWeight = active ? FontWeights.Bold : FontWeights.Normal;
+        }
+        Style(FilterAllButton, ChatTabs.IsFilterActive(_tabs, "all"));
+        Style(FilterClaimButton, ChatTabs.IsFilterActive(_tabs, "claim"));
+        Style(FilterCauButton, ChatTabs.IsFilterActive(_tabs, "cau"));
+        Style(WebViewButton, ChatTabs.IsWebActive(_tabs));
+        Style(LocalChatButton, ChatTabs.IsLocalActive(_tabs));
+        // V7: ẩn hẳn ô nhập Hub ở khung muse.ai thật từng trạm, chỉ dùng ô Message trong khung.
+        InputBar.Visibility = ChatTabs.ShowHubInput(_currentStation, _tabs)
+            ? Visibility.Visible : Visibility.Collapsed;
+        InputLabel.Text = ChatTabs.HubInputLabel;
+    }
+
+    private async Task ShowWebViewAsync(string view, string? draftToFill = null)
+    {
+        _tabs = ChatTabs.SelectWeb(_tabs);
+        UpdateTabStyles();
+        var seq = ++_webViewSwitchSeq;
+        try
+        {
+            ChatScroll.Visibility = Visibility.Collapsed;
+            WebViewFallback.Visibility = Visibility.Collapsed;
+            WebViewHost.Visibility = Visibility.Visible;
+
+            var (webView, created) = _webViewCache.GetOrCreate(view, () => new WebView2 { Visibility = Visibility.Collapsed });
+            if (created) WebViewGrid.Children.Add(webView);
+            // Ẩn khung trạm khác, hiện khung đích (không nạp lại trang đã mở).
+            foreach (var child in WebViewGrid.Children.OfType<WebView2>())
+                child.Visibility = ReferenceEquals(child, webView) ? Visibility.Visible : Visibility.Collapsed;
+            _webView = webView;
+            _webViewCurrent = view;
+
+            if (_webViewLoaded.Contains(view) && webView.CoreWebView2 is not null)
+            {
+                StatusText.Text = view == WebViews.HallView
+                    ? "Sảnh Telegram thật trong app (đã mở sẵn, không nạp lại)."
+                    : view == AiLocal.Station
+                        ? "n8n AI Local tại máy trong app (đã mở sẵn, không nạp lại). " + AiLocal.DescribePort(_localPortOpen ?? false)
+                        : $"Chat {view} thật trên muse.ai trong app (đã mở sẵn, không nạp lại).";
+                if (draftToFill is not null && view != WebViews.HallView)
+                    await FillDraftAsync(view, draftToFill);
+                return;
+            }
+
+            StatusText.Text = view == WebViews.HallView
+                ? "Đang mở sảnh Telegram lần đầu…"
+                : $"Đang mở khung {view} lần đầu…";
+            var profile = WebViews.ProfileDir(_paths.Root, view);
+            Directory.CreateDirectory(profile);
+            var env = await CoreWebView2Environment.CreateAsync(null, profile);
+            await webView.EnsureCoreWebView2Async(env);
+            webView.CoreWebView2.Settings.AreDevToolsEnabled = false;
+            var navDone = new TaskCompletionSource<bool>();
+            void OnNav(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+            {
+                webView.CoreWebView2.NavigationCompleted -= OnNav;
+                navDone.TrySetResult(e.IsSuccess);
+            }
+            webView.CoreWebView2.NavigationCompleted += OnNav;
+            webView.Source = new Uri(WebViews.UrlFor(view));
+            var navTask = await Task.WhenAny(navDone.Task, Task.Delay(TimeSpan.FromSeconds(20)));
+            if (navTask != navDone.Task)
+                webView.CoreWebView2.NavigationCompleted -= OnNav;
+            _webViewLoaded.Add(view);
+            if (seq != _webViewSwitchSeq) return; // Cậu đã đổi khung khác trong lúc nạp
+            StatusText.Text = view == WebViews.HallView
+                ? "Sảnh Telegram thật trong app (hồ sơ riêng sảnh chung) — đăng nhập Telegram 1 lần."
+                : view == AiLocal.Station
+                    ? "n8n AI Local tại máy (127.0.0.1:5678) trong app. " + AiLocal.DescribePort(_localPortOpen ?? false) + " " + AiLocal.HermesNote
+                    : $"Chat {view} thật trên muse.ai trong app — đăng nhập 1 lần, phiên lưu hồ sơ riêng của {view}.";
+            if (draftToFill is not null && view != WebViews.HallView)
+                await FillDraftAsync(view, draftToFill);
+        }
+        catch (Exception ex)
+        {
+            WebViewHost.Visibility = Visibility.Collapsed;
+            WebViewFallback.Visibility = Visibility.Visible;
+            FallbackText.Text = $"Không mở được WebView2 ({ex.Message}). Cài WebView2 Evergreen chính thức của Microsoft rồi mở lại Muse Hub. Trong lúc chờ, dùng Chrome hồ sơ riêng dự phòng.";
+            if (draftToFill is not null)
+            {
+                try { Clipboard.SetText(draftToFill); } catch { }
+                StatusText.Text = "Không mở được khung muse.ai trong app — tin đã chép vào clipboard, mở Chrome dự phòng rồi dán Ctrl+V vào ô Message và bấm gửi.";
+            }
+            else StatusText.Text = "Thiếu/lỗi WebView2 Runtime — đã hiện hướng dẫn cài + nút Chrome dự phòng.";
+        }
+    }
+
+
+    // Tự điền tin vào ô nhập muse.ai (thử lại vài lần chờ trang render).
+    // Điền được: báo 'đã điền, bấm gửi trong muse.ai'. Không điền được mới clipboard + hướng dẫn dán.
+    // Hub không tự bấm gửi thay Cậu.
+    private async Task FillDraftAsync(string station, string draft)
+    {
+        var script = ComposerScript.BuildFillScript(draft);
+        for (var attempt = 0; attempt < 6; attempt++)
+        {
+            try
+            {
+                if (_webView?.CoreWebView2 is null) break;
+                var result = await _webView.CoreWebView2.ExecuteScriptAsync(script);
+                if (result is not null && result.Contains("filled"))
+                {
+                    StatusText.Text = $"Đã điền tin vào ô nhập muse.ai của {station} — Cậu bấm gửi trong muse.ai. Hub không tự gửi thay.";
+                    return;
+                }
+            }
+            catch { /* trang chưa sẵn, thử lại */ }
+            await Task.Delay(700);
+        }
+        var copied = false;
+        try { Clipboard.SetText(draft); copied = true; } catch { }
+        StatusText.Text = copied
+            ? $"Chưa tự điền được vào ô Message muse.ai của {station} — tin đã chép vào clipboard, bấm vào ô Message trong khung, dán Ctrl+V rồi bấm gửi."
+            : $"Chưa tự điền được vào ô Message muse.ai của {station} và clipboard lỗi — quay lại sảnh chung soạn lại tin.";
+    }
+
+    private void InstallWebView2_Click(object sender, RoutedEventArgs e)
+        => Process.Start(new ProcessStartInfo(WebViews.RuntimeDownloadUrl) { UseShellExecute = true });
+
+
+    private void Dispatch_Click(object sender, RoutedEventArgs e) => _ = DispatchAsync();
+
+    private async Task DispatchAsync()
+    {
+        var text = InputBox.Text.Trim();
+        if (text.Length == 0)
+        {
+            var last = new ChatStore(_paths.HallFile).Load().LastOrDefault(m => m.Kind == "cau");
+            if (last is null)
+            {
+                StatusText.Text = "Thiếu nội dung: soạn @têntrạm + nội dung (ví dụ @ember alo) rồi bấm Gửi tới trạm.";
+                InputBox.Focus();
+                return;
+            }
+            await DispatchToStationAsync(last.Text);
+            return;
+        }
+        var plan = HallQueue.PlanSend(text);
+        if (_currentStation is null)
+        {
+            if (!plan.HasTarget)
+            {
+                CurrentStore().Append("Cậu", text, "cau");
+                InputBox.Clear();
+                RenderChat();
+                StatusText.Text = "Tin không gọi @trạm nên chỉ lưu sảnh tại máy, chưa gửi trạm nào. Muốn gửi: soạn @têntrạm + nội dung (ví dụ @ember alo) rồi bấm Gửi tới trạm.";
+                return;
+            }
+            if (!plan.HasContent)
+            {
+                StatusText.Text = $"Thiếu nội dung: tin mới chỉ gọi @{plan.Targets[0].ToLowerInvariant()}, chưa có nội dung gửi. Gõ thêm nội dung sau tên trạm rồi bấm Gửi tới trạm.";
+                InputBox.Focus();
+                InputBox.CaretIndex = InputBox.Text.Length;
+                return;
+            }
+            CurrentStore().Append("Cậu", text, "cau");
+            await DispatchToStationAsync(text);
+            return;
+        }
+        // Đang ở khung trạm: không @ thì gửi cho chính trạm này; có @ thì theo @.
+        if (!plan.HasTarget)
+        {
+            await ShowStationChatAsync(_currentStation, text);
+            return;
+        }
+        if (!plan.HasContent)
+        {
+            StatusText.Text = $"Thiếu nội dung: tin mới chỉ gọi @{plan.Targets[0].ToLowerInvariant()}, chưa có nội dung gửi. Gõ thêm nội dung sau tên trạm rồi bấm Gửi tới trạm.";
+            InputBox.Focus();
+            InputBox.CaretIndex = InputBox.Text.Length;
+            return;
+        }
+        await DispatchToStationAsync(text);
+    }
+
+    // Chuyển sang khung muse.ai nhúng của trạm đích + tự điền tin vào ô nhập muse.ai.
+    // Không điền được mới clipboard. Hub không tự bấm gửi thay.
+    private async Task DispatchToStationAsync(string text)
+    {
+        var plan = HallQueue.PlanSend(text);
+        if (!plan.HasTarget)
+        {
+            StatusText.Text = "Tin chưa gọi @trạm/@tatca nên chưa biết gửi trạm nào — tin chỉ lưu sảnh tại máy.";
+            return;
+        }
+        if (!plan.HasContent)
+        {
+            StatusText.Text = $"Thiếu nội dung: tin mới chỉ gọi @{plan.Targets[0].ToLowerInvariant()}, chưa có nội dung gửi. Gõ thêm nội dung sau tên trạm rồi bấm Gửi tới trạm.";
+            InputBox.Focus();
+            InputBox.CaretIndex = InputBox.Text.Length;
+            return;
+        }
+        var station = plan.Targets[0];
+        InputBox.Clear();
+        await ShowStationChatAsync(station, plan.Draft);
+        if (plan.Targets.Count > 1)
+            StatusText.Text += $" Còn {plan.Targets.Count - 1} trạm nữa trong @tatca: quay lại sảnh chung gửi tiếp từng trạm.";
+    }
+
+    private void Filter_Click(object sender, RoutedEventArgs e)
+    {
+        _tabs = ChatTabs.SelectFilter(_tabs, (sender as Button)?.Tag as string);
+        // Tab lọc áp cho tin lưu tại máy: đang ở chat muse.ai thật thì chuyển về khung tin tại máy đã lọc.
+        ShowLocalChat();
+        var count = ChatFilter.Apply(CurrentStore().Load(), _tabs.Filter).Count;
+        StatusText.Text = $"Đang xem tin lưu tại máy, lọc {ChatTabs.FilterLabel(_tabs.Filter)}: {count} tin.";
+    }
+
+    private void RenderChat()
+    {
+        ChatPanel.Children.Clear();
+        var messages = ChatFilter.Apply(CurrentStore().Load(), _tabs.Filter);
+        if (messages.Count == 0)
+            ChatPanel.Children.Add(new TextBlock { Text = "Chưa có tin nào. Gửi tin đầu tiên ở ô dưới.", Foreground = Brushes.Gray, Margin = new Thickness(0, 10, 0, 0) });
+        foreach (var m in messages)
+        {
+            var mentions = m.Mentions.Count > 0 ? $"  → gọi {string.Join(", ", m.Mentions)}" : "";
+            ChatPanel.Children.Add(new TextBlock
+            {
+                Text = $"{m.Sender} · {m.Time:dd/MM HH:mm}{mentions}",
+                FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 2),
+            });
+            ChatPanel.Children.Add(new TextBlock { Text = m.Text, TextWrapping = TextWrapping.Wrap });
+        }
+        ChatScroll.ScrollToEnd();
+    }
+
+    private void Send_Click(object sender, RoutedEventArgs e) => Send();
+    private void InputBox_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) Send(); }
+
+    private void Send()
+    {
+        var text = InputBox.Text.Trim();
+        if (text.Length == 0) return;
+        if (_currentStation is null)
+        {
+            var plan = HallQueue.PlanSend(text);
+            if (plan.HasTarget && !plan.HasContent)
+            {
+                StatusText.Text = $"Thiếu nội dung: tin mới chỉ gọi @{plan.Targets[0].ToLowerInvariant()}, chưa có nội dung gửi. Gõ thêm nội dung sau tên trạm rồi bấm Gửi tới trạm.";
+                InputBox.Focus();
+                InputBox.CaretIndex = InputBox.Text.Length;
+                return;
+            }
+            // Sảnh chung: luôn lưu tin vào sảnh trước.
+            CurrentStore().Append("Cậu", text, "cau");
+            if (plan.HasTarget)
+            {
+                // Có @trạm: tự chuyển khung muse.ai trạm đó + tự điền tin vào ô nhập.
+                _ = DispatchToStationAsync(text);
+            }
+            else
+            {
+                InputBox.Clear();
+                RenderChat();
+                StatusText.Text = "Tin không gọi @trạm nên chỉ lưu sảnh tại máy, chưa gửi trạm nào. Muốn gửi: soạn @têntrạm + nội dung (ví dụ @ember alo) rồi bấm Gửi hoặc nút cam Gửi tới trạm cạnh ô nhập.";
+            }
+            return;
+        }
+        CurrentStore().Append("Cậu", text, "cau");
+        InputBox.Clear();
+        RenderChat();
+        StatusText.Text = "Đã lưu ghi chú tại máy cho khung này. Gửi thật cho trạm: nhắn trong khung muse.ai phía trên.";
+    }
+
+    // ---------- thư viện ----------
+    private string LibraryRoot() => LibraryRootBox.Text.Trim();
+
+    private void ChooseLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFolderDialog { Title = "Chọn thư mục gốc thư viện (Vault/ZeroMem/Bộ não)" };
+        if (dlg.ShowDialog() == true)
+        {
+            LibraryRootBox.Text = dlg.FolderName;
+            SaveLibraryRoot();
+            ScanLibrary();
+        }
+    }
+
+    private void SaveLibraryRoot()
+        => new HubSettings { LibraryRoot = LibraryRoot(), UpdateLatestUrl = _settings.UpdateLatestUrl, UpdateToken = _settings.UpdateToken }.Save(_paths.SettingsFile);
+
+    private void ScanLibrary_Click(object sender, RoutedEventArgs e) { SaveLibraryRoot(); ScanLibrary(); }
+
+    private void ScanLibrary()
+    {
+        _lastScan = LibraryScanner.Scan(LibraryRoot());
+        if (!_lastScan.RootExists)
+        {
+            LibraryStatus.Text = $"✗ Chưa liên kết: thư mục gốc không tồn tại:\n{LibraryRoot()}\nBấm Chọn thư mục gốc trỏ tới nơi chứa Vault/ZeroMem/Bộ não.";
+            return;
+        }
+        var lines = _lastScan.Groups.Select(g => g.Dir is null
+            ? $"✗ {g.Name}: không có thư mục con"
+            : $"✓ {g.Name}: {g.Count} file (.md/.txt/.json)");
+        LibraryStatus.Text = $"✓ Đã liên kết thư mục gốc, tổng {_lastScan.Total} file:\n" + string.Join("\n", lines);
+    }
+
+    private void OpenLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Directory.CreateDirectory(LibraryRoot());
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{LibraryRoot()}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex) { StatusText.Text = $"Không mở được thư mục thư viện: {ex.Message}"; }
+    }
+
+    private void LibrarySearch_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) SearchLibrary(); }
+    private void LibrarySearch_Click(object sender, RoutedEventArgs e) => SearchLibrary();
+
+    private void SearchLibrary()
+    {
+        if (_lastScan is null) ScanLibrary();
+        var hits = LibraryScanner.Search(_lastScan!, LibrarySearchBox.Text);
+        LibraryResults.Text = hits.Count == 0
+            ? "Không thấy file khớp tên."
+            : string.Join("\n", hits.Select(h => "• " + Path.GetFileName(h)));
+    }
+
+    // ---------- shortcut ----------
+    private void CreateShortcuts_Click(object sender, RoutedEventArgs e) => TryCreateShortcuts(silent: false);
+
+    private void TryCreateShortcuts(bool silent)
+    {
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exe)) return;
+            foreach (var dir in new[]
+            {
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                Environment.GetFolderPath(Environment.SpecialFolder.Startup),
+            })
+            {
+                var lnk = Path.Combine(dir, "MuseHub.lnk");
+                if (File.Exists(lnk)) continue;
+                var script = $"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');$s.TargetPath='{exe}';$s.WorkingDirectory='{Path.GetDirectoryName(exe)}';$s.Save()";
+                Process.Start(new ProcessStartInfo("powershell.exe", $"-NoProfile -WindowStyle Hidden -Command \"{script}\"")
+                { UseShellExecute = false, CreateNoWindow = true })?.WaitForExit(10000);
+            }
+            if (!silent) StatusText.Text = "Đã tạo shortcut MuseHub trên Desktop + Startup (tự mở khi đăng nhập Windows).";
+        }
+        catch (Exception ex) { if (!silent) StatusText.Text = $"Tạo shortcut lỗi: {ex.Message}"; }
+    }
+
+    // ---------- V10 tự cập nhật GitHub Releases ----------
+    private HttpClient UpdateHttp()
+    {
+        var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("MuseHub-Updater");
+        if (!string.IsNullOrWhiteSpace(_settings.UpdateToken))
+            http.DefaultRequestHeaders.Authorization =
+                new AuthenticationHeaderValue("Bearer", _settings.UpdateToken.Trim());
+        return http;
+    }
+
+    private async Task CheckForUpdateAsync()
+    {
+        var url = UpdateUrlBox.Text.Trim();
+        if (Updater.IsPlaceholderUrl(url))
+        {
+            UpdateStatus.Text = $"Bản hiện tại {Updater.CurrentVersion}. Chưa điền URL GitHub Releases (đang là placeholder) — tạo repo, đẩy bản phát hành, điền URL latest.json 1 lần, sau đó cập nhật 1 bấm trong app.";
+            UpdateButton.Content = "Cập nhật Muse Hub (kiểm bản mới)";
+            return;
+        }
+        try
+        {
+            UpdateStatus.Text = $"Bản hiện tại {Updater.CurrentVersion}. Đang kiểm bản mới trên GitHub…";
+            using var http = UpdateHttp();
+            var json = await http.GetStringAsync(url);
+            _latestRelease = Updater.ParseLatest(json);
+            if (_latestRelease is null)
+            {
+                UpdateStatus.Text = "latest.json trên GitHub không đúng định dạng (thiếu version/exeUrl/sha256). Chưa cập nhật.";
+                return;
+            }
+            if (Updater.IsNewer(_latestRelease.Version))
+            {
+                UpdateStatus.Text = $"Có bản mới {_latestRelease.Version} (đang dùng {Updater.CurrentVersion}). Bấm Cập nhật Muse Hub: app tự tải, kiểm SHA-256, sao lưu bản cũ .old rồi khởi động lại.";
+                UpdateButton.Content = $"Cập nhật Muse Hub lên {_latestRelease.Version}";
+            }
+            else
+            {
+                UpdateStatus.Text = $"Đã là bản mới nhất ({Updater.CurrentVersion}).";
+                UpdateButton.Content = "Cập nhật Muse Hub (kiểm bản mới)";
+            }
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus.Text = $"Chưa kiểm được bản mới: {ex.Message}. Repo riêng tư cần token trong settings.json (UpdateToken) hoặc repo công khai.";
+        }
+    }
+
+    private void SaveUpdateUrl_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.UpdateLatestUrl = UpdateUrlBox.Text.Trim();
+        _settings.LibraryRoot = LibraryRootBox.Text.Trim();
+        _settings.Save(_paths.SettingsFile);
+        _ = CheckForUpdateAsync();
+    }
+
+    private async void Update_Click(object sender, RoutedEventArgs e)
+    {
+        if (_latestRelease is null) { _ = CheckForUpdateAsync(); return; }
+        try
+        {
+            UpdateButton.IsEnabled = false;
+            UpdateStatus.Text = $"Đang tải bản {_latestRelease.Version} từ GitHub…";
+            using var http = UpdateHttp();
+            var bytes = await http.GetByteArrayAsync(_latestRelease.ExeUrl);
+            if (!Updater.VerifySha256(bytes, _latestRelease.Sha256))
+            {
+                UpdateStatus.Text = "SHA-256 bản tải về không khớp latest.json — dừng cập nhật, giữ nguyên bản cũ.";
+                UpdateButton.IsEnabled = true;
+                return;
+            }
+            var currentExe = Environment.ProcessPath
+                ?? throw new InvalidOperationException("Không xác định được đường dẫn MuseHub.exe hiện tại.");
+            var updateDir = Path.Combine(_paths.DataDir, "update");
+            Directory.CreateDirectory(updateDir);
+            var newExe = Path.Combine(updateDir, "MuseHub-new.exe");
+            await File.WriteAllBytesAsync(newExe, bytes);
+            var bat = Path.Combine(updateDir, "cap-nhat-muse-hub.bat");
+            await File.WriteAllTextAsync(bat, Updater.BuildReplaceScript(currentExe, newExe));
+            UpdateStatus.Text = "Đã kiểm SHA-256 đạt. App tự tắt, sao lưu bản cũ .old, thay bản mới và mở lại…";
+            Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{bat}\"")
+                { CreateNoWindow = true, UseShellExecute = false });
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus.Text = $"Cập nhật chưa xong: {ex.Message}. Bản cũ giữ nguyên.";
+            UpdateButton.IsEnabled = true;
+        }
+    }
+}

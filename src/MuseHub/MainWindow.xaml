@@ -1,0 +1,144 @@
+<Window x:Class="MuseHub.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Muse Hub" Width="1280" Height="760" MinWidth="980" MinHeight="580"
+        Background="{StaticResource Bg}" FontFamily="Segoe UI">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="240"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="320"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Trái: trạm -->
+        <Border Grid.Column="0" Background="{StaticResource Panel}" Padding="16">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="Muse" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource Ink}"/>
+                    <TextBlock Text="APP NATIVE WINDOWS V11 · TỰ CẬP NHẬT GITHUB · CHAT MUSE.AI THẬT TRONG APP TỪNG TRẠM · SẢNH TELEGRAM THẬT · TIN TẠI MÁY GHI RÕ"
+                               TextWrapping="Wrap" FontSize="10" Foreground="{StaticResource Accent}" Margin="0,6,0,14"/>
+                    <Button x:Name="HallButton" Content="Tổng quan — sảnh chung" Click="HallButton_Click"/>
+                    <TextBlock Text="CÁC TRẠM (bấm mở khung chat riêng)" FontSize="11" Foreground="{StaticResource Muted}" Margin="0,6,0,8"/>
+                    <StackPanel x:Name="StationList"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- Giữa: chat -->
+        <Grid Grid.Column="1" Margin="24,20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <StackPanel Grid.Row="0">
+                <TextBlock x:Name="ChatTitle" Text="Tổng quan — khung chat chung" FontSize="20" FontWeight="SemiBold"/>
+                <TextBlock x:Name="ChatSubtitle" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,6,0,10"/>
+            </StackPanel>
+            <WrapPanel Grid.Row="1" Orientation="Horizontal" x:Name="FilterBar">
+                <Button x:Name="FilterAllButton" Content="Tất cả" Tag="all" Click="Filter_Click" Margin="0,0,8,8"/>
+                <Button x:Name="FilterClaimButton" Content="CLAIM · biên nhận" Tag="claim" Click="Filter_Click" Margin="0,0,8,8"/>
+                <Button x:Name="FilterCauButton" Content="Cậu gọi" Tag="cau" Click="Filter_Click" Margin="0,0,8,8"/>
+                <Button x:Name="WebViewButton" Content="Chat thật trong app" Click="WebViewButton_Click" Background="{StaticResource Accent}" Margin="0,0,8,8"/>
+                <Button x:Name="LocalChatButton" Content="Tin lưu tại máy" Click="LocalChatButton_Click" Margin="0,0,8,8"/>
+                <Button x:Name="OpenStationButton" Content="Mở trạm trên muse.ai" Click="OpenCurrentStation_Click"
+                        Background="{StaticResource Accent}" Visibility="Collapsed" Margin="0,0,8,8"/>
+            </WrapPanel>
+            <Grid Grid.Row="2">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" x:Name="ChatScroll">
+                    <StackPanel x:Name="ChatPanel"/>
+                </ScrollViewer>
+                <Border x:Name="WebViewHost" Visibility="Collapsed" BorderBrush="#DDD9CE" BorderThickness="1" CornerRadius="10"><Grid x:Name="WebViewGrid"/></Border>
+                <Border x:Name="WebViewFallback" Visibility="Collapsed" BorderBrush="#DDD9CE" BorderThickness="1" CornerRadius="10" Padding="18">
+                    <StackPanel>
+                        <TextBlock Text="Máy chưa có WebView2 Runtime" FontSize="17" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="FallbackText" TextWrapping="Wrap" Margin="0,8,0,12"
+                                   Text="Cài WebView2 Evergreen chính thức của Microsoft rồi mở lại Muse Hub để chat muse.ai ngay trong app. Trong lúc chờ, dùng nút mở Chrome hồ sơ riêng dự phòng."/>
+                        <Button Content="Mở trang cài WebView2 chính thức" Click="InstallWebView2_Click"/>
+                        <Button x:Name="FallbackChromeButton" Content="Mở Chrome hồ sơ riêng (dự phòng)" Click="OpenCurrentStation_Click"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+            <StackPanel Grid.Row="3" x:Name="InputBar" Margin="0,12,0,0">
+                <TextBlock x:Name="InputLabel" Text="Ô soạn tin sảnh chung — @TênTrạm nội dung, Gửi tới trạm"
+                           FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="InputBox" Grid.Column="0" Padding="10,8" FontSize="14"
+                             KeyDown="InputBox_KeyDown" ToolTip="Ô soạn tin sảnh chung — @TênTrạm nội dung, Gửi tới trạm. Không @ thì tin chỉ lưu sảnh tại máy."/>
+                    <Button Grid.Column="1" Content="Gửi" Click="Send_Click" Margin="8,0,0,0" Padding="18,8"/>
+                    <Button x:Name="DispatchButton" Grid.Column="2" Content="Gửi tới trạm →" Click="Dispatch_Click"
+                            Background="{StaticResource Accent}" Margin="8,0,0,0" Padding="14,8"
+                            ToolTip="Chuyển sang khung muse.ai của trạm được gọi @TênTrạm, tự điền tin vào ô Message của muse.ai."/>
+                </Grid>
+            </StackPanel>
+            <Border Grid.Row="4" BorderBrush="#DDD9CE" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,12,0,0">
+                <TextBlock x:Name="StatusText" Text="Sẵn sàng." TextWrapping="Wrap"/>
+            </Border>
+        </Grid>
+
+        <!-- Phải: thanh cập nhật cố định trên cùng, phần còn lại mới cuộn -->
+        <Border Grid.Column="2" Padding="18,20" BorderBrush="#E3E0D5" BorderThickness="1,0,0,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <StackPanel Grid.Row="0">
+                    <TextBlock Text="Cập nhật Muse Hub (GitHub)" FontSize="18" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="UpdateStatus" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,8,0,8"
+                               Text="Đang kiểm bản mới…"/>
+                    <Button x:Name="UpdateButton" Content="Cập nhật Muse Hub (kiểm bản mới)" Click="Update_Click"
+                            Background="{StaticResource Accent}"/>
+                    <TextBlock Text="URL latest.json GitHub Releases (điền 1 lần):" FontSize="12" Foreground="{StaticResource Muted}"/>
+                    <TextBox x:Name="UpdateUrlBox" Padding="8,6" Margin="0,4,0,8" TextWrapping="Wrap"/>
+                    <Button Content="Lưu URL cập nhật + kiểm bản mới" Click="SaveUpdateUrl_Click"/>
+                    <Separator Margin="0,8,0,14"/>
+                </StackPanel>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock x:Name="StationStatusTitle" Text="Trạng thái hoạt động — sảnh chung" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock Text="Đổi theo trạm đang mở. Số RAM/GPU/token/tiến trình đọc từ data\trang-thai-tram.json; chưa có ghi rõ chờ dữ liệu trạm gửi, không bịa số."
+                               TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,8,0,12"/>
+                    <Border BorderBrush="#DDD9CE" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,12">
+                        <TextBlock x:Name="StationStatusBody" TextWrapping="Wrap" FontSize="13" LineHeight="20"/>
+                    </Border>
+                    <Button Content="Làm mới trạng thái trạm" Click="RefreshStatus_Click" Background="{StaticResource Accent}"/>
+                    <Button Content="Mở thư mục data (file trạng thái)" Click="OpenDataDir_Click"/>
+                    <Button x:Name="CurrentLoginButton" Content="Đăng nhập / Mở trạm đang chọn" Click="CurrentLogin_Click"/>
+                    <Separator Margin="0,8,0,14"/>
+                    <TextBlock Text="AI Local tại máy (Hermes/n8n)" FontSize="18" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="LocalPortStatus" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,8,0,8"
+                               Text="Đang kiểm cổng n8n 127.0.0.1:5678 tại máy…"/>
+                    <Button Content="Mở n8n AI Local trong app (127.0.0.1:5678)" Click="OpenN8n_Click" Background="{StaticResource Accent}"/>
+                    <Button Content="Mở Hermes qua bot Telegram" Click="OpenHermes_Click"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,4,0,8" FontSize="12"
+                               Text="Hermes chat qua bot Telegram @ai_local_nhan_lenh_bot (Điều hành nhà/Bus nhà). Hub chưa gửi lệnh thẳng Hermes khi chưa có API tại máy. Thư viện/trạng thái trạm dùng chung thư mục Hub này."/>
+                    <Button Content="Tạo shortcut Desktop + tự mở khi đăng nhập Windows" Click="CreateShortcuts_Click" Background="{StaticResource Accent}"/>
+                    <Separator Margin="0,8,0,14"/>
+
+                    <TextBlock Text="Thư viện ⇄ trạm" FontSize="18" FontWeight="SemiBold"/>
+                    <TextBlock Text="Liên kết Vault / ZeroMem / Bộ não 1 / Bộ não 2 tại máy, quét chỉ đọc, không sửa/xoá file."
+                               TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,8,0,8"/>
+                    <TextBlock Text="Thư mục gốc thư viện:" FontSize="12" Foreground="{StaticResource Muted}"/>
+                    <TextBox x:Name="LibraryRootBox" Padding="8,6" Margin="0,4,0,8" TextWrapping="Wrap"/>
+                    <Button Content="Chọn thư mục gốc…" Click="ChooseLibrary_Click"/>
+                    <Button Content="Quét liên kết thư viện" Click="ScanLibrary_Click" Background="{StaticResource Accent}"/>
+                    <Button Content="Mở thư mục thư viện" Click="OpenLibrary_Click"/>
+                    <TextBlock x:Name="LibraryStatus" TextWrapping="Wrap" Margin="0,4,0,10"/>
+                    <TextBlock Text="Tìm tên file trong thư viện:" FontSize="12" Foreground="{StaticResource Muted}"/>
+                    <TextBox x:Name="LibrarySearchBox" Padding="8,6" Margin="0,4,0,8" KeyDown="LibrarySearch_KeyDown"/>
+                    <Button Content="Tìm" Click="LibrarySearch_Click"/>
+                    <TextBlock x:Name="LibraryResults" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0"/>
+                </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
