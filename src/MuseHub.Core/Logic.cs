@@ -10,6 +10,7 @@ public static class Stations
 {
     public static readonly (string Name, string Role, string State)[] All =
     {
+        ("Chính", "Trạm chính · minhduc7812@gmail.com", "Cần đăng nhập"),
         ("Quan", "Điều phối · báo cáo", "Đang thức"),
         ("Beacon", "Dịch Mao Sơn Quỷ Vương", "Đang thức"),
         ("Ember", "Tải nguồn · dịch Âm Gian", "Đang thức"),
@@ -20,9 +21,10 @@ public static class Stations
         ("Local", "AI Local · Hermes/n8n", "Đang thức"),
     };
     public static bool IsValid(string? name) => name is not null && All.Any(s => s.Name == name);
-    /// <summary>Chuẩn hoá tên trạm không phân biệt hoa thường: @ember/@Ember/@EMBER -> Ember.</summary>
+    /// <summary>Chuẩn hoá tên trạm không phân biệt hoa thường/dấu: @ember/@EMBER -> Ember, @chinh/@Chính -> Chính.</summary>
     public static string? Canonical(string? name)
-        => name is null ? null : All.FirstOrDefault(s => string.Equals(s.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)).Name;
+        => name is null ? null : All.FirstOrDefault(s => string.Equals(
+            StripDiacritics(s.Name), StripDiacritics(name.Trim()), StringComparison.OrdinalIgnoreCase)).Name;
     /// <summary>Bỏ dấu tiếng Việt để nhận @tấtcả như @tatca.</summary>
     public static string StripDiacritics(string text)
     {
@@ -466,9 +468,9 @@ public static class ChatTabs
     };
 }
 
-/// <summary>V8: trạng thái hoạt động trạm đang mở ở panel phải.
-/// Đọc %LOCALAPPDATA%\MuseHub\data\trang-thai-tram.json nếu có; trường thiếu ghi rõ
-/// "chờ dữ liệu trạm gửi", KHÔNG bịa số RAM/GPU/token/tiến trình.</summary>
+/// <summary>V8/V14: trạng thái hoạt động trạm đang mở ở panel phải.
+/// Đọc %LOCALAPPDATA%\MuseHub\data\trang-thai-tram.json nếu có; trường chưa có
+/// dữ liệu thật ẩn hẳn, không placeholder, không bịa số.</summary>
 public sealed record StationStatusData(
     string? Ram, string? Gpu, string? TokenMienPhiTuan, string? TokenBoSung,
     string? TienTrinh, string? TinHieuCuoi, string? ViecChoPhan)
@@ -487,7 +489,6 @@ public sealed record StationStatusFile(bool FileExists, string? CapNhatLuc,
 
 public static class StationStatus
 {
-    public const string Waiting = "chờ dữ liệu trạm gửi";
     public const string FileName = "trang-thai-tram.json";
     public const string SampleFileName = "trang-thai-tram.mau.json";
 
@@ -550,44 +551,49 @@ public static class StationStatus
         catch { return StationStatusFile.Missing; }
     }
 
-    private static string Or(string? v) => string.IsNullOrWhiteSpace(v) ? Waiting : v;
-
-    /// <summary>Dòng panel phải cho 1 trạm đang mở. Phiên đăng nhập lấy từ dấu hiệu hồ sơ thật.</summary>
+    /// <summary>V14 panel phải: chỉ hiện trường có dữ liệu thật. Trường chưa có
+    /// (RAM/GPU/token/việc/tín hiệu) ẩn hẳn, không placeholder "chờ dữ liệu".</summary>
     public static IReadOnlyList<string> LinesForStation(string station, StationStatusFile data, bool hasSession)
     {
         if (!Stations.IsValid(station)) throw new ArgumentException($"Trạm không hợp lệ: {station}");
         var d = data.For(station);
         var role = Stations.All.First(s => s.Name == station).Role;
-        return new[]
+        var lines = new List<string>
         {
             $"Trạm: {station} · {role}",
             $"Phiên đăng nhập: {(hasSession ? "● Đã có phiên đăng nhập" : "○ Chưa đăng nhập")}",
-            $"RAM: {Or(d.Ram)}",
-            $"GPU: {Or(d.Gpu)}",
-            $"Token miễn phí tuần: {Or(d.TokenMienPhiTuan)}",
-            $"Token bổ sung: {Or(d.TokenBoSung)}",
-            $"Tiến trình nhiệm vụ: {Or(d.TienTrinh)}",
-            $"Tín hiệu cuối: {Or(d.TinHieuCuoi)}",
-            $"Việc chờ phán: {Or(d.ViecChoPhan)}",
-            data.FileExists
-                ? $"Nguồn: data\\{FileName}" + (data.CapNhatLuc is null ? "" : $" · cập nhật {data.CapNhatLuc}")
-                : $"Nguồn: chưa có data\\{FileName} — {Waiting}",
         };
+        if (!string.IsNullOrWhiteSpace(d.TienTrinh)) lines.Add($"Việc đang làm: {d.TienTrinh}");
+        if (!string.IsNullOrWhiteSpace(d.TinHieuCuoi)) lines.Add($"Tín hiệu cuối: {d.TinHieuCuoi}");
+        if (!string.IsNullOrWhiteSpace(d.ViecChoPhan)) lines.Add($"Việc chờ phán: {d.ViecChoPhan}");
+        if (!string.IsNullOrWhiteSpace(d.Ram)) lines.Add($"RAM: {d.Ram}");
+        if (!string.IsNullOrWhiteSpace(d.Gpu)) lines.Add($"GPU: {d.Gpu}");
+        if (!string.IsNullOrWhiteSpace(d.TokenMienPhiTuan)) lines.Add($"Token miễn phí tuần: {d.TokenMienPhiTuan}");
+        if (!string.IsNullOrWhiteSpace(d.TokenBoSung)) lines.Add($"Token bổ sung: {d.TokenBoSung}");
+        if (data.FileExists && lines.Count > 2)
+            lines.Add($"Nguồn: data\\{FileName}" + (data.CapNhatLuc is null ? "" : $" · cập nhật {data.CapNhatLuc}"));
+        return lines;
     }
 
-    /// <summary>Sảnh chung: tổng 8 trạm, mỗi trạm 1 dòng phiên + tiến trình (thiếu ghi chờ).</summary>
+    /// <summary>Sảnh chung: tổng 9 trạm, mỗi trạm 1 dòng phiên; có việc/tín hiệu thật mới kèm.</summary>
     public static IReadOnlyList<string> LinesForHall(StationStatusFile data,
         IReadOnlyDictionary<string, bool> sessions)
     {
-        var lines = new List<string> { "Tổng 8 trạm" };
+        var lines = new List<string> { $"Tổng {Stations.All.Length} trạm" };
+        var anyData = false;
         foreach (var s in Stations.All)
         {
             var has = sessions.TryGetValue(s.Name, out var h) && h;
-            lines.Add($"{(has ? "●" : "○")} {s.Name}: {(has ? "đã có phiên" : "chưa đăng nhập")} · {Or(data.For(s.Name).TienTrinh)}");
+            var d = data.For(s.Name);
+            var extra = new List<string>();
+            if (!string.IsNullOrWhiteSpace(d.TienTrinh)) extra.Add(d.TienTrinh!);
+            if (!string.IsNullOrWhiteSpace(d.TinHieuCuoi)) extra.Add("tín hiệu cuối " + d.TinHieuCuoi);
+            if (extra.Count > 0) anyData = true;
+            lines.Add($"{(has ? "●" : "○")} {s.Name}: {(has ? "đã có phiên" : "chưa đăng nhập")}"
+                + (extra.Count > 0 ? " · " + string.Join(" · ", extra) : ""));
         }
-        lines.Add(data.FileExists
-            ? $"Nguồn: data\\{FileName}" + (data.CapNhatLuc is null ? "" : $" · cập nhật {data.CapNhatLuc}")
-            : $"Nguồn: chưa có data\\{FileName} — {Waiting}");
+        if (data.FileExists && anyData)
+            lines.Add($"Nguồn: data\\{FileName}" + (data.CapNhatLuc is null ? "" : $" · cập nhật {data.CapNhatLuc}"));
         return lines;
     }
 
@@ -599,6 +605,7 @@ public static class StationStatus
     {
       "capNhatLuc": "2026-12-21 10:00",
       "tram": {
+        "Chính": { "ram": "", "gpu": "", "tokenMienPhiTuan": "", "tokenBoSung": "", "tienTrinh": "", "tinHieuCuoi": "", "viecChoPhan": "" },
         "Quan": {
           "ram": "ví dụ: dùng 6.1/8.0 GB (76%)",
           "gpu": "ví dụ: dùng chung RAM",
@@ -625,7 +632,7 @@ public static class StationStatus
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "13.0.0";
+    public const string CurrentVersion = "14.0.0";
     public const string PlaceholderUrl = "https://github.com/CHUA-DIEN-TEN/muse-hub/releases/latest/download/latest.json";
     public static bool IsPlaceholderUrl(string? url) =>
         string.IsNullOrWhiteSpace(url) || url.Contains("CHUA-DIEN-TEN", StringComparison.OrdinalIgnoreCase);

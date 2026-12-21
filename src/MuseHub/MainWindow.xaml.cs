@@ -22,7 +22,7 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, bool> _sessions = new();
     private readonly DispatcherTimer _refreshTimer = new() { Interval = TimeSpan.FromSeconds(10) };
     private string? _currentStation; // null = sảnh chung
-    private ChatTabState _tabs = ChatTabs.Initial;
+    private bool _webViewActive;
     private LibraryScan? _lastScan;
     private WebView2? _webView;
     private string? _webViewCurrent;
@@ -34,7 +34,11 @@ public partial class MainWindow : Window
     private bool? _localPortOpen;
     private bool? _hermesPortOpen;
     private bool _hermesSending;
-    private bool _telegramPolling;
+    private bool _hallPolling;
+    private bool _hallSending;
+    // Trạm đã nhận tin sảnh trong phiên này: đọc trả lời mới của các trạm đó về sảnh.
+    private readonly HashSet<string> _hallAwaiting = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<string>> _hallBaseline = new(StringComparer.Ordinal);
     private HubSettings _settings = new();
 
     public MainWindow()
@@ -46,15 +50,15 @@ public partial class MainWindow : Window
         ShowHall();
         _settings = HubSettings.Load(_paths.SettingsFile);
         LibraryRootBox.Text = _settings.LibraryRoot ?? _paths.DefaultLibrary;
-        UpdateUrlBox.Text = _settings.UpdateLatestUrl ?? Updater.PlaceholderUrl;
+        UpdateUrlBox.Text = string.IsNullOrWhiteSpace(_settings.UpdateLatestUrl) || Updater.IsPlaceholderUrl(_settings.UpdateLatestUrl)
+            ? RealStatus.DefaultUpdateUrl : _settings.UpdateLatestUrl;
         ScanLibrary();
         RefreshSessionStatus();
         Loaded += (_, _) => TryCreateShortcuts(silent: true);
         Activated += (_, _) => RefreshSessionStatus();
-        _refreshTimer.Tick += (_, _) => { RefreshSessionStatus(); _ = PollTelegramHallAsync(); };
+        _refreshTimer.Tick += (_, _) => { RefreshSessionStatus(); _ = PollMuseHallAsync(); };
         _refreshTimer.Start();
         _ = CheckForUpdateAsync(); // kiểm bản mới nền khi mở app
-        _ = PollTelegramHallAsync(); // sảnh chung: lấy tin trạm về ngay khi mở
     }
 
     // ---------- trạm / đăng nhập ----------
@@ -96,15 +100,59 @@ public partial class MainWindow : Window
         }
         _ = RefreshLocalPortAsync();
         UpdateStationStatusPanel();
+        UpdateRealStatus();
     }
+
+    // V14 trạng thái thật từng đường + nút sửa 1 chạm.
+    private void UpdateRealStatus(string? updateError = null)
+    {
+        HallStatusText.Text = RealStatus.HallLine(_sessions);
+        _settings = HubSettings.Load(_paths.SettingsFile);
+        HermesStatusText.Text = RealStatus.HermesLine(_hermesPortOpen, !string.IsNullOrWhiteSpace(_settings.HermesApiKey));
+        UpdateLineText.Text = RealStatus.UpdateLine(Updater.CurrentVersion, _latestRelease?.Version, updateError);
+    }
+
+    private void FixHall_Click(object sender, RoutedEventArgs e)
+    {
+        var missing = Stations.All.Select(x => x.Name)
+            .FirstOrDefault(n => n != AiLocal.Station && !(_sessions.TryGetValue(n, out var has) && has));
+        if (missing is null) { StatusText.Text = "Sảnh muse.ai đã đủ phiên mọi trạm."; return; }
+        StatusText.Text = $"Mở khung {missing} để đăng nhập 1 lần — xong sảnh gửi thẳng được vào trạm này.";
+        ShowStationChat(missing);
+    }
+
+    private void FixHermes_Click(object sender, RoutedEventArgs e)
+    {
+        var roots = new[]
+        {
+            AppContext.BaseDirectory,
+            Directory.GetCurrentDirectory(),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"),
+        };
+        foreach (var root in roots)
+        {
+            foreach (var rel in new[] { @"bat-api-hermes\BAM-DUP-BAT-API-HERMES.bat", @"goi\bat-api-hermes\BAM-DUP-BAT-API-HERMES.bat" })
+            {
+                var bat = Path.Combine(root, rel);
+                if (!File.Exists(bat)) continue;
+                Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{bat}\"") { UseShellExecute = true });
+                StatusText.Text = "Đã chạy gói bật API Hermes 1 chạm — chờ báo cổng 8642 đạt rồi bấm Local nhắn thử.";
+                return;
+            }
+        }
+        StatusText.Text = "Chưa thấy gói bat-api-hermes cạnh MuseHub.exe — giải nén nguyên gói Hub v14, chạy bat-api-hermes\\BAM-DUP-BAT-API-HERMES.bat 1 lần.";
+        ShowStationChat(AiLocal.Station);
+    }
+
+    private void FixUpdate_Click(object sender, RoutedEventArgs e) => Update_Click(sender, e);
 
     private void RefreshStatus_Click(object sender, RoutedEventArgs e)
     {
         RefreshSessionStatus();
-        StatusText.Text = "Đã làm mới trạng thái hoạt động trạm đang mở (phiên từ hồ sơ thật; RAM/GPU/token/tiến trình từ data\\trang-thai-tram.json, thiếu ghi chờ dữ liệu trạm gửi).";
+        StatusText.Text = "Đã làm mới trạng thái thật trạm đang mở (phiên từ hồ sơ thật; việc/tín hiệu từ data\\trang-thai-tram.json khi có).";
     }
 
-    // V8 panel phải: trạng thái hoạt động trạm đang mở; sảnh chung tổng 8 trạm.
+    // V8 panel phải: trạng thái hoạt động trạm đang mở; sảnh chung tổng 9 trạm.
     private void EnsureStatusSample()
     {
         try
@@ -159,6 +207,7 @@ public partial class MainWindow : Window
             label.ToolTip = AiLocal.DescribePorts(hermes, n8n) + " " + AiLocal.HermesNote;
         }
         UpdateStationStatusPanel();
+        UpdateRealStatus();
     }
 
     private void OpenHermesChat_Click(object sender, RoutedEventArgs e) => ShowStationChat(AiLocal.Station);
@@ -169,7 +218,6 @@ public partial class MainWindow : Window
         _currentStation = AiLocal.Station;
         ChatTitle.Text = "Local — n8n AI Local tại máy (phụ)";
         ChatSubtitle.Text = "n8n tại máy văn phòng (127.0.0.1:5678) trong app. Chat Hermes thẳng: bấm Local bên trái.";
-        WebViewButton.Content = "n8n AI Local trong app";
         UpdateStationStatusPanel();
         await ShowWebViewAsync(AiLocal.Station);
     }
@@ -246,10 +294,7 @@ public partial class MainWindow : Window
     {
         _currentStation = null;
         ChatTitle.Text = "Tổng quan — khung chat chung";
-        ChatSubtitle.Text = "Sảnh chung hai chiều qua Telegram Bus nhà + Điều hành nhà: Cậu gửi 1 tin, mọi trạm nhận; tin trạm hiện về đây mỗi 10 giây. @têntrạm gọi đích danh, không @ là @tatca.";
-        OpenStationButton.Visibility = Visibility.Collapsed;
-        WebViewButton.Content = "Sảnh Telegram trong app (phụ)";
-        _tabs = ChatTabs.Initial;
+        ChatSubtitle.Text = "Sảnh chung thẳng qua muse.ai từng trạm, không qua Telegram: 1 tin Cậu tự điền + tự gửi vào chat từng trạm đã đăng nhập, trả lời mới hiện về đây mỗi 10 giây. @têntrạm gọi đích danh, không @ là @tatca.";
         UpdateStationStatusPanel();
         ShowLocalChat();
         RenderChat();
@@ -264,10 +309,7 @@ public partial class MainWindow : Window
         ChatTitle.Text = isLocal ? "Local — Hermes nối thẳng tại máy" : $"{station} — khung chat riêng";
         ChatSubtitle.Text = isLocal
             ? "Chat thẳng Hermes API Server tại máy văn phòng (127.0.0.1:8642), không qua Telegram. Gõ tin ở ô dưới, bấm Gửi. n8n 5678 là nút phụ khung phải."
-            : $"Chat {station} thật trên muse.ai ngay trong app, hồ sơ riêng của {station}, đăng nhập 1 lần. 'Tin lưu tại máy' là ghi chú tại chỗ, chưa gửi trạm.";
-        OpenStationButton.Content = isLocal ? "Mở n8n bằng Chrome (phụ)" : $"Mở {station} bằng Chrome (dự phòng)";
-        OpenStationButton.Visibility = Visibility.Visible;
-        WebViewButton.Content = isLocal ? "n8n AI Local trong app (phụ)" : $"Chat {station} thật trong app";
+            : $"Chat {station} thật trên muse.ai ngay trong app, hồ sơ riêng của {station}, đăng nhập 1 lần.";
         UpdateStationStatusPanel();
         if (isLocal)
         {
@@ -279,59 +321,28 @@ public partial class MainWindow : Window
             InputBox.Focus();
             return;
         }
-        _tabs = ChatTabs.SelectWeb(_tabs);
-        UpdateTabStyles();
-        RenderChat();
         await ShowWebViewAsync(station, draftToFill);
     }
 
 
     // ---------- WebView2 chat thật ----------
-    private void WebViewButton_Click(object sender, RoutedEventArgs e)
-        => _ = ShowWebViewAsync(_currentStation ?? WebViews.HallView);
-
-    private void LocalChatButton_Click(object sender, RoutedEventArgs e)
-    {
-        ShowLocalChat();
-        StatusText.Text = $"Đang xem tin lưu tại máy, lọc: {ChatTabs.FilterLabel(_tabs.Filter)}.";
-    }
-
     private void ShowLocalChat()
     {
-        _tabs = ChatTabs.SelectLocal(_tabs);
+        _webViewActive = false;
         WebViewHost.Visibility = Visibility.Collapsed;
         WebViewFallback.Visibility = Visibility.Collapsed;
         ChatScroll.Visibility = Visibility.Visible;
-        UpdateTabStyles();
+        InputBar.Visibility = Visibility.Visible;
+        InputLabel.Text = _currentStation == AiLocal.Station
+            ? "Nhắn thẳng Hermes tại máy — Enter hoặc bấm Gửi"
+            : "Ô soạn tin sảnh chung — @TênTrạm nội dung, Gửi tới trạm";
         RenderChat();
-    }
-
-    // Tab đang chọn: nền cam + chữ đậm; tab còn lại nền đen chữ thường.
-    private void UpdateTabStyles()
-    {
-        void Style(Button btn, bool active)
-        {
-            btn.Background = active
-                ? (Brush)FindResource("Accent")
-                : (Brush)FindResource("Ink");
-            btn.Foreground = Brushes.White;
-            btn.FontWeight = active ? FontWeights.Bold : FontWeights.Normal;
-        }
-        Style(FilterAllButton, ChatTabs.IsFilterActive(_tabs, "all"));
-        Style(FilterClaimButton, ChatTabs.IsFilterActive(_tabs, "claim"));
-        Style(FilterCauButton, ChatTabs.IsFilterActive(_tabs, "cau"));
-        Style(WebViewButton, ChatTabs.IsWebActive(_tabs));
-        Style(LocalChatButton, ChatTabs.IsLocalActive(_tabs));
-        // V7: ẩn hẳn ô nhập Hub ở khung muse.ai thật từng trạm, chỉ dùng ô Message trong khung.
-        InputBar.Visibility = ChatTabs.ShowHubInput(_currentStation, _tabs)
-            ? Visibility.Visible : Visibility.Collapsed;
-        InputLabel.Text = _currentStation == AiLocal.Station ? "Nhắn thẳng Hermes tại máy — Enter hoặc bấm Gửi" : ChatTabs.HubInputLabel;
     }
 
     private async Task ShowWebViewAsync(string view, string? draftToFill = null)
     {
-        _tabs = ChatTabs.SelectWeb(_tabs);
-        UpdateTabStyles();
+        _webViewActive = true;
+        InputBar.Visibility = view == AiLocal.Station ? Visibility.Visible : Visibility.Collapsed;
         var seq = ++_webViewSwitchSeq;
         try
         {
@@ -350,7 +361,7 @@ public partial class MainWindow : Window
             if (_webViewLoaded.Contains(view) && webView.CoreWebView2 is not null)
             {
                 StatusText.Text = view == WebViews.HallView
-                    ? "Sảnh Telegram thật trong app (đã mở sẵn, không nạp lại)."
+                    ? "Khung sảnh (đã mở sẵn, không nạp lại)."
                     : view == AiLocal.Station
                         ? "n8n AI Local tại máy trong app (đã mở sẵn, không nạp lại). " + AiLocal.DescribePort(_localPortOpen ?? false)
                         : $"Chat {view} thật trên muse.ai trong app (đã mở sẵn, không nạp lại).";
@@ -360,7 +371,7 @@ public partial class MainWindow : Window
             }
 
             StatusText.Text = view == WebViews.HallView
-                ? "Đang mở sảnh Telegram lần đầu…"
+                ? "Đang mở khung sảnh lần đầu…"
                 : $"Đang mở khung {view} lần đầu…";
             var profile = WebViews.ProfileDir(_paths.Root, view);
             Directory.CreateDirectory(profile);
@@ -381,7 +392,7 @@ public partial class MainWindow : Window
             _webViewLoaded.Add(view);
             if (seq != _webViewSwitchSeq) return; // Cậu đã đổi khung khác trong lúc nạp
             StatusText.Text = view == WebViews.HallView
-                ? "Sảnh Telegram thật trong app (hồ sơ riêng sảnh chung) — đăng nhập Telegram 1 lần."
+                ? "Khung sảnh trong app (hồ sơ riêng sảnh chung)."
                 : view == AiLocal.Station
                     ? "n8n AI Local tại máy (127.0.0.1:5678) trong app. " + AiLocal.DescribePort(_localPortOpen ?? false) + " " + AiLocal.HermesNote
                     : $"Chat {view} thật trên muse.ai trong app — đăng nhập 1 lần, phiên lưu hồ sơ riêng của {view}.";
@@ -460,7 +471,7 @@ public partial class MainWindow : Window
                 CurrentStore().Append("Cậu", text, "cau");
                 InputBox.Clear();
                 RenderChat();
-                await SendHallTelegramAsync(text); // không @ = @tatca, mọi trạm nhận
+                await SendHallDirectAsync(text); // không @ = @tatca, gửi thẳng muse.ai từng trạm
                 return;
             }
             if (!plan.HasContent)
@@ -473,7 +484,7 @@ public partial class MainWindow : Window
             CurrentStore().Append("Cậu", text, "cau");
             InputBox.Clear();
             RenderChat();
-            await SendHallTelegramAsync(text);
+            await SendHallDirectAsync(text);
             return;
         }
         // Đang ở khung trạm: không @ thì gửi cho chính trạm này; có @ thì theo @.
@@ -492,8 +503,7 @@ public partial class MainWindow : Window
         await DispatchToStationAsync(text);
     }
 
-    // Chuyển sang khung muse.ai nhúng của trạm đích + tự điền tin vào ô nhập muse.ai.
-    // Không điền được mới clipboard. Hub không tự bấm gửi thay.
+    // V14: gửi thẳng vào chat muse.ai của (các) trạm đích, tự điền + tự bấm gửi.
     private async Task DispatchToStationAsync(string text)
     {
         var plan = HallQueue.PlanSend(text);
@@ -509,27 +519,14 @@ public partial class MainWindow : Window
             InputBox.CaretIndex = InputBox.Text.Length;
             return;
         }
-        var station = plan.Targets[0];
         InputBox.Clear();
-        if (station == AiLocal.Station) { _currentStation = AiLocal.Station; await SendToHermesAsync(plan.Draft); return; }
-        await ShowStationChatAsync(station, plan.Draft);
-        if (plan.Targets.Count > 1)
-            StatusText.Text += $" Còn {plan.Targets.Count - 1} trạm nữa trong @tatca: quay lại sảnh chung gửi tiếp từng trạm.";
-    }
-
-    private void Filter_Click(object sender, RoutedEventArgs e)
-    {
-        _tabs = ChatTabs.SelectFilter(_tabs, (sender as Button)?.Tag as string);
-        // Tab lọc áp cho tin lưu tại máy: đang ở chat muse.ai thật thì chuyển về khung tin tại máy đã lọc.
-        ShowLocalChat();
-        var count = ChatFilter.Apply(CurrentStore().Load(), _tabs.Filter).Count;
-        StatusText.Text = $"Đang xem tin lưu tại máy, lọc {ChatTabs.FilterLabel(_tabs.Filter)}: {count} tin.";
+        await SendHallDirectAsync(text, alreadySaved: false);
     }
 
     private void RenderChat()
     {
         ChatPanel.Children.Clear();
-        var messages = ChatFilter.Apply(CurrentStore().Load(), _tabs.Filter);
+        var messages = CurrentStore().Load();
         if (messages.Count == 0)
             ChatPanel.Children.Add(new TextBlock { Text = "Chưa có tin nào. Gửi tin đầu tiên ở ô dưới.", Foreground = Brushes.Gray, Margin = new Thickness(0, 10, 0, 0) });
         foreach (var m in messages)
@@ -562,11 +559,11 @@ public partial class MainWindow : Window
                 InputBox.CaretIndex = InputBox.Text.Length;
                 return;
             }
-            // V13 sảnh chung hai chiều: 1 tin Cậu đăng lên Bus nhà, mọi trạm nhận.
+            // V14 sảnh chung thẳng muse.ai: 1 tin Cậu gửi vào chat từng trạm.
             CurrentStore().Append("Cậu", text, "cau");
             InputBox.Clear();
             RenderChat();
-            _ = SendHallTelegramAsync(text);
+            _ = SendHallDirectAsync(text);
             return;
         }
         if (_currentStation == AiLocal.Station) { _ = SendToHermesAsync(text); return; }
@@ -576,63 +573,140 @@ public partial class MainWindow : Window
         StatusText.Text = "Đã lưu ghi chú tại máy cho khung này. Gửi thật cho trạm: nhắn trong khung muse.ai phía trên.";
     }
 
-    // V13: sảnh chung hai chiều qua Telegram Bot API (Bus nhà gửi, Bus + Điều hành nhà nhận).
-    private async Task SendHallTelegramAsync(string text)
+    // V14: sảnh chung thẳng qua khung muse.ai từng trạm, không qua Telegram/token.
+    // Tự mở khung hồ sơ riêng từng trạm trong nền, điền + bấm gửi, đọc trả lời mới về sảnh.
+    private async Task<WebView2?> EnsureStationWebViewAsync(string station)
     {
-        _settings = HubSettings.Load(_paths.SettingsFile);
-        if (!TelegramHall.IsValidToken(_settings.TelegramBotToken))
+        var (webView, created) = _webViewCache.GetOrCreate(station, () => new WebView2 { Visibility = Visibility.Collapsed });
+        if (created) WebViewGrid.Children.Add(webView);
+        if (_webViewLoaded.Contains(station) && webView.CoreWebView2 is not null) return webView;
+        var profile = WebViews.ProfileDir(_paths.Root, station);
+        Directory.CreateDirectory(profile);
+        var env = await CoreWebView2Environment.CreateAsync(null, profile);
+        await webView.EnsureCoreWebView2Async(env);
+        webView.CoreWebView2.Settings.AreDevToolsEnabled = false;
+        var navDone = new TaskCompletionSource<bool>();
+        void OnNav(object? sender, CoreWebView2NavigationCompletedEventArgs e)
         {
-            StatusText.Text = "Tin đã lưu sảnh tại máy, chưa gửi được tới trạm: chưa có token bot Quản gia trong settings. Chạy gói BAM-DUP-NHAP-TOKEN-TELEGRAM kèm Hub 1 lần, nhập token tại máy (không qua chat), rồi gửi lại.";
-            return;
+            webView.CoreWebView2.NavigationCompleted -= OnNav;
+            navDone.TrySetResult(e.IsSuccess);
         }
-        StatusText.Text = "Đang gửi tin sảnh lên Bus nhà, mọi trạm nhận…";
-        var client = new TelegramClient(null, _settings.TelegramBotToken!);
-        var (ok, error) = await client.SendAsync(TelegramHall.BusChatId, TelegramHall.BuildSendText(text));
-        StatusText.Text = ok
-            ? "Đã gửi lên Bus nhà — mọi trạm nhận được. Tin trạm trả lời hiện về sảnh mỗi 10 giây."
-            : $"Chưa gửi được lên Bus nhà: {error} Tin vẫn lưu sảnh tại máy.";
-        if (ok) _ = PollTelegramHallAsync();
+        webView.CoreWebView2.NavigationCompleted += OnNav;
+        webView.Source = new Uri(WebViews.UrlFor(station));
+        var navTask = await Task.WhenAny(navDone.Task, Task.Delay(TimeSpan.FromSeconds(20)));
+        if (navTask != navDone.Task) webView.CoreWebView2.NavigationCompleted -= OnNav;
+        _webViewLoaded.Add(station);
+        await Task.Delay(1200); // chờ muse.ai render ô soạn
+        return webView;
     }
 
-    private async Task PollTelegramHallAsync()
+    private async Task<(bool Login, IReadOnlyList<string> Texts)> ReadStationRepliesAsync(string station)
     {
-        if (_telegramPolling) return;
-        _settings = HubSettings.Load(_paths.SettingsFile);
-        if (!TelegramHall.IsValidToken(_settings.TelegramBotToken)) return;
-        _telegramPolling = true;
+        if (!_webViewCache.Contains(station)) return (false, Array.Empty<string>());
+        var (webView, _) = _webViewCache.GetOrCreate(station, () => new WebView2 { Visibility = Visibility.Collapsed });
+        if (webView.CoreWebView2 is null) return (false, Array.Empty<string>());
         try
         {
-            var state = TelegramHallState.Load(_paths.DataDir);
-            var client = new TelegramClient(null, _settings.TelegramBotToken!);
-            var (messages, nextOffset, error) = await client.GetUpdatesAsync(state.Offset);
-            if (error is not null) { if (_currentStation is null) StatusText.Text = error; return; }
-            var store = new ChatStore(_paths.HallFile);
-            var fresh = TelegramHall.Dedupe(messages, store.Load());
-            if (fresh.Count > 0)
-            {
-                var all = store.Load();
-                all.AddRange(fresh.Select(m => m.ToChatMessage()));
-                store.Save(all.OrderBy(m => m.Time).ToList());
-                if (_currentStation is null && !_tabs.WebViewActive) RenderChat();
-                StatusText.Text = $"Sảnh chung nhận {fresh.Count} tin mới từ trạm qua Telegram.";
-            }
-            if (nextOffset != state.Offset) { state.Offset = nextOffset; state.Save(_paths.DataDir); }
+            var raw = await webView.CoreWebView2.ExecuteScriptAsync(MuseHall.BuildReadScript());
+            return MuseHall.ParseReadResult(raw);
         }
-        catch { /* lượt sau lấy lại, offset bền chống trùng */ }
-        finally { _telegramPolling = false; }
+        catch { return (false, Array.Empty<string>()); }
+    }
+
+    private async Task SendHallDirectAsync(string text, bool alreadySaved = true)
+    {
+        if (_hallSending) { StatusText.Text = "Sảnh đang gửi tin trước tới các trạm, chờ xong rồi gửi tiếp."; return; }
+        var (targets, draft) = MuseHall.TargetsFor(text);
+        if (string.IsNullOrWhiteSpace(draft)) { StatusText.Text = "Thiếu nội dung gửi sảnh."; return; }
+        _hallSending = true;
+        try
+        {
+            var results = new List<(string, string)>();
+            foreach (var station in targets)
+            {
+                StatusText.Text = $"Đang gửi sảnh thẳng vào chat muse.ai của {station}…";
+                if (station == AiLocal.Station)
+                {
+                    _settings = HubSettings.Load(_paths.SettingsFile);
+                    if (string.IsNullOrWhiteSpace(_settings.HermesApiKey)) { results.Add((station, "hermes-nokey")); continue; }
+                    _ = SendToHermesAsync(draft, toHall: true);
+                    results.Add((station, "hermes"));
+                    continue;
+                }
+                try
+                {
+                    var webView = await EnsureStationWebViewAsync(station);
+                    if (webView?.CoreWebView2 is null) { results.Add((station, "notfound")); continue; }
+                    // Mốc trả lời cũ trước khi gửi để chống trùng/tràn tin cũ vào sảnh.
+                    var (_, baseline) = await ReadStationRepliesAsync(station);
+                    _hallBaseline[station] = baseline.ToList();
+                    var status = "notfound";
+                    for (var attempt = 0; attempt < 6; attempt++)
+                    {
+                        var raw = await webView.CoreWebView2.ExecuteScriptAsync(MuseHall.BuildSendScript(draft));
+                        status = MuseHall.ParseSendResult(raw);
+                        if (status is "sent" or "sent-enter" or "login") break;
+                        await Task.Delay(700);
+                    }
+                    if (status is "sent" or "sent-enter") _hallAwaiting.Add(station);
+                    results.Add((station, status));
+                }
+                catch (Exception ex) { results.Add((station, ex.Message)); }
+            }
+            var summary = MuseHall.DescribeResults(results);
+            new ChatStore(_paths.HallFile).Append("Hub", "Kết quả gửi sảnh: " + summary, "hub");
+            if (_currentStation is null && !_webViewActive) RenderChat();
+            StatusText.Text = "Đã gửi sảnh thẳng muse.ai. " + summary + ". Trả lời mới hiện về sảnh mỗi 10 giây.";
+            _ = PollMuseHallAsync();
+        }
+        finally { _hallSending = false; }
+    }
+
+    // Đọc trả lời mới từ khung muse.ai các trạm đã nhận tin sảnh, hiện về sảnh kèm tên trạm.
+    private async Task PollMuseHallAsync()
+    {
+        if (_hallPolling || _hallAwaiting.Count == 0) return;
+        _hallPolling = true;
+        try
+        {
+            var store = new ChatStore(_paths.HallFile);
+            var added = 0;
+            foreach (var station in _hallAwaiting.ToList())
+            {
+                var (login, texts) = await ReadStationRepliesAsync(station);
+                if (login) continue;
+                var fresh = MuseHall.DedupeReplies(station, texts,
+                    _hallBaseline.TryGetValue(station, out var b) ? b : null, store.Load());
+                if (fresh.Count == 0) continue;
+                var all = store.Load();
+                all.AddRange(fresh);
+                store.Save(all.OrderBy(m => m.Time).ToList());
+                added += fresh.Count;
+            }
+            if (added > 0)
+            {
+                if (_currentStation is null && !_webViewActive) RenderChat();
+                StatusText.Text = $"Sảnh chung nhận {added} tin trả lời mới từ trạm qua muse.ai.";
+            }
+        }
+        catch { /* lượt sau đọc lại, chống trùng theo mốc + sảnh */ }
+        finally { _hallPolling = false; }
     }
 
     // V12: gửi thẳng Hermes API tại máy, hiện trả lời trong khung Local.
-    private async Task SendToHermesAsync(string text)
+    private async Task SendToHermesAsync(string text, bool toHall = false)
     {
         if (_hermesSending) { StatusText.Text = "Hermes đang trả lời tin trước, chờ xong rồi gửi tiếp."; return; }
         _settings = HubSettings.Load(_paths.SettingsFile); // khóa mới nhất từ gói bật API
         var store = new ChatStore(_paths.ChatFile(AiLocal.Station));
         var history = store.Load();
         store.Append("Cậu", text, "cau");
-        InputBox.Clear();
-        _currentStation = AiLocal.Station;
-        ShowLocalChat();
+        if (!toHall)
+        {
+            InputBox.Clear();
+            _currentStation = AiLocal.Station;
+            ShowLocalChat();
+        }
         if (string.IsNullOrWhiteSpace(_settings.HermesApiKey))
         {
             StatusText.Text = "Chưa có khóa API Hermes trong settings Hub — chạy gói BAM-DUP-BAT-API-HERMES kèm Hub 1 lần (tự sinh khóa, ghi .env + settings, không hiện khóa), rồi gửi lại.";
@@ -662,6 +736,7 @@ public partial class MainWindow : Window
                 return;
             }
             store.Append("Hermes", reply, "hermes");
+            if (toHall) new ChatStore(_paths.HallFile).Append("Local", reply, "tram");
             RenderChat();
             StatusText.Text = "Hermes đã trả lời thẳng tại máy, không qua Telegram.";
         }
@@ -788,16 +863,19 @@ public partial class MainWindow : Window
             {
                 UpdateStatus.Text = $"Có bản mới {_latestRelease.Version} (đang dùng {Updater.CurrentVersion}). Bấm Cập nhật Muse Hub: app tự tải, kiểm SHA-256, sao lưu bản cũ .old rồi khởi động lại.";
                 UpdateButton.Content = $"Cập nhật Muse Hub lên {_latestRelease.Version}";
+                UpdateRealStatus();
             }
             else
             {
                 UpdateStatus.Text = $"Đã là bản mới nhất ({Updater.CurrentVersion}).";
+                UpdateRealStatus();
                 UpdateButton.Content = "Cập nhật Muse Hub (kiểm bản mới)";
             }
         }
         catch (Exception ex)
         {
             UpdateStatus.Text = $"Chưa kiểm được bản mới: {ex.Message}. Repo riêng tư cần token trong settings.json (UpdateToken) hoặc repo công khai.";
+            UpdateRealStatus(ex.Message);
         }
     }
 

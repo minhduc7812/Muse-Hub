@@ -15,8 +15,13 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <TextBlock Text="Muse" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource Ink}"/>
-                    <TextBlock Text="APP NATIVE WINDOWS V13 · SẢNH CHUNG TELEGRAM HAI CHIỀU · HERMES NỐI THẲNG 127.0.0.1:8642 · TỰ CẬP NHẬT GITHUB"
-                               TextWrapping="Wrap" FontSize="10" Foreground="{StaticResource Accent}" Margin="0,6,0,14"/>
+                    <TextBlock Text="Trạng thái thật từng đường (v14)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,6,0,6"/>
+                    <TextBlock x:Name="HallStatusText" Text="Sảnh muse.ai: đang kiểm phiên từng trạm…" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
+                    <Button Content="Sửa sảnh: đăng nhập trạm chưa có phiên" Click="FixHall_Click" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="HermesStatusText" Text="Hermes 8642: đang kiểm cổng tại máy…" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
+                    <Button Content="Sửa Hermes: bật API 1 chạm" Click="FixHermes_Click" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="UpdateLineText" Text="Cập nhật GitHub: đang kiểm bản mới…" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
+                    <Button Content="Sửa cập nhật: kiểm / cập nhật GitHub" Click="FixUpdate_Click" Margin="0,0,0,14"/>
                     <Button x:Name="HallButton" Content="Tổng quan — sảnh chung" Click="HallButton_Click"/>
                     <TextBlock Text="CÁC TRẠM (bấm mở khung chat riêng)" FontSize="11" Foreground="{StaticResource Muted}" Margin="0,6,0,8"/>
                     <StackPanel x:Name="StationList"/>
@@ -28,7 +33,6 @@
         <Grid Grid.Column="1" Margin="24,20">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -37,16 +41,7 @@
                 <TextBlock x:Name="ChatTitle" Text="Tổng quan — khung chat chung" FontSize="20" FontWeight="SemiBold"/>
                 <TextBlock x:Name="ChatSubtitle" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,6,0,10"/>
             </StackPanel>
-            <WrapPanel Grid.Row="1" Orientation="Horizontal" x:Name="FilterBar">
-                <Button x:Name="FilterAllButton" Content="Tất cả" Tag="all" Click="Filter_Click" Margin="0,0,8,8"/>
-                <Button x:Name="FilterClaimButton" Content="CLAIM · biên nhận" Tag="claim" Click="Filter_Click" Margin="0,0,8,8"/>
-                <Button x:Name="FilterCauButton" Content="Cậu gọi" Tag="cau" Click="Filter_Click" Margin="0,0,8,8"/>
-                <Button x:Name="WebViewButton" Content="Chat thật trong app" Click="WebViewButton_Click" Background="{StaticResource Accent}" Margin="0,0,8,8"/>
-                <Button x:Name="LocalChatButton" Content="Tin lưu tại máy" Click="LocalChatButton_Click" Margin="0,0,8,8"/>
-                <Button x:Name="OpenStationButton" Content="Mở trạm trên muse.ai" Click="OpenCurrentStation_Click"
-                        Background="{StaticResource Accent}" Visibility="Collapsed" Margin="0,0,8,8"/>
-            </WrapPanel>
-            <Grid Grid.Row="2">
+            <Grid Grid.Row="1">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" x:Name="ChatScroll">
                     <StackPanel x:Name="ChatPanel"/>
                 </ScrollViewer>
@@ -61,7 +56,7 @@
                     </StackPanel>
                 </Border>
             </Grid>
-            <StackPanel Grid.Row="3" x:Name="InputBar" Margin="0,12,0,0">
+            <StackPanel Grid.Row="2" x:Name="InputBar" Margin="0,12,0,0">
                 <TextBlock x:Name="InputLabel" Text="Ô soạn tin sảnh chung — @TênTrạm nội dung, Gửi tới trạm"
                            FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
                 <Grid>
@@ -71,14 +66,14 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBox x:Name="InputBox" Grid.Column="0" Padding="10,8" FontSize="14"
-                             KeyDown="InputBox_KeyDown" ToolTip="Ô soạn tin sảnh chung — 1 tin mọi trạm nhận qua Bus nhà. @TênTrạm gọi đích danh, không @ là @tatca."/>
+                             KeyDown="InputBox_KeyDown" ToolTip="Ô soạn tin sảnh chung — 1 tin gửi thẳng vào chat muse.ai từng trạm. @TênTrạm gọi đích danh, không @ là @tatca."/>
                     <Button Grid.Column="1" Content="Gửi" Click="Send_Click" Margin="8,0,0,0" Padding="18,8"/>
                     <Button x:Name="DispatchButton" Grid.Column="2" Content="Gửi tới trạm →" Click="Dispatch_Click"
                             Background="{StaticResource Accent}" Margin="8,0,0,0" Padding="14,8"
-                            ToolTip="Chuyển sang khung muse.ai của trạm được gọi @TênTrạm, tự điền tin vào ô Message của muse.ai."/>
+                            ToolTip="Tự điền + tự bấm gửi tin vào chat muse.ai của trạm được gọi @TênTrạm/@tatca."/>
                 </Grid>
             </StackPanel>
-            <Border Grid.Row="4" BorderBrush="#DDD9CE" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,12,0,0">
+            <Border Grid.Row="3" BorderBrush="#DDD9CE" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,12,0,0">
                 <TextBlock x:Name="StatusText" Text="Sẵn sàng." TextWrapping="Wrap"/>
             </Border>
         </Grid>
@@ -104,7 +99,7 @@
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <TextBlock x:Name="StationStatusTitle" Text="Trạng thái hoạt động — sảnh chung" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                    <TextBlock Text="Đổi theo trạm đang mở. Số RAM/GPU/token/tiến trình đọc từ data\trang-thai-tram.json; chưa có ghi rõ chờ dữ liệu trạm gửi, không bịa số."
+                    <TextBlock Text="Đổi theo trạm đang mở. Chỉ hiện phiên + việc đang làm + tín hiệu cuối có nguồn giờ; trường chưa có dữ liệu thật ẩn hẳn."
                                TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,8,0,12"/>
                     <Border BorderBrush="#DDD9CE" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,12">
                         <TextBlock x:Name="StationStatusBody" TextWrapping="Wrap" FontSize="13" LineHeight="20"/>

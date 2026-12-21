@@ -20,8 +20,11 @@ GitHub Actions trên windows-latest tự test, build WPF win-x64, đóng
 exe + zip + latest.json + SHA256, tạo Release. App tại máy Cậu tự thấy bản mới.
 
 ## Trạm
-8 trạm Quan/Beacon/Ember/Milo/Rocky/PA2/TTS/Local (v11: bỏ Video,
-đổi thành PA2 vì Video nằm trong tài khoản PA2). Bản hiện tại 11.0.0.
+9 trạm Chính/Quan/Beacon/Ember/Milo/Rocky/PA2/TTS/Local (v11: bỏ Video,
+đổi thành PA2 vì Video nằm trong tài khoản PA2; v14: thêm trạm Chính
+mail minhduc7812@gmail.com, sảnh gọi @chinh, sảnh thẳng muse.ai từng
+trạm không qua Telegram, trạng thái thật từng đường, bỏ tab lọc thừa,
+panel phải ẩn trường chưa có dữ liệu thật). Bản hiện tại 14.0.0.
 
 ## Nguồn
 `src/MuseHub` (WPF), `src/MuseHub.Core` (logic + Updater), `src/MuseHub.Tests`.
