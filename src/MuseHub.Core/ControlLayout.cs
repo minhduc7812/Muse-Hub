@@ -1,6 +1,6 @@
 namespace MuseHub.Core;
 
-// V23 bố cục Muse Control v2.0: thanh trên / trái Muse của bạn / giữa chat / phải task-skill / thanh dưới.
+// V24 bố cục Muse Control v2.0: thanh trên / trái Muse của bạn / giữa chat / phải task-skill / thanh dưới.
 public static class ControlLayout
 {
     public static readonly string[] TopTabs = { "Dự án", "Kịch bản", "Tham chiếu", "Keyframe", "Video", "QC", "Final video" };
@@ -28,8 +28,38 @@ public static class ControlLayout
     {
         var list = stations.ToList();
         var ready = list.Count(s => sessions.TryGetValue(s, out var h) && h);
-        return $"Tiến độ trạm: {ProgressPercent(sessions, list)}% · {ready}/{list.Count} trạm có phiên · Muse Hub v23";
+        return $"Tiến độ trạm: {ProgressPercent(sessions, list)}% · {ready}/{list.Count} trạm có phiên · Muse Hub v24";
     }
+    // V24 tab trên làm việc thật: mỗi tab có file kế hoạch tại data/ke-hoach + mẫu tin giao việc.
+    public static string TopTabSlug(string? tab) => NormalizeTop(tab) switch
+    {
+        "Dự án" => "du-an", "Kịch bản" => "kich-ban", "Tham chiếu" => "tham-chieu",
+        "Keyframe" => "keyframe", "Video" => "video", "QC" => "qc", _ => "final-video",
+    };
+    public static string TopTabTemplate(string? tab) => NormalizeTop(tab) switch
+    {
+        "Dự án" => "@tatca DỰ ÁN: báo trạng thái việc đang làm + biên nhận mới nhất.",
+        "Kịch bản" => "@tatca KỊCH BẢN: soạn/dịch kịch bản theo hồ sơ đã kiểm, xong gửi bản nháp chờ Cậu duyệt.",
+        "Tham chiếu" => "@tatca THAM CHIẾU: tìm trong thư viện nhà (Vault/ZeroMem/Bộ não) rồi trích nguồn kèm đường dẫn.",
+        "Keyframe" => "@tatca KEYFRAME: dựng keyframe theo kịch bản đã duyệt, gửi ảnh chờ Cậu duyệt.",
+        "Video" => "@tatca VIDEO: dựng video theo keyframe đã duyệt, gửi clip nháp chờ Cậu duyệt.",
+        "QC" => "@milo QC: kiểm bản mới nhất, kết luận ĐẠT/ĐẠT CÓ ĐIỀU KIỆN/DỪNG kèm bằng chứng + mã băm.",
+        _ => "@tatca FINAL VIDEO: đóng bản cuối sau QC đạt, chờ Cậu duyệt chất lượng cuối trước khi đăng.",
+    };
+    public static string TopTabChecklist(string? tab) =>
+        $"# {NormalizeTop(tab)} — kế hoạch tại máy (Muse Hub v24)\n\n{TopTabNote(tab)}\n\n"
+        + "- [ ] Việc đang làm:\n- [ ] Trạm phụ trách:\n- [ ] Biên nhận/mã băm:\n- [ ] Chờ Cậu duyệt:\n";
+    // V24 tab phải hiện dữ liệu thật theo tab, không chỉ đổi chữ trạng thái.
+    public static IReadOnlyList<string> RightTabLines(string? tab, IReadOnlyList<string> stations,
+        IReadOnlyDictionary<string, bool> sessions, bool autoMode) => NormalizeRight(tab) switch
+    {
+        "Xem task" => stations.Select(n => $"{n}: {(sessions.TryGetValue(n, out var h) && h ? "có phiên" : "chưa đăng nhập")}").ToList(),
+        "Skill" => SkillPack.HouseSkills.Select((x, i) => $"{i + 1}. {x}").ToList(),
+        "Quản lí các Muse" => stations.Select(n => $"{n} · {Stations.MailFor(n)}").ToList(),
+        _ => new List<string> { $"Tự động đọc trả lời sảnh: {(autoMode ? "BẬT (10 giây/lượt)" : "TẮT")}",
+            $"Tiến độ phiên: {ProgressLine(sessions, stations)}",
+            "Tự giao: gửi tin ô soạn vào chat muse.ai trạm được gọi @tên/@tatca." },
+    };
     public static string StationStateLabel(bool hasSession, bool working) =>
         working ? "Đang làm — bấm để gọi dậy" : hasSession ? "Rảnh · ĐÃ ĐĂNG NHẬP" : "Ngủ (idle) — bấm để gọi dậy";
 }

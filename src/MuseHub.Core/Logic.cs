@@ -55,17 +55,17 @@ public static class Stations
         ("Local", "AI Local · Hermes/n8n", "Đang thức"),
     };
     public static bool IsValid(string? name) => name is not null && All.Any(s => s.Name == name);
-    /// <summary>V24: tên QA/QS hiện nguyên, thư mục/file dùng QA-QS.</summary>
-    public static string PathSegment(string name)
-    {
-        var seg = Regex.Replace((name ?? "").Trim(), @"[/\\:*?""<>|]", "-");
-        return seg.Length == 0 || seg is "." or ".." ? "tram" : seg;
-    }
     /// <summary>Chuẩn hoá tên trạm không phân biệt hoa thường/dấu: @ember/@EMBER -> Ember, @quan -> Quan.</summary>
     public static string? Canonical(string? name)
         => name is null ? null : All.FirstOrDefault(s => string.Equals(
             StripDiacritics(s.Name), StripDiacritics(name.Trim()), StringComparison.OrdinalIgnoreCase)).Name;
     /// <summary>Bỏ dấu tiếng Việt để nhận @tấtcả như @tatca.</summary>
+    /// <summary>V25: tên QA/QS hiện nguyên, thư mục/file dùng QA-QS.</summary>
+    public static string PathSegment(string name)
+    {
+        var seg = Regex.Replace((name ?? "").Trim(), @"[/\\:*?""<>|]", "-");
+        return seg.Length == 0 || seg is "." or ".." ? "tram" : seg;
+    }
     public static string StripDiacritics(string text)
     {
         var normalized = (text ?? "").Normalize(NormalizationForm.FormD);
@@ -431,6 +431,9 @@ public sealed class HubSettings
     public string? HermesApiUrl { get; set; }
     /// <summary>Token bot Quản gia cho sảnh chung Telegram hai chiều. Chỉ tại máy, không hiện/log.</summary>
     public string? TelegramBotToken { get; set; }
+    /// <summary>V24 nút Tự động thật: bật = đọc trả lời sảnh mỗi 10 giây, tắt = ngừng đọc tự động.
+    /// Mặc định bật giữ đúng hành vi thật v23 (v23 nhãn tắt nhưng vẫn đọc).</summary>
+    public bool AutoMode { get; set; } = true;
     public static HubSettings Load(string file)
     {
         try
@@ -840,7 +843,7 @@ public static class StationStatus
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "24.0.0";
+    public const string CurrentVersion = "25.0.0";
     public const string PlaceholderUrl = "https://github.com/CHUA-DIEN-TEN/muse-hub/releases/latest/download/latest.json";
     public static bool IsPlaceholderUrl(string? url) =>
         string.IsNullOrWhiteSpace(url) || url.Contains("CHUA-DIEN-TEN", StringComparison.OrdinalIgnoreCase);

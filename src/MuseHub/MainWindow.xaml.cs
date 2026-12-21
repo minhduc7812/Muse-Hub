@@ -32,6 +32,7 @@ public partial class MainWindow : Window
     private readonly HashSet<string> _webViewLoaded = new(StringComparer.Ordinal);
     private int _webViewSwitchSeq;
     private LatestRelease? _latestRelease;
+    private bool _updateChecking;
     private bool? _localPortOpen;
     private bool? _hermesPortOpen;
     private bool _hermesSending;
@@ -54,8 +55,11 @@ public partial class MainWindow : Window
         EnsureStatusSample();
         SeedHallIfEmpty();
         ShowHall();
-        if (legacyCleared) StatusText.Text = "V23 Muse Control — đã gỡ Chính + PA2, xoá file cookie hồ sơ minhduc7812@gmail.com + daominhduc7812@gmail.com. Quan giữ nguyên.";
+        if (legacyCleared) StatusText.Text = "V24 Muse Control — đã gỡ Chính + PA2, xoá file cookie hồ sơ minhduc7812@gmail.com + daominhduc7812@gmail.com. Quan giữ nguyên.";
         _settings = HubSettings.Load(_paths.SettingsFile);
+        _autoMode = _settings.AutoMode;
+        AutoButton.Content = _autoMode ? "Tự động bật" : "Tự động tắt";
+        ApplyRightTab("Skill");
         LibraryRootBox.Text = _settings.LibraryRoot ?? _paths.DefaultLibrary;
         UpdateUrlBox.Text = string.IsNullOrWhiteSpace(_settings.UpdateLatestUrl) || Updater.IsPlaceholderUrl(_settings.UpdateLatestUrl)
             ? RealStatus.DefaultUpdateUrl : _settings.UpdateLatestUrl;
@@ -63,7 +67,7 @@ public partial class MainWindow : Window
         RefreshSessionStatus();
         Loaded += (_, _) => TryCreateShortcuts(silent: true);
         Activated += (_, _) => RefreshSessionStatus();
-        _refreshTimer.Tick += (_, _) => { RefreshSessionStatus(); _ = PollMuseHallAsync(); };
+        _refreshTimer.Tick += (_, _) => { RefreshSessionStatus(); if (_autoMode) _ = PollMuseHallAsync(); }; // V24 Tự động tắt = ngừng đọc trả lời sảnh
         _refreshTimer.Start();
         _ = CheckForUpdateAsync(); // kiểm bản mới nền khi mở app
     }
@@ -152,14 +156,15 @@ public partial class MainWindow : Window
         if (err is not null) { AddStationError.Text = err; return; }
         var name = NewStationName.Text.Trim();
         AddStationForm.Visibility = Visibility.Collapsed;
+        var mail = Stations.Custom.FirstOrDefault(c => c.Name == name)?.Mail ?? NewStationMail.Text.Trim();
         NewStationName.Text = ""; NewStationMail.Text = "";
         BuildStationList(); RefreshSessionStatus();
-        StatusText.Text = $"Đã thêm trạm {name} — đăng nhập mail {Stations.Custom.First(c => c.Name == name).Mail}, sảnh gọi @{name}.";
+        StatusText.Text = $"Đã thêm trạm {name} — đăng nhập mail {mail}, sảnh gọi @{name}.";
         ShowStationChat(name);
     }
     private void DeleteStation_Click(object sender, RoutedEventArgs e)
     {
-        if (!Stations.IsCustom(_cardStation)) return;
+        if (!Stations.IsCustom(_cardStation)) { StatusText.Text = $"{_cardStation} là trạm gốc của nhà, không xoá bằng nút này. Chỉ xoá được trạm tự thêm."; return; }
         var name = _cardStation;
         if (MessageBox.Show($"Xoá trạm tự thêm {name} khỏi Hub? Hồ sơ đăng nhập/chat tại máy giữ nguyên.",
                 "Muse Hub", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
@@ -174,7 +179,7 @@ public partial class MainWindow : Window
     private void ClearCookie_Click(object sender, RoutedEventArgs e)
     {
         var name = _cardStation;
-        if (name == AiLocal.Station) return;
+        if (name == AiLocal.Station) { StatusText.Text = "Local (Hermes tại máy) không có cookie muse.ai để xoá."; return; }
         if (MessageBox.Show($"Xoá cookie/phiên đăng nhập của trạm {name} ({Stations.MailFor(name)}) trong Hub? Trạm này sẽ đăng nhập lại từ đầu, trạm khác không đụng.",
                 "Muse Hub", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         var view = _webViewCache.Remove(name);
@@ -250,7 +255,8 @@ public partial class MainWindow : Window
             {
                 var bat = Path.Combine(root, rel);
                 if (!File.Exists(bat)) continue;
-                Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{bat}\"") { UseShellExecute = true });
+                try { Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{bat}\"") { UseShellExecute = true }); }
+                catch (Exception ex) { StatusText.Text = $"Không chạy được gói bật API Hermes: {ex.Message}"; return; }
                 StatusText.Text = "Đã chạy gói bật API Hermes 1 chạm — chờ báo cổng 8642 đạt rồi bấm Local nhắn thử.";
                 return;
             }
@@ -297,12 +303,13 @@ public partial class MainWindow : Window
                 : (_sessions.TryGetValue(_currentStation, out var h) && h
                     ? $"Mở {_currentStation} · Đã có phiên đăng nhập"
                     : $"Đăng nhập / Mở {_currentStation} · Chưa đăng nhập");
-        CurrentLoginButton.IsEnabled = _currentStation is not null;
+        CurrentLoginButton.IsEnabled = true; // V24 luôn bấm được, chưa chọn trạm thì báo rõ thay vì nút chết xám
     }
 
     private void CurrentLogin_Click(object sender, RoutedEventArgs e)
     {
-        if (_currentStation is not null) OpenStation(_currentStation);
+        if (_currentStation is null) { StatusText.Text = "Chưa chọn trạm: bấm tên trạm khung trái trước, rồi nút này mở/đăng nhập trạm đó."; return; }
+        OpenStation(_currentStation);
     }
 
     // V12 AI Local: Hermes API 8642 chat thẳng + n8n 5678 phụ, kiểm cả 2 cổng tại máy.
@@ -331,6 +338,8 @@ public partial class MainWindow : Window
     {
         // n8n là nút phụ: mở khung WebView2 n8n trong app.
         _currentStation = AiLocal.Station;
+        _cardStation = AiLocal.Station; UpdateProfileCard();
+        InputLabel.Text = "Đang xem n8n — ô này nhắn thẳng Hermes tại máy, Enter hoặc bấm Gửi";
         ChatTitle.Text = "Local — n8n AI Local tại máy (phụ)";
         ChatSubtitle.Text = "n8n tại máy văn phòng (127.0.0.1:5678) trong app. Chat Hermes thẳng: bấm Local bên trái.";
         UpdateStationStatusPanel();
@@ -380,7 +389,8 @@ public partial class MainWindow : Window
 
     private void OpenCurrentStation_Click(object sender, RoutedEventArgs e)
     {
-        if (_currentStation is not null) OpenStation(_currentStation);
+        if (_currentStation is null) { StatusText.Text = "Chưa chọn trạm để mở Chrome dự phòng: bấm tên trạm khung trái trước."; return; }
+        OpenStation(_currentStation);
     }
 
     // ---------- chat sảnh chung / riêng ----------
@@ -561,7 +571,10 @@ public partial class MainWindow : Window
     }
 
     private void InstallWebView2_Click(object sender, RoutedEventArgs e)
-        => Process.Start(new ProcessStartInfo(WebViews.RuntimeDownloadUrl) { UseShellExecute = true });
+    {
+        try { Process.Start(new ProcessStartInfo(WebViews.RuntimeDownloadUrl) { UseShellExecute = true }); StatusText.Text = "Đã mở trang cài WebView2 chính thức của Microsoft."; }
+        catch (Exception ex) { StatusText.Text = $"Không mở được trang cài WebView2: {ex.Message}. Tự mở {WebViews.RuntimeDownloadUrl}"; }
+    }
 
 
     private void Dispatch_Click(object sender, RoutedEventArgs e) => _ = DispatchAsync();
@@ -578,7 +591,9 @@ public partial class MainWindow : Window
                 InputBox.Focus();
                 return;
             }
-            await DispatchToStationAsync(last.Text);
+            // V24 chống gửi trùng: ô trống chỉ nạp lại tin cuối vào ô soạn, Cậu kiểm rồi bấm lần nữa mới gửi.
+            InputBox.Text = last.Text; InputBox.Focus(); InputBox.CaretIndex = InputBox.Text.Length;
+            StatusText.Text = "Đã nạp lại tin giao việc cuối vào ô soạn — kiểm nội dung rồi bấm Tự giao/Gửi tới trạm lần nữa mới gửi (không tự gửi trùng).";
             return;
         }
         var plan = HallQueue.PlanSend(text);
@@ -666,7 +681,7 @@ public partial class MainWindow : Window
     private void Send()
     {
         var text = InputBox.Text.Trim();
-        if (text.Length == 0) return;
+        if (text.Length == 0) { StatusText.Text = "Ô soạn đang trống: gõ nội dung (@têntrạm + việc) rồi bấm Gửi."; InputBox.Focus(); return; }
         if (_currentStation is null)
         {
             var plan = HallQueue.PlanSend(text);
@@ -876,16 +891,27 @@ public partial class MainWindow : Window
             LibraryRootBox.Text = dlg.FolderName;
             SaveLibraryRoot();
             ScanLibrary();
+            StatusText.Text = $"Đã chọn thư mục gốc thư viện: {LibraryRoot()}";
         }
+        else StatusText.Text = "Chưa đổi thư mục thư viện (đã huỷ chọn).";
     }
 
     private void SaveLibraryRoot()
-        => new HubSettings { LibraryRoot = LibraryRoot(), UpdateLatestUrl = _settings.UpdateLatestUrl, UpdateToken = _settings.UpdateToken, HermesApiKey = _settings.HermesApiKey, HermesApiUrl = _settings.HermesApiUrl, TelegramBotToken = _settings.TelegramBotToken }.Save(_paths.SettingsFile);
+    {
+        _settings = HubSettings.Load(_paths.SettingsFile); // giữ khóa Hermes/token/AutoMode, chỉ đổi thư mục thư viện
+        _settings.LibraryRoot = LibraryRoot();
+        _settings.Save(_paths.SettingsFile);
+    }
 
     private void ScanLibrary_Click(object sender, RoutedEventArgs e) { SaveLibraryRoot(); ScanLibrary(); }
 
     private void ScanLibrary()
     {
+        if (string.IsNullOrWhiteSpace(LibraryRoot()))
+        {
+            LibraryStatus.Text = "✗ Chưa điền thư mục gốc thư viện. Bấm Chọn thư mục gốc… trỏ tới nơi chứa Vault/ZeroMem/Bộ não.";
+            return;
+        }
         _lastScan = LibraryScanner.Scan(LibraryRoot());
         if (!_lastScan.RootExists)
         {
@@ -900,6 +926,7 @@ public partial class MainWindow : Window
 
     private void OpenLibrary_Click(object sender, RoutedEventArgs e)
     {
+        if (string.IsNullOrWhiteSpace(LibraryRoot())) { StatusText.Text = "Chưa điền thư mục gốc thư viện: bấm Chọn thư mục gốc… trước."; return; }
         try
         {
             Directory.CreateDirectory(LibraryRoot());
@@ -913,7 +940,14 @@ public partial class MainWindow : Window
 
     private void SearchLibrary()
     {
+        if (string.IsNullOrWhiteSpace(LibrarySearchBox.Text))
+        {
+            LibraryResults.Text = "Gõ tên file cần tìm vào ô trên rồi bấm Tìm.";
+            LibrarySearchBox.Focus();
+            return;
+        }
         if (_lastScan is null) ScanLibrary();
+        if (_lastScan is null) { LibraryResults.Text = "Chưa quét được thư viện (xem trạng thái thư viện ở trên)."; return; }
         var hits = LibraryScanner.Search(_lastScan!, LibrarySearchBox.Text);
         LibraryResults.Text = hits.Count == 0
             ? "Không thấy file khớp tên."
@@ -929,6 +963,7 @@ public partial class MainWindow : Window
         {
             var exe = Environment.ProcessPath;
             if (string.IsNullOrEmpty(exe)) return;
+            int created = 0, existed = 0;
             foreach (var dir in new[]
             {
                 Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
@@ -936,12 +971,13 @@ public partial class MainWindow : Window
             })
             {
                 var lnk = Path.Combine(dir, "MuseHub.lnk");
-                if (File.Exists(lnk)) continue;
+                if (File.Exists(lnk)) { existed++; continue; }
+                created++;
                 var script = $"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');$s.TargetPath='{exe}';$s.WorkingDirectory='{Path.GetDirectoryName(exe)}';$s.Save()";
                 Process.Start(new ProcessStartInfo("powershell.exe", $"-NoProfile -WindowStyle Hidden -Command \"{script}\"")
                 { UseShellExecute = false, CreateNoWindow = true })?.WaitForExit(10000);
             }
-            if (!silent) StatusText.Text = "Đã tạo shortcut MuseHub trên Desktop + Startup (tự mở khi đăng nhập Windows).";
+            if (!silent) StatusText.Text = created > 0 ? $"Đã tạo {created} shortcut MuseHub (Desktop/Startup, tự mở khi đăng nhập Windows), {existed} cái đã có sẵn." : "Shortcut MuseHub đã có sẵn trên Desktop + Startup, không tạo lại.";
         }
         catch (Exception ex) { if (!silent) StatusText.Text = $"Tạo shortcut lỗi: {ex.Message}"; }
     }
@@ -958,6 +994,14 @@ public partial class MainWindow : Window
     }
 
     private async Task CheckForUpdateAsync()
+    {
+        if (_updateChecking) return;
+        _updateChecking = true;
+        try { await CheckForUpdateCoreAsync(); }
+        finally { _updateChecking = false; }
+    }
+
+    private async Task CheckForUpdateCoreAsync()
     {
         var url = UpdateUrlBox.Text.Trim();
         if (Updater.IsPlaceholderUrl(url))
@@ -999,7 +1043,15 @@ public partial class MainWindow : Window
 
     private void SaveUpdateUrl_Click(object sender, RoutedEventArgs e)
     {
-        _settings.UpdateLatestUrl = UpdateUrlBox.Text.Trim();
+        var url = UpdateUrlBox.Text.Trim();
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+        {
+            UpdateStatus.Text = "URL cập nhật chưa đúng dạng https://…/latest.json — chưa lưu. Dán URL latest.json GitHub Releases rồi bấm lại.";
+            UpdateUrlBox.Focus();
+            return;
+        }
+        _settings = HubSettings.Load(_paths.SettingsFile);
+        _settings.UpdateLatestUrl = url;
         _settings.LibraryRoot = LibraryRootBox.Text.Trim();
         _settings.Save(_paths.SettingsFile);
         _ = CheckForUpdateAsync();
@@ -1007,7 +1059,14 @@ public partial class MainWindow : Window
 
     private async void Update_Click(object sender, RoutedEventArgs e)
     {
-        if (_latestRelease is null) { _ = CheckForUpdateAsync(); return; }
+        if (_latestRelease is null) { StatusText.Text = "Đang kiểm bản mới trên GitHub…"; _ = CheckForUpdateAsync(); return; }
+        if (!Updater.IsNewer(_latestRelease.Version))
+        {
+            UpdateStatus.Text = $"Đã là bản mới nhất ({Updater.CurrentVersion}) — không tải/cài lại. Đang kiểm lại GitHub…";
+            _latestRelease = null;
+            _ = CheckForUpdateAsync();
+            return;
+        }
         try
         {
             UpdateButton.IsEnabled = false;
@@ -1041,41 +1100,135 @@ public partial class MainWindow : Window
     }
 
 
-    // V23 Muse Control: thanh trên / phải / dạy skill
-    private bool _autoMode;
+    // V24 Muse Control: tab trên/phải/bảng/tự động làm việc thật, không nút để đẹp.
+    private bool _autoMode = true;
+    private bool _teachSending;
     private void TopTab_Click(object sender, RoutedEventArgs e)
     {
         var tab = ControlLayout.NormalizeTop((sender as Button)?.Tag as string);
-        StatusText.Text = ControlLayout.TopTabNote(tab);
-        if (tab == "Tham chiếu") ScanLibrary();
+        try
+        {
+            ShowHall();
+            var dir = Path.Combine(_paths.DataDir, "ke-hoach");
+            Directory.CreateDirectory(dir);
+            var file = Path.Combine(dir, ControlLayout.TopTabSlug(tab) + ".md");
+            if (!File.Exists(file)) File.WriteAllText(file, ControlLayout.TopTabChecklist(tab));
+            if (tab == "Dự án") RefreshSessionStatus();
+            if (tab == "Tham chiếu")
+            {
+                ScanLibrary();
+                LibrarySearchBox.Focus();
+                StatusText.Text = $"{ControlLayout.TopTabNote(tab)} Kế hoạch: {file}. Gõ tên file vào ô Tìm thư viện khung phải.";
+                return;
+            }
+            var kept = InputBox.Text.Trim().Length > 0;
+            if (!kept) InputBox.Text = ControlLayout.TopTabTemplate(tab);
+            InputBox.Focus(); InputBox.CaretIndex = InputBox.Text.Length;
+            StatusText.Text = $"{ControlLayout.TopTabNote(tab)} Kế hoạch: {file}."
+                + (kept ? " Giữ nguyên nháp đang soạn trong ô tin." : " Mẫu tin giao việc đã điền sẵn, sửa rồi bấm Tự giao.");
+        }
+        catch (Exception ex) { StatusText.Text = $"Mở tab {tab} chưa xong: {ex.Message}"; }
     }
     private void RightTab_Click(object sender, RoutedEventArgs e)
+        => ApplyRightTab(ControlLayout.NormalizeRight((sender as Button)?.Tag as string));
+    private void ApplyRightTab(string tab)
     {
-        var tab = ControlLayout.NormalizeRight((sender as Button)?.Tag as string);
+        tab = ControlLayout.NormalizeRight(tab);
         SkillPanel.Visibility = tab == "Skill" ? Visibility.Visible : Visibility.Collapsed;
+        RightTabTitle.Text = tab;
+        if (tab == "Xem task") RefreshSessionStatus();
+        var names = Stations.All.Select(x => x.Name).ToList();
+        var lines = ControlLayout.RightTabLines(tab, names, _sessions, _autoMode).ToList();
+        if (tab == "Xem task")
+        {
+            var data = StationStatus.Load(_paths.DataDir);
+            foreach (var n in names)
+            {
+                var sched = ProfileCard.ScheduledLines(data.For(n));
+                lines.Add(sched.Count == 0 ? $"{n}: chưa có scheduled task trong data" : $"{n} task: {string.Join(" · ", sched.Select(x => x.Split('\n')[0]))}");
+            }
+        }
+        RightTabBody.Text = string.Join("\n", lines);
         StatusText.Text = tab switch
         {
-            "Xem task" => "Xem task: trạng thái + scheduled tasks trạm đang chọn ở khung trái/phải.",
-            "Skill" => "Skill: bấm Dạy tất cả skill cho tất cả Muse để gửi gói kỹ năng nhà vào chat từng trạm.",
-            "Quản lí các Muse" => "Quản lí các Muse: thêm/xoá trạm, xoá cookie, cập nhật GitHub khung phải.",
-            _ => "Chế độ: Tự động bật/tắt trên thanh trên, Tự giao gửi tin sảnh tới trạm.",
+            "Xem task" => "Xem task: phiên + scheduled tasks từng trạm ở khung phải (số thật từ hồ sơ + data).",
+            "Skill" => "Skill: danh sách kỹ năng nhà ở khung phải, bấm Dạy tất cả skill để gửi vào chat từng trạm.",
+            "Quản lí các Muse" => "Quản lí các Muse: danh sách trạm + mail khung phải; form Thêm trạm đã mở khung trái, xoá cookie/cập nhật ở khung phải/dưới danh sách.",
+            _ => $"Chế độ: Tự động {(_autoMode ? "bật" : "tắt")} — bấm nút Tự động thanh trên để đổi, Tự giao gửi tin sảnh tới trạm.",
         };
+        if (tab == "Quản lí các Muse") { AddStationForm.Visibility = Visibility.Visible; NewStationName.Focus(); }
     }
     private void Auto_Click(object sender, RoutedEventArgs e)
     {
         _autoMode = !_autoMode;
         AutoButton.Content = _autoMode ? "Tự động bật" : "Tự động tắt";
-        StatusText.Text = _autoMode ? "Tự động bật: sảnh đọc trả lời trạm mỗi 10 giây." : "Tự động tắt.";
+        try
+        {
+            _settings = HubSettings.Load(_paths.SettingsFile);
+            _settings.AutoMode = _autoMode;
+            _settings.Save(_paths.SettingsFile);
+        }
+        catch (Exception ex) { StatusText.Text = $"Đổi Tự động xong nhưng chưa lưu được settings: {ex.Message}"; return; }
+        StatusText.Text = _autoMode
+            ? "Tự động bật: sảnh đọc trả lời trạm mỗi 10 giây (đã lưu, mở lại app vẫn bật)."
+            : "Tự động tắt: ngừng đọc trả lời sảnh tự động (đã lưu). Vẫn gửi tay bằng Tự giao, trạng thái phiên vẫn làm mới.";
+        if (_autoMode) _ = PollMuseHallAsync();
     }
-    private void Board_Click(object sender, RoutedEventArgs e) => ShowHall();
+    private void Board_Click(object sender, RoutedEventArgs e)
+    {
+        // Bảng khác Chat: bảng tổng trạm/phiên/task, Chat (sảnh) là khung tin.
+        _currentStation = null;
+        _webViewActive = false;
+        WebViewHost.Visibility = Visibility.Collapsed;
+        WebViewFallback.Visibility = Visibility.Collapsed;
+        ChatScroll.Visibility = Visibility.Visible;
+        InputBar.Visibility = Visibility.Visible;
+        InputLabel.Text = "Ô soạn tin sảnh chung — @TênTrạm nội dung, Gửi tới trạm";
+        ChatTitle.Text = "Bảng — tổng trạm / phiên / task";
+        ChatSubtitle.Text = "Bấm tên trạm khung trái mở chat riêng, bấm Chat về sảnh chung.";
+        RefreshSessionStatus();
+        var data = StationStatus.Load(_paths.DataDir);
+        ChatPanel.Children.Clear();
+        foreach (var st in Stations.All)
+        {
+            var has = _sessions.TryGetValue(st.Name, out var h) && h;
+            var sched = ProfileCard.ScheduledLines(data.For(st.Name));
+            ChatPanel.Children.Add(new TextBlock
+            {
+                Text = $"{(has ? "●" : "○")} {st.Name} · {Stations.MailFor(st.Name)} · {(has ? "có phiên" : "chưa đăng nhập")}",
+                FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 2),
+            });
+            ChatPanel.Children.Add(new TextBlock
+            {
+                Text = sched.Count == 0 ? "Chưa có scheduled task trong data." : string.Join(" · ", sched.Select(x => x.Split('\n')[0])),
+                TextWrapping = TextWrapping.Wrap,
+            });
+        }
+        UpdateStationStatusPanel();
+        StatusText.Text = ControlLayout.ProgressLine(_sessions, Stations.All.Select(x => x.Name)) + " · Bảng tổng, chưa gửi tin nào.";
+    }
+    private void ToggleScheduled_Click(object sender, RoutedEventArgs e)
+    {
+        var show = ScheduledList.Visibility != Visibility.Visible;
+        ScheduledList.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        ScheduledToggle.Content = show ? "⌄" : "›";
+        StatusText.Text = show ? $"Hiện scheduled tasks của {_cardStation}." : $"Ẩn scheduled tasks của {_cardStation} (bấm › hiện lại).";
+    }
     private async void TeachSkills_Click(object sender, RoutedEventArgs e)
     {
-        var msg = SkillPack.BuildMessage();
-        new ChatStore(_paths.HallFile).Append("Cậu", msg, "cau");
-        SkillStatus.Text = "Đang gửi gói kỹ năng nhà vào chat muse.ai từng trạm…";
-        ShowHall();
-        await SendHallDirectAsync(msg);
-        SkillStatus.Text = "Đã gửi gói kỹ năng nhà tới các trạm — chờ biên nhận ĐÃ NẠP trong sảnh.";
+        if (_teachSending || _hallSending) { SkillStatus.Text = "Đang gửi gói kỹ năng/tin sảnh trước — chờ xong rồi bấm lại, tránh gửi trùng."; return; }
+        _teachSending = true; TeachSkillsButton.IsEnabled = false;
+        try
+        {
+            var msg = SkillPack.BuildMessage();
+            new ChatStore(_paths.HallFile).Append("Cậu", msg, "cau");
+            SkillStatus.Text = "Đang gửi gói kỹ năng nhà vào chat muse.ai từng trạm…";
+            ShowHall();
+            await SendHallDirectAsync(msg);
+            SkillStatus.Text = "Đã gửi gói kỹ năng nhà tới các trạm — chờ biên nhận ĐÃ NẠP trong sảnh.";
+        }
+        catch (Exception ex) { SkillStatus.Text = $"Dạy skill chưa xong: {ex.Message}"; }
+        finally { _teachSending = false; TeachSkillsButton.IsEnabled = true; }
     }
 
     // V22 công cụ tải truyện của nhà (bộ tải V2 nhúng trong exe)
@@ -1085,9 +1238,14 @@ public partial class MainWindow : Window
 
     private void TaiOpenDir_Click(object sender, RoutedEventArgs e)
     {
-        var dir = Path.Combine(_paths.DataDir, "tai-truyen");
-        Directory.CreateDirectory(dir);
-        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
+        try
+        {
+            var dir = Path.Combine(_paths.DataDir, "tai-truyen");
+            Directory.CreateDirectory(dir);
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
+            TaiStatus.Text = $"Thư mục tải về: {dir}";
+        }
+        catch (Exception ex) { TaiStatus.Text = $"Không mở được thư mục tải về: {ex.Message}"; }
     }
 
     private string ExtractBoTai()
@@ -1116,7 +1274,7 @@ public partial class MainWindow : Window
 
     private async void TaiRun_Click(object sender, RoutedEventArgs e)
     {
-        if (_taiRunning) return;
+        if (_taiRunning) { TaiStatus.Text = "Đang tải rồi — chờ lượt này xong, log ở dưới."; return; }
         var links = TaiTruyen.ParseLinks(TaiLinkBox.Text);
         var err = TaiTruyen.Validate(TaiTenBox.Text, links);
         if (err != null) { TaiStatus.Text = err; return; }

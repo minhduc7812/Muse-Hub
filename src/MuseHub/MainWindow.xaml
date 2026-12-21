@@ -1,7 +1,7 @@
 <Window x:Class="MuseHub.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Muse Control v23 — Muse Hub" Width="1440" Height="860" MinWidth="980" MinHeight="580"
+        Title="Muse Control v24 — Muse Hub" Width="1440" Height="860" MinWidth="980" MinHeight="580"
         Background="{StaticResource Bg}" FontFamily="Segoe UI">
     <Grid>
         <Grid.RowDefinitions>
@@ -14,7 +14,7 @@
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="M  Muse Control" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBlock Text="v23" Foreground="{StaticResource Accent}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                    <TextBlock Text="v24" Foreground="{StaticResource Accent}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0"/>
                     <Button Content="Dự án" Tag="Dự án" Click="TopTab_Click" Margin="0,0,4,0"/>
                     <Button Content="Kịch bản" Tag="Kịch bản" Click="TopTab_Click" Margin="0,0,4,0"/>
                     <Button Content="Tham chiếu" Tag="Tham chiếu" Click="TopTab_Click" Margin="0,0,4,0"/>
@@ -24,7 +24,7 @@
                     <Button Content="Final video" Tag="Final video" Click="TopTab_Click" Margin="0,0,4,0"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <Button x:Name="AutoButton" Content="Tự động tắt" Click="Auto_Click" Margin="0,0,4,0"/>
+                    <Button x:Name="AutoButton" Content="Tự động bật" Click="Auto_Click" Margin="0,0,4,0"/>
                     <Button Content="☰ Bảng" Click="Board_Click" Margin="0,0,4,0"/>
                     <Button Content="Chat" Click="HallButton_Click" Margin="0,0,4,0"/>
                     <Button Content="▶ Tự giao" Click="Dispatch_Click" Background="#1E9E57" Margin="0"/>
@@ -77,7 +77,8 @@
                     </Border>
                     <Grid Margin="0,0,0,6">
                         <TextBlock x:Name="ScheduledHeader" Text="0 scheduled tasks" FontSize="16" FontWeight="SemiBold"/>
-                        <TextBlock Text="⌄" HorizontalAlignment="Right" FontSize="16" Foreground="{StaticResource Muted}"/>
+                        <Button x:Name="ScheduledToggle" Content="⌄" HorizontalAlignment="Right" Click="ToggleScheduled_Click"
+                                ToolTip="Ẩn/hiện scheduled tasks của trạm đang chọn" Padding="8,0" Background="Transparent" BorderThickness="0" FontSize="16"/>
                     </Grid>
                     <StackPanel x:Name="ScheduledList"/>
                     <Separator Margin="0,10,0,8"/>
@@ -108,7 +109,7 @@
                         <Border x:Name="AddStationForm" Visibility="Collapsed" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,10">
                             <StackPanel>
                                 <TextBlock Text="Thêm trạm mới" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                                <TextBlock Text="Tên trạm (gọi @tên trong sảnh, vd QA/QS):" FontSize="12" Foreground="{StaticResource Muted}"/>
+                                <TextBlock Text="Tên trạm (1 từ, gọi @tên trong sảnh):" FontSize="12" Foreground="{StaticResource Muted}"/>
                                 <TextBox x:Name="NewStationName" Padding="8,6" Margin="0,4,0,8"/>
                                 <TextBlock Text="Mail đăng nhập trạm:" FontSize="12" Foreground="{StaticResource Muted}"/>
                                 <TextBox x:Name="NewStationMail" Padding="8,6" Margin="0,4,0,8"/>
@@ -191,12 +192,18 @@
                         <Button Content="Quản lí các Muse" Tag="Quản lí các Muse" Click="RightTab_Click" Margin="0,0,4,0" Padding="8,5"/>
                         <Button Content="Chế độ" Tag="Chế độ" Click="RightTab_Click" Margin="0" Padding="8,5"/>
                     </StackPanel>
+                    <Border x:Name="RightTabPanel" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock x:Name="RightTabTitle" Text="Skill" FontSize="15" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="RightTabBody" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Border>
                     <Border x:Name="SkillPanel" Background="{StaticResource Panel2}" CornerRadius="10" Padding="12" Margin="0,0,0,12">
                         <StackPanel>
                             <TextBlock Text="Skill nhà — dạy tất cả Muse" FontSize="15" FontWeight="SemiBold"/>
                             <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,6,0,8"
                                        Text="Gói kỹ năng nhà: luật nhà, lệnh đủ khung, chuông 15/30/45, biên nhận mã băm, dịch truyện, thư viện, backprop. Bấm nút gửi gói vào chat muse.ai từng trạm, trạm biên nhận ĐÃ NẠP."/>
-                            <Button Content="Dạy tất cả skill cho tất cả Muse" Click="TeachSkills_Click" Background="{StaticResource Accent2}" Foreground="#1B1830" FontWeight="SemiBold"/>
+                            <Button x:Name="TeachSkillsButton" Content="Dạy tất cả skill cho tất cả Muse" Click="TeachSkills_Click" Background="{StaticResource Accent2}" Foreground="#1B1830" FontWeight="SemiBold"/>
                             <TextBlock x:Name="SkillStatus" TextWrapping="Wrap" FontSize="12"/>
                         </StackPanel>
                     </Border>
@@ -209,7 +216,7 @@
                     <TextBox x:Name="UpdateUrlBox" Padding="8,6" Margin="0,4,0,8" TextWrapping="Wrap"/>
                     <Button Content="Lưu URL cập nhật + kiểm bản mới" Click="SaveUpdateUrl_Click"/>
                     <Separator Margin="0,8,0,10"/>
-                    <TextBlock Text="Trạng thái thật từng đường (v23)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Trạng thái thật từng đường (v24)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
                     <TextBlock x:Name="HallStatusText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
                     <Button Content="Sửa sảnh: đăng nhập trạm chưa có phiên" Click="FixHall_Click" Margin="0,0,0,8"/>
                     <TextBlock x:Name="HermesStatusText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
