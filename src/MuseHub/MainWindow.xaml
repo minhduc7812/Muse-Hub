@@ -1,7 +1,7 @@
 <Window x:Class="MuseHub.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Muse Control v28 — Muse Hub" Width="1440" Height="860" MinWidth="980" MinHeight="580"
+        Title="Muse Control v29 — Muse Hub" Width="1440" Height="860" MinWidth="980" MinHeight="580"
         Background="{StaticResource Bg}" FontFamily="Segoe UI">
     <Grid>
         <Grid.RowDefinitions>
@@ -14,7 +14,7 @@
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="M  Muse Control" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBlock Text="v28" Foreground="{StaticResource Accent}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                    <TextBlock Text="v29" Foreground="{StaticResource Accent}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0"/>
                     <Button Content="Dự án" Tag="Dự án" Click="TopTab_Click" Margin="0,0,4,0"/>
                     <Button Content="Kịch bản" Tag="Kịch bản" Click="TopTab_Click" Margin="0,0,4,0"/>
                     <Button Content="Tham chiếu" Tag="Tham chiếu" Click="TopTab_Click" Margin="0,0,4,0"/>
@@ -85,7 +85,7 @@
                     </Grid>
                     <StackPanel x:Name="ScheduledList" Visibility="Collapsed"/>
                     <Separator Margin="0,4,0,4"/>
-                    <Button x:Name="HallButton" Content="Tổng quan — sảnh chung" Click="HallButton_Click"/>
+                    <Button x:Name="HallButton" Content="💬 Kênh chung — @tatca / @trạm" Click="HallButton_Click" Background="{StaticResource Accent}" FontSize="15" FontWeight="SemiBold" Padding="0,10" ToolTip="Kênh liên lạc chung mọi trạm hiện hữu: 1 tin @tatca hoặc @têntrạm, Hub tự điền + tự bấm gửi vào muse.ai từng trạm, đọc trả lời hiện về đây. Không qua Telegram."/>
                     <TextBlock x:Name="StationCountText" Text="Muse của bạn — bấm trạm mở chat riêng" FontSize="11" Foreground="{StaticResource Muted}" Margin="0,4,0,4"/>
                 </StackPanel>
                 <!-- Danh sách trạm gọn, cuộn riêng -->
@@ -141,7 +141,7 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <StackPanel Grid.Row="0">
-                <TextBlock x:Name="ChatTitle" Text="Tổng quan — khung chat chung" FontSize="20" FontWeight="SemiBold"/>
+                <TextBlock x:Name="ChatTitle" Text="Kênh chung — mọi trạm hiện hữu" FontSize="20" FontWeight="SemiBold"/>
                 <TextBlock x:Name="ChatSubtitle" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,6,0,10"/>
             </StackPanel>
             <Grid Grid.Row="1">
@@ -160,7 +160,7 @@
                 </Border>
             </Grid>
             <StackPanel Grid.Row="2" x:Name="InputBar" Margin="0,12,0,0">
-                <TextBlock x:Name="InputLabel" Text="Ô soạn tin sảnh chung — @TênTrạm nội dung, Gửi tới trạm"
+                <TextBlock x:Name="InputLabel" Text="Kênh chung: @tatca nội dung = mọi trạm · @têntrạm nội dung = 1 trạm · không @ = @tatca"
                            FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -228,7 +228,7 @@
                     <TextBox x:Name="UpdateUrlBox" Padding="8,6" Margin="0,4,0,8" TextWrapping="Wrap"/>
                     <Button Content="Lưu URL cập nhật + kiểm bản mới" Click="SaveUpdateUrl_Click"/>
                     <Separator Margin="0,8,0,10"/>
-                    <TextBlock Text="Trạng thái thật từng đường (v28)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Trạng thái thật từng đường (v29)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
                     <TextBlock x:Name="HallStatusText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
                     <Button Content="Sửa sảnh: đăng nhập trạm chưa có phiên" Click="FixHall_Click" Margin="0,0,0,8"/>
                     <TextBlock x:Name="HermesStatusText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>

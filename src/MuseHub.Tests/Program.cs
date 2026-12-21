@@ -280,7 +280,7 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v28 phiên bản hiện tại 28.0.0", Updater.CurrentVersion == "28.0.0");
+    Check("v29 phiên bản hiện tại 29.0.0", Updater.CurrentVersion == "29.0.0");
     Check("v21 mới hơn v20", Updater.IsNewer("v21.0.0", "20.0.0"));
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
@@ -391,7 +391,15 @@ try
     Check("v14 chống trùng tin đã vào sảnh", dedupe2.Count == 0);
     Check("v20 đích sảnh không @ = @tatca 7 trạm", MuseHall.TargetsFor("họp").Targets.Count == 7 && MuseHall.TargetsFor("họp").Draft == "họp");
     Check("v20 đích sảnh @quan + nội dung", MuseHall.TargetsFor("@quan alo").Targets.SequenceEqual(new[] { "Quan" }) && MuseHall.TargetsFor("@quan alo").Draft == "alo");
-    Check("v14 tóm tắt ghi rõ chưa đăng nhập", MuseHall.DescribeResults(new[] { ("Quan", "login"), ("Ember", "sent") }).Contains("CHƯA ĐĂNG NHẬP"));
+    Check("v29 kênh chung @tatca đủ trạm hiện hữu", MuseHall.TargetsFor("@tatca họp").Targets.Count == Stations.All.Length && MuseHall.TargetsFor("@tatca họp").Draft == "họp");
+Check("v29 kênh chung @ember 1 trạm", MuseHall.TargetsFor("@ember alo").Targets.SequenceEqual(new[] { "Ember" }));
+Check("v29 script điền execCommand insertText", MuseHall.BuildFillScript("alo").Contains("execCommand('insertText'") && MuseHall.BuildFillScript("alo").Contains("'filled'"));
+Check("v29 script bấm nút gửi theo vị trí loại mic/cộng", MuseHall.BuildClickSendScript().Contains("getBoundingClientRect") && MuseHall.BuildClickSendScript().Contains("microphone") && MuseHall.BuildClickSendScript().Contains("send.click()"));
+Check("v29 script kiểm ô soạn trống mới sent", MuseHall.BuildVerifySentScript("alo anh em").Contains("filled-nosend") && MuseHall.BuildVerifySentScript("alo anh em").Contains("snippet"));
+Check("v29 mô tả filled-nosend ghi rõ chưa gửi", MuseHall.DescribeResults(new[] { ("Rocky", "filled-nosend") }).Contains("CHƯA gửi được"));
+Check("v29 theme nền tối tím chữ sáng inject muse.ai", MuseTheme.BuildThemeScript().Contains("#12101D") && MuseTheme.BuildThemeScript().Contains("#F2F0FA") && MuseTheme.BuildThemeScript().Contains("musehub-theme") && MuseTheme.BuildThemeScript().Contains("MutationObserver"));
+Check("v29 script kênh chung không Telegram", !MuseHall.BuildFillScript("alo").Contains("telegram") && !MuseHall.BuildClickSendScript().Contains("telegram"));
+Check("v14 tóm tắt ghi rõ chưa đăng nhập", MuseHall.DescribeResults(new[] { ("Quan", "login"), ("Ember", "sent") }).Contains("CHƯA ĐĂNG NHẬP"));
     // V14 trạng thái thật từng đường
     var sessAll = Stations.All.ToDictionary(x => x.Name, _ => true);
     Check("v14 trạng thái sảnh đạt đủ phiên", RealStatus.HallLine(sessAll).Contains("ĐẠT"));
@@ -509,7 +517,7 @@ Check("v24 AutoMode mặc định bật + lưu/đọc settings", new HubSettings
 var setFile24 = Path.Combine(tmp, "settings24.json");
 new HubSettings { AutoMode = false, LibraryRoot = "D:/thu-vien" }.Save(setFile24);
 Check("v24 AutoMode tắt lưu bền không mất LibraryRoot", !HubSettings.Load(setFile24).AutoMode && HubSettings.Load(setFile24).LibraryRoot == "D:/thu-vien");
-Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("28.0.0") && !Updater.IsNewer("25.0.0") && Updater.IsNewer("28.0.1"));
+Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("29.0.0") && !Updater.IsNewer("25.0.0") && Updater.IsNewer("29.0.1"));
 
 
 // V25 QA/QS tự thêm + sảnh + hồ sơ

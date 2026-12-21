@@ -19,52 +19,135 @@ public static class MuseHall
             : (Stations.All.Select(s => s.Name).ToList(), (text ?? "").Trim());
     }
 
-    /// <summary>Script DOM: tìm ô soạn muse.ai, điền tin, bấm nút gửi (fallback Enter).
-    /// Trả 'sent' | 'filled-nosend' | 'login' (chưa đăng nhập) | 'notfound'.</summary>
+    // JS dùng chung: tìm ô soạn muse.ai đang hiện (ưu tiên placeholder Message).
+    private const string FindComposerJs = """
+          const visible = e => { const r=e.getBoundingClientRect(); const st=getComputedStyle(e);
+            return r.width>40 && r.height>10 && st.visibility!=='hidden' && st.display!=='none' && !e.disabled && !e.readOnly; };
+          const composerSelectors = [
+            'textarea[placeholder*="Message" i]','div[contenteditable="true"][role="textbox"]',
+            'textarea[placeholder]','[contenteditable="true"]','textarea','input[type="text"]'];
+          let el = null;
+          for (const sel of composerSelectors) {
+            const found = Array.from(document.querySelectorAll(sel)).filter(visible);
+            if (found.length) { el = found[found.length-1]; break; }
+          }
+          const loginPage = () => { const body=(document.body?.innerText||'').toLowerCase();
+            return location.pathname.includes('login') || location.pathname.includes('sign-in')
+              || body.includes('sign in') || body.includes('log in') || body.includes('đăng nhập'); };
+    """;
+
+    /// <summary>V29 bước 1: tự điền tin vào ô soạn muse.ai (execCommand insertText để
+    /// React/Lexical nhận state, nút mũi tên gửi bật lên). Trả 'filled'|'login'|'notfound'.</summary>
+    public static string BuildFillScript(string text)
+    {
+        var json = JsonSerializer.Serialize(text ?? "", new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        return $$"""
+        (() => {
+          const text = {{json}};
+        {{FindComposerJs}}
+          if (!el) return loginPage() ? 'login' : 'notfound';
+          el.focus(); el.click();
+          if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
+            const proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+            const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+            if (setter) setter.call(el, text); else el.value = text;
+            el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
+          } else {
+            const sel = window.getSelection();
+            if (sel) { sel.selectAllChildren(el); }
+            let ok = false;
+            try { ok = document.execCommand('insertText', false, text); } catch (e) { ok = false; }
+            if (!ok || !(el.innerText || '').includes(text.slice(0, 20))) {
+              el.textContent = text;
+              if (sel) { sel.selectAllChildren(el); sel.collapseToEnd(); }
+              el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
+            }
+          }
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+          return 'filled';
+        })()
+        """;
+    }
+
+    /// <summary>V29 bước 2: tự bấm nút gửi muse.ai. Nút gửi là icon mũi tên không nhãn,
+    /// nên tìm theo vị trí: nút bật, có svg, nằm phải/dưới sát ô soạn, loại trừ
+    /// cộng/đính kèm/mic/giọng nói/quà/điện thoại/menu. Trả 'clicked'|'filled-nosend'|'notfound'.</summary>
+    public static string BuildClickSendScript() => $$"""
+        (() => {
+        {{FindComposerJs}}
+          if (!el) return loginPage() ? 'login' : 'notfound';
+          const label = b => ((b.getAttribute('aria-label')||'')+' '+(b.title||'')+' '+(b.textContent||'')).toLowerCase();
+          const bad = ['attach','đính kèm','upload','tải lên','mic','microphone','voice','giọng nói','gift','quà','phone','call','menu','more','thêm','plus','emoji','sticker','camera','image','ảnh'];
+          const cr = el.getBoundingClientRect();
+          let scope = el;
+          for (let i=0;i<7 && scope.parentElement;i++) scope = scope.parentElement;
+          const pool = Array.from((scope||document).querySelectorAll('button')).filter(b => {
+            if (b.disabled || b.getAttribute('aria-disabled')==='true') return false;
+            const r=b.getBoundingClientRect(); if (r.width<10||r.height<10) return false;
+            const st=getComputedStyle(b); if (st.visibility==='hidden'||st.display==='none') return false;
+            if (bad.some(k=>label(b).includes(k))) return false;
+            return Math.abs((r.top+r.bottom)/2-(cr.top+cr.bottom)/2) < 90 || (r.top>=cr.top-30 && r.top<=cr.bottom+40);
+          });
+          let send = pool.find(b => b.type==='submit')
+            || pool.find(b => label(b).includes('send') || label(b).includes('gửi'))
+            || pool.filter(b => b.querySelector('svg'))
+                   .sort((a,b)=>{ const ra=a.getBoundingClientRect(), rb=b.getBoundingClientRect();
+                     return Math.abs(ra.right-cr.right)-Math.abs(rb.right-cr.right); })[0];
+          if (!send) return 'filled-nosend';
+          send.scrollIntoView({block:'center'});
+          for (const t of ['pointerdown','mousedown','pointerup','mouseup']) {
+            try { send.dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,pointerType:'mouse'})); } catch(e) {
+              send.dispatchEvent(new MouseEvent(t,{bubbles:true,cancelable:true})); }
+          }
+          send.click();
+          return 'clicked';
+        })()
+        """;
+
+    /// <summary>V29 bước 3: kiểm đã gửi thật — ô soạn trống/không còn chứa tin vừa gửi.
+    /// Trả 'sent'|'filled-nosend'|'notfound'. Không báo sent khi tin còn nằm trong ô soạn.</summary>
+    public static string BuildVerifySentScript(string text)
+    {
+        var snippet = (text ?? "").Trim();
+        if (snippet.Length > 40) snippet = snippet[..40];
+        var json = JsonSerializer.Serialize(snippet, new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        return $$"""
+        (() => {
+          const snippet = {{json}};
+        {{FindComposerJs}}
+          if (!el) return 'notfound';
+          const cur = ((el.value ?? el.innerText ?? el.textContent) || '').trim();
+          return (!cur || !cur.includes(snippet)) ? 'sent' : 'filled-nosend';
+        })()
+        """;
+    }
+
+    /// <summary>Script DOM gộp điền + bấm gửi (giữ tương thích test cũ).
+    /// Đường chính V29 chạy tách 3 bước Fill -> ClickSend -> Verify ở MainWindow.</summary>
     public static string BuildSendScript(string text)
     {
         var json = JsonSerializer.Serialize(text ?? "", new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
         return $$"""
         (() => {
           const text = {{json}};
-          const selectors = [
-            'textarea[placeholder]',
-            'textarea',
-            'div[contenteditable="true"][role="textbox"]',
-            '[contenteditable="true"]'
-          ];
-          let el = null;
-          for (const sel of selectors) {
-            const found = Array.from(document.querySelectorAll(sel)).filter(e => !e.disabled && !e.readOnly);
-            if (found.length) { el = found[found.length - 1]; break; }
-          }
-          if (!el) {
-            const body = (document.body?.innerText || '').toLowerCase();
-            const login = location.pathname.includes('login') || location.pathname.includes('sign-in')
-              || body.includes('sign in') || body.includes('log in') || body.includes('đăng nhập');
-            return login ? 'login' : 'notfound';
-          }
+        {{FindComposerJs}}
+          if (!el) return loginPage() ? 'login' : 'notfound';
           el.focus();
           if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
             const proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
             const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
             if (setter) setter.call(el, text); else el.value = text;
           } else {
-            el.textContent = text;
-            const sel = window.getSelection();
-            if (sel) { sel.selectAllChildren(el); sel.collapseToEnd(); }
+            const sel = window.getSelection(); if (sel) sel.selectAllChildren(el);
+            try { document.execCommand('insertText', false, text); } catch(e) { el.textContent = text; }
           }
           el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
-          el.dispatchEvent(new Event('change', { bubbles: true }));
           const buttons = Array.from(document.querySelectorAll('button')).filter(b => !b.disabled);
           const label = b => ((b.getAttribute('aria-label') || '') + ' ' + (b.title || '') + ' ' + (b.textContent || '')).toLowerCase();
           let send = buttons.find(b => b.type === 'submit')
             || buttons.find(b => label(b).includes('send') || label(b).includes('gửi'));
           if (send) { send.click(); return 'sent'; }
-          for (const type of ['keydown', 'keypress', 'keyup']) {
-            el.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
-          }
-          return 'sent-enter';
+          return 'filled-nosend';
         })()
         """;
     }
@@ -79,7 +162,11 @@ public static class MuseHall
             '[data-author="assistant"]',
             '[class*="assistant-message"]',
             '[class*="AssistantMessage"]',
-            '[class*="message-assistant"]'
+            '[class*="message-assistant"]',
+            '[data-testid*="assistant" i]',
+            '[class*="assistant" i]',
+            'main [data-message-id]',
+            'main article'
           ];
           let nodes = [];
           for (const sel of selectors) {
@@ -161,9 +248,9 @@ public static class MuseHall
     {
         string Label(string s) => s switch
         {
-            "sent" or "sent-enter" => "đã gửi vào chat muse.ai",
+            "sent" or "sent-enter" or "clicked" => "đã tự điền + tự bấm gửi vào chat muse.ai, ô soạn đã trống",
             "login" => "CHƯA ĐĂNG NHẬP — bấm tên trạm đăng nhập 1 lần rồi gửi lại",
-            "filled-nosend" => "đã điền, chưa bấm gửi được",
+            "filled-nosend" => "đã điền nhưng CHƯA gửi được (tin còn trong ô soạn muse.ai)",
             "notfound" => "không thấy ô soạn muse.ai",
             "hermes" => "đã gửi thẳng Hermes tại máy",
             "hermes-nokey" => "chưa có khóa API Hermes",
@@ -171,6 +258,50 @@ public static class MuseHall
         };
         return string.Join(" · ", results.Select(r => $"{r.Station}: {Label(r.Status)}"));
     }
+}
+
+
+/// <summary>V29 đồng bộ nền khung chat muse.ai với nền tối tím Hub: CSS inject
+/// nền #12101D/#1B1830, chữ sáng #F2F0FA, viền #322B52; MutationObserver giữ style
+/// khi muse.ai render lại. Chỉ đổi màu, không đụng nội dung/cookie/token.</summary>
+public static class MuseTheme
+{
+    public const string Background = "#12101D";
+    public const string Panel = "#1B1830";
+    public const string Ink = "#F2F0FA";
+    public static string BuildThemeScript() => """
+        (() => {
+          const css = `
+            :root { color-scheme: dark !important; }
+            html, body { background: #12101D !important; color: #F2F0FA !important; }
+            body, main, header, footer, aside, nav, section, article { background-color: #12101D !important; color: #F2F0FA !important; }
+            div, span, p, li, h1, h2, h3, h4, label, td, th { color: #F2F0FA; }
+            a { color: #B9A7FF !important; }
+            textarea, input, [contenteditable="true"] {
+              background: #1B1830 !important; color: #F2F0FA !important;
+              caret-color: #F2F0FA !important; border-color: #322B52 !important; }
+            textarea::placeholder, input::placeholder { color: #A79FC4 !important; }
+            button { border-color: #322B52; }
+            ::selection { background: #7C5CFF; color: #FFFFFF; }
+            ::-webkit-scrollbar { width: 10px; height: 10px; }
+            ::-webkit-scrollbar-track { background: #12101D; }
+            ::-webkit-scrollbar-thumb { background: #322B52; border-radius: 6px; }
+          `;
+          const apply = () => {
+            let st = document.getElementById('musehub-theme');
+            if (!st) { st = document.createElement('style'); st.id = 'musehub-theme'; (document.head || document.documentElement).appendChild(st); }
+            if (st.textContent !== css) st.textContent = css;
+            document.documentElement.style.background = '#12101D';
+            if (document.body) document.body.style.background = '#12101D';
+          };
+          apply();
+          if (!window.__museHubThemeObserver) {
+            window.__museHubThemeObserver = new MutationObserver(apply);
+            window.__museHubThemeObserver.observe(document.documentElement, { childList: true, subtree: false });
+          }
+          return 'theme-dark-purple';
+        })()
+        """;
 }
 
 /// <summary>V14: trạng thái thật từng đường, chưa đạt ghi chưa đạt (không banner quảng cáo).</summary>

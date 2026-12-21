@@ -70,7 +70,7 @@ public partial class MainWindow : Window
         RefreshSessionStatus();
         Loaded += (_, _) => TryCreateShortcuts(silent: true);
         Activated += (_, _) => RefreshSessionStatus();
-        _refreshTimer.Tick += (_, _) => { RefreshSessionStatus(); if (_autoMode) _ = PollMuseHallAsync(); }; // V24 Tự động tắt = ngừng đọc trả lời sảnh
+        _refreshTimer.Tick += (_, _) => { RefreshSessionStatus(); _ = PollMuseHallAsync(); }; // V29 kênh chung luôn đọc trả lời trạm đã nhận tin, mỗi 10 giây
         _refreshTimer.Start();
         _ = CheckForUpdateAsync(); // kiểm bản mới nền khi mở app
     }
@@ -501,8 +501,8 @@ public partial class MainWindow : Window
     {
         _currentStation = null;
         UpdateProfileCard();
-        ChatTitle.Text = "Tổng quan — khung chat chung";
-        ChatSubtitle.Text = "Sảnh chung thẳng qua muse.ai từng trạm, không qua Telegram: 1 tin Cậu tự điền + tự gửi vào chat từng trạm đã đăng nhập, trả lời mới hiện về đây mỗi 10 giây. @têntrạm gọi đích danh, không @ là @tatca.";
+        ChatTitle.Text = "Kênh chung — mọi trạm hiện hữu";
+        ChatSubtitle.Text = "Kênh chung thẳng qua muse.ai từng trạm hiện hữu, không qua Telegram: @tatca = mọi trạm, @têntrạm = 1 trạm, không @ = @tatca. Hub tự điền + tự bấm gửi, kiểm ô soạn đã trống, trả lời mới hiện về đây mỗi 10 giây.";
         UpdateStationStatusPanel();
         ShowLocalChat();
         RenderChat();
@@ -545,7 +545,7 @@ public partial class MainWindow : Window
         InputBar.Visibility = Visibility.Visible;
         InputLabel.Text = _currentStation == AiLocal.Station
             ? "Nhắn thẳng Hermes tại máy — Enter hoặc bấm Gửi"
-            : "Ô soạn tin sảnh chung — @TênTrạm nội dung, Gửi tới trạm";
+            : "Kênh chung: @tatca nội dung = mọi trạm · @têntrạm nội dung = 1 trạm · không @ = @tatca";
         RenderChat();
     }
 
@@ -575,6 +575,7 @@ public partial class MainWindow : Window
                     : view == AiLocal.Station
                         ? "n8n AI Local tại máy trong app (đã mở sẵn, không nạp lại). " + AiLocal.DescribePort(_localPortOpen ?? false)
                         : $"Chat {view} thật trên muse.ai trong app (đã mở sẵn, không nạp lại).";
+                try { await webView.CoreWebView2.ExecuteScriptAsync(MuseTheme.BuildThemeScript()); } catch { }
                 if (draftToFill is not null && view != WebViews.HallView)
                     await FillDraftAsync(view, draftToFill);
                 return;
@@ -588,6 +589,7 @@ public partial class MainWindow : Window
             var env = await CoreWebView2Environment.CreateAsync(null, profile);
             await webView.EnsureCoreWebView2Async(env);
             webView.CoreWebView2.Settings.AreDevToolsEnabled = false;
+            try { await webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(MuseTheme.BuildThemeScript()); } catch { }
             var navDone = new TaskCompletionSource<bool>();
             void OnNav(object? sender, CoreWebView2NavigationCompletedEventArgs e)
             {
@@ -606,6 +608,7 @@ public partial class MainWindow : Window
                 : view == AiLocal.Station
                     ? "n8n AI Local tại máy (127.0.0.1:5678) trong app. " + AiLocal.DescribePort(_localPortOpen ?? false) + " " + AiLocal.HermesNote
                     : $"Chat {view} thật trên muse.ai trong app — đăng nhập 1 lần, phiên lưu hồ sơ riêng của {view}.";
+            try { await webView.CoreWebView2.ExecuteScriptAsync(MuseTheme.BuildThemeScript()); } catch { }
             if (draftToFill is not null && view != WebViews.HallView)
                 await FillDraftAsync(view, draftToFill);
         }
@@ -624,32 +627,71 @@ public partial class MainWindow : Window
     }
 
 
-    // Tự điền tin vào ô nhập muse.ai (thử lại vài lần chờ trang render).
-    // Điền được: báo 'đã điền, bấm gửi trong muse.ai'. Không điền được mới clipboard + hướng dẫn dán.
-    // Hub không tự bấm gửi thay Cậu.
+    // V29: tự điền + tự bấm gửi vào muse.ai, kiểm ô soạn đã trống mới báo đã gửi.
     private async Task FillDraftAsync(string station, string draft)
     {
-        var script = ComposerScript.BuildFillScript(draft);
-        for (var attempt = 0; attempt < 6; attempt++)
+        if (_webView?.CoreWebView2 is null) return;
+        var status = await SendStationDirectAsync(_webView, draft);
+        if (status == "sent")
         {
-            try
-            {
-                if (_webView?.CoreWebView2 is null) break;
-                var result = await _webView.CoreWebView2.ExecuteScriptAsync(script);
-                if (result is not null && result.Contains("filled"))
-                {
-                    StatusText.Text = $"Đã điền tin vào ô nhập muse.ai của {station} — Cậu bấm gửi trong muse.ai. Hub không tự gửi thay.";
-                    return;
-                }
-            }
-            catch { /* trang chưa sẵn, thử lại */ }
-            await Task.Delay(700);
+            _hallAwaiting.Add(station);
+            StatusText.Text = $"Đã tự điền + tự bấm gửi vào chat muse.ai của {station} (ô soạn đã trống). Trả lời mới hiện về Kênh chung mỗi 10 giây.";
+            _ = PollMuseHallAsync();
+            return;
+        }
+        if (status == "login")
+        {
+            StatusText.Text = $"{station} chưa đăng nhập muse.ai — đăng nhập 1 lần trong khung này rồi gửi lại từ Kênh chung.";
+            return;
         }
         var copied = false;
         try { Clipboard.SetText(draft); copied = true; } catch { }
         StatusText.Text = copied
-            ? $"Chưa tự điền được vào ô Message muse.ai của {station} — tin đã chép vào clipboard, bấm vào ô Message trong khung, dán Ctrl+V rồi bấm gửi."
-            : $"Chưa tự điền được vào ô Message muse.ai của {station} và clipboard lỗi — quay lại sảnh chung soạn lại tin.";
+            ? $"Chưa tự gửi được vào muse.ai của {station} (tin còn trong ô soạn) — tin đã chép clipboard dự phòng, kiểm khung {station}."
+            : $"Chưa tự gửi được vào muse.ai của {station} và clipboard lỗi — quay lại Kênh chung soạn lại tin.";
+    }
+
+    // V29 kênh chung: điền -> chờ nút mũi tên bật -> bấm nút gửi theo vị trí ->
+    // kiểm ô soạn trống; chưa gửi thì Enter thật qua CDP -> kiểm lại; vẫn chưa thì bấm lại.
+    // Chỉ báo 'sent' khi ô soạn không còn tin. Không qua Telegram.
+    private async Task<string> SendStationDirectAsync(WebView2 webView, string draft)
+    {
+        if (webView.CoreWebView2 is null) return "notfound";
+        var status = "notfound";
+        for (var attempt = 0; attempt < 6; attempt++)
+        {
+            var raw = await webView.CoreWebView2.ExecuteScriptAsync(MuseHall.BuildFillScript(draft));
+            status = MuseHall.ParseSendResult(raw);
+            if (status == "filled") break;
+            if (status == "login") return "login";
+            await Task.Delay(700);
+        }
+        if (status != "filled") return status;
+        await Task.Delay(450); // chờ React/Lexical bật nút mũi tên gửi
+        for (var round = 0; round < 3; round++)
+        {
+            await webView.CoreWebView2.ExecuteScriptAsync(MuseHall.BuildClickSendScript());
+            await Task.Delay(650);
+            var verify = MuseHall.ParseSendResult(
+                await webView.CoreWebView2.ExecuteScriptAsync(MuseHall.BuildVerifySentScript(draft)));
+            if (verify == "sent") return "sent";
+            // Enter thật qua DevTools Protocol (synthetic KeyboardEvent bị muse.ai bỏ qua).
+            try
+            {
+                await webView.CoreWebView2.ExecuteScriptAsync(
+                    "(() => { const e=document.querySelector('textarea,[contenteditable=\"true\"]'); if(e) e.focus(); return 'ok'; })()");
+                await webView.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",
+                    "{\"type\":\"rawKeyDown\",\"key\":\"Enter\",\"code\":\"Enter\",\"windowsVirtualKeyCode\":13,\"nativeVirtualKeyCode\":13}");
+                await webView.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",
+                    "{\"type\":\"keyUp\",\"key\":\"Enter\",\"code\":\"Enter\",\"windowsVirtualKeyCode\":13,\"nativeVirtualKeyCode\":13}");
+            }
+            catch { /* CDP lỗi thì vòng sau bấm nút lại */ }
+            await Task.Delay(650);
+            verify = MuseHall.ParseSendResult(
+                await webView.CoreWebView2.ExecuteScriptAsync(MuseHall.BuildVerifySentScript(draft)));
+            if (verify == "sent") return "sent";
+        }
+        return "filled-nosend";
     }
 
     private void InstallWebView2_Click(object sender, RoutedEventArgs e)
@@ -847,6 +889,7 @@ public partial class MainWindow : Window
         var env = await CoreWebView2Environment.CreateAsync(null, profile);
         await webView.EnsureCoreWebView2Async(env);
         webView.CoreWebView2.Settings.AreDevToolsEnabled = false;
+        try { await webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(MuseTheme.BuildThemeScript()); } catch { }
         var navDone = new TaskCompletionSource<bool>();
         void OnNav(object? sender, CoreWebView2NavigationCompletedEventArgs e)
         {
@@ -859,6 +902,7 @@ public partial class MainWindow : Window
         if (navTask != navDone.Task) webView.CoreWebView2.NavigationCompleted -= OnNav;
         _webViewLoaded.Add(station);
         await Task.Delay(1200); // chờ muse.ai render ô soạn
+        try { await webView.CoreWebView2.ExecuteScriptAsync(MuseTheme.BuildThemeScript()); } catch { }
         return webView;
     }
 
@@ -902,15 +946,8 @@ public partial class MainWindow : Window
                     // Mốc trả lời cũ trước khi gửi để chống trùng/tràn tin cũ vào sảnh.
                     var (_, baseline) = await ReadStationRepliesAsync(station);
                     _hallBaseline[station] = baseline.ToList();
-                    var status = "notfound";
-                    for (var attempt = 0; attempt < 6; attempt++)
-                    {
-                        var raw = await webView.CoreWebView2.ExecuteScriptAsync(MuseHall.BuildSendScript(draft));
-                        status = MuseHall.ParseSendResult(raw);
-                        if (status is "sent" or "sent-enter" or "login") break;
-                        await Task.Delay(700);
-                    }
-                    if (status is "sent" or "sent-enter") _hallAwaiting.Add(station);
+                    var status = await SendStationDirectAsync(webView, draft);
+                    if (status == "sent") _hallAwaiting.Add(station);
                     results.Add((station, status));
                 }
                 catch (Exception ex) { results.Add((station, ex.Message)); }
@@ -918,7 +955,7 @@ public partial class MainWindow : Window
             var summary = MuseHall.DescribeResults(results);
             new ChatStore(_paths.HallFile).Append("Hub", "Kết quả gửi sảnh: " + summary, "hub");
             if (_currentStation is null && !_webViewActive) RenderChat();
-            StatusText.Text = "Đã gửi sảnh thẳng muse.ai. " + summary + ". Trả lời mới hiện về sảnh mỗi 10 giây.";
+            StatusText.Text = "Kênh chung đã gửi thẳng muse.ai (không Telegram). " + summary + ". Trả lời mới hiện về Kênh chung mỗi 10 giây.";
             _ = PollMuseHallAsync();
         }
         finally { _hallSending = false; }
@@ -1312,9 +1349,9 @@ public partial class MainWindow : Window
         WebViewFallback.Visibility = Visibility.Collapsed;
         ChatScroll.Visibility = Visibility.Visible;
         InputBar.Visibility = Visibility.Visible;
-        InputLabel.Text = "Ô soạn tin sảnh chung — @TênTrạm nội dung, Gửi tới trạm";
+        InputLabel.Text = "Kênh chung: @tatca nội dung = mọi trạm · @têntrạm nội dung = 1 trạm · không @ = @tatca";
         ChatTitle.Text = "Bảng — tổng trạm / phiên / task";
-        ChatSubtitle.Text = "Bấm tên trạm khung trái mở chat riêng, bấm Chat về sảnh chung.";
+        ChatSubtitle.Text = "Bấm tên trạm khung trái mở chat riêng, bấm Kênh chung khung trái về kênh liên lạc chung.";
         RefreshSessionStatus();
         var data = StationStatus.Load(_paths.DataDir);
         ChatPanel.Children.Clear();
