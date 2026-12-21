@@ -790,6 +790,53 @@ public partial class MainWindow : Window
 
     // V14: sảnh chung thẳng qua khung muse.ai từng trạm, không qua Telegram/token.
     // Tự mở khung hồ sơ riêng từng trạm trong nền, điền + bấm gửi, đọc trả lời mới về sảnh.
+    // V28: kiểm danh tính từng hồ sơ — đọc email muse.ai hiển thị, đối chiếu nhãn, không gỡ mail.
+    private bool _identityChecking;
+    private async void IdentityCheck_Click(object sender, RoutedEventArgs e)
+    {
+        if (_identityChecking) { StatusText.Text = "Đang kiểm danh tính, chờ lượt này xong."; return; }
+        _identityChecking = true;
+        IdentityCheckButton.IsEnabled = false;
+        try
+        {
+            var readings = new List<IdentityReading>();
+            foreach (var station in Stations.All.Select(x => x.Name).Where(n => n != AiLocal.Station))
+            {
+                IdentityStatus.Text = $"Đang kiểm hồ sơ {station}…";
+                StatusText.Text = $"Đang kiểm danh tính hồ sơ {station} (chỉ đọc trang muse.ai của hồ sơ này)…";
+                try
+                {
+                    var webView = await EnsureStationWebViewAsync(station);
+                    if (webView?.CoreWebView2 is null)
+                    {
+                        readings.Add(new IdentityReading(station, Stations.MailFor(station), Array.Empty<string>(), "", false, "không mở được WebView2"));
+                        continue;
+                    }
+                    var raw = await webView.CoreWebView2.ExecuteScriptAsync(IdentityCheck.BuildReadScript());
+                    readings.Add(IdentityCheck.Parse(station, Stations.MailFor(station), raw));
+                }
+                catch (Exception ex)
+                {
+                    readings.Add(new IdentityReading(station, Stations.MailFor(station), Array.Empty<string>(), "", false, ex.Message));
+                }
+            }
+            var lines = IdentityCheck.ReportLines(readings);
+            IdentityStatus.Text = string.Join("\n", lines);
+            try
+            {
+                Directory.CreateDirectory(_paths.DataDir);
+                File.WriteAllText(Path.Combine(_paths.DataDir, "kiem-danh-tinh.txt"),
+                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\n" + string.Join("\n", lines));
+            }
+            catch { }
+            var dup = IdentityCheck.DuplicateLines(readings).Count;
+            StatusText.Text = dup > 0
+                ? $"Kiểm danh tính xong: có {dup} nhóm hồ sơ trùng tài khoản (xem panel phải). Chưa gỡ mail, chưa đổi gì."
+                : "Kiểm danh tính xong: xem từng hồ sơ ở panel phải. Chưa gỡ mail, chưa đổi gì.";
+        }
+        finally { _identityChecking = false; IdentityCheckButton.IsEnabled = true; }
+    }
+
     private async Task<WebView2?> EnsureStationWebViewAsync(string station)
     {
         var (webView, created) = _webViewCache.GetOrCreate(station, () => new WebView2 { Visibility = Visibility.Collapsed });

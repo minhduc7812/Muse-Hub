@@ -1,7 +1,7 @@
 <Window x:Class="MuseHub.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Muse Control v27 — Muse Hub" Width="1440" Height="860" MinWidth="980" MinHeight="580"
+        Title="Muse Control v28 — Muse Hub" Width="1440" Height="860" MinWidth="980" MinHeight="580"
         Background="{StaticResource Bg}" FontFamily="Segoe UI">
     <Grid>
         <Grid.RowDefinitions>
@@ -14,7 +14,7 @@
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="M  Muse Control" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBlock Text="v27" Foreground="{StaticResource Accent}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                    <TextBlock Text="v28" Foreground="{StaticResource Accent}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0"/>
                     <Button Content="Dự án" Tag="Dự án" Click="TopTab_Click" Margin="0,0,4,0"/>
                     <Button Content="Kịch bản" Tag="Kịch bản" Click="TopTab_Click" Margin="0,0,4,0"/>
                     <Button Content="Tham chiếu" Tag="Tham chiếu" Click="TopTab_Click" Margin="0,0,4,0"/>
@@ -210,6 +210,15 @@
                             <TextBlock x:Name="SkillStatus" TextWrapping="Wrap" FontSize="12"/>
                         </StackPanel>
                     </Border>
+                    <Border Background="{StaticResource Panel2}" CornerRadius="10" Padding="12" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Kiểm danh tính từng hồ sơ" FontSize="15" FontWeight="SemiBold"/>
+                            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,6,0,8"
+                                       Text="Đọc email/tên muse.ai hiển thị trong từng hồ sơ WebView2, đối chiếu mail nhãn Hub, báo khớp/lệch/trùng tài khoản. Chỉ đọc, không gỡ mail."/>
+                            <Button x:Name="IdentityCheckButton" Content="Kiểm danh tính từng hồ sơ" Click="IdentityCheck_Click" Background="{StaticResource Accent}" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="IdentityStatus" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Border>
                     <TextBlock Text="Cập nhật Muse Hub (GitHub)" FontSize="18" FontWeight="SemiBold"/>
                     <TextBlock x:Name="UpdateStatus" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,8,0,8"
                                Text="Đang kiểm bản mới…"/>
@@ -219,7 +228,7 @@
                     <TextBox x:Name="UpdateUrlBox" Padding="8,6" Margin="0,4,0,8" TextWrapping="Wrap"/>
                     <Button Content="Lưu URL cập nhật + kiểm bản mới" Click="SaveUpdateUrl_Click"/>
                     <Separator Margin="0,8,0,10"/>
-                    <TextBlock Text="Trạng thái thật từng đường (v27)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Trạng thái thật từng đường (v28)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
                     <TextBlock x:Name="HallStatusText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
                     <Button Content="Sửa sảnh: đăng nhập trạm chưa có phiên" Click="FixHall_Click" Margin="0,0,0,8"/>
                     <TextBlock x:Name="HermesStatusText" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>

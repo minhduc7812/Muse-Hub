@@ -280,7 +280,7 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v27 phiên bản hiện tại 27.0.0", Updater.CurrentVersion == "27.0.0");
+    Check("v28 phiên bản hiện tại 28.0.0", Updater.CurrentVersion == "28.0.0");
     Check("v21 mới hơn v20", Updater.IsNewer("v21.0.0", "20.0.0"));
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
@@ -509,7 +509,7 @@ Check("v24 AutoMode mặc định bật + lưu/đọc settings", new HubSettings
 var setFile24 = Path.Combine(tmp, "settings24.json");
 new HubSettings { AutoMode = false, LibraryRoot = "D:/thu-vien" }.Save(setFile24);
 Check("v24 AutoMode tắt lưu bền không mất LibraryRoot", !HubSettings.Load(setFile24).AutoMode && HubSettings.Load(setFile24).LibraryRoot == "D:/thu-vien");
-Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("27.0.0") && !Updater.IsNewer("25.0.0") && Updater.IsNewer("27.0.1"));
+Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("28.0.0") && !Updater.IsNewer("25.0.0") && Updater.IsNewer("28.0.1"));
 
 
 // V25 QA/QS tự thêm + sảnh + hồ sơ
@@ -540,6 +540,34 @@ var avatarDir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "muse
 Directory.CreateDirectory(Path.Combine(avatarDir, "avatar")); File.WriteAllBytes(Path.Combine(avatarDir, "avatar", "quan.png"), new byte[]{1});
 Check("v27 avatar thật data/avatar/quan.png", ProfileCard.AvatarFile("Quan", avatarDir, null)?.EndsWith("quan.png") == true);
 Check("v27 avatar thiếu trả null chữ đầu", ProfileCard.AvatarFile("Milo", avatarDir, null) is null && ProfileCard.AvatarInitial("Milo") == "M");
+
+// V28 kiểm danh tính từng hồ sơ
+string RawId(string inner) => System.Text.Json.JsonSerializer.Serialize(inner);
+var idQuan = IdentityCheck.Parse("Quan", "tongquan7812@outlook.com.vn",
+    RawId("{\"emails\":[\"TongQuan7812@Outlook.com.vn\"],\"title\":\"Quản gia\",\"login\":false}"));
+Check("v28 đọc email muse.ai khớp nhãn Quan", IdentityCheck.Classify(idQuan) == "KHỚP NHÃN" && idQuan.Title == "Quản gia");
+var idQa = IdentityCheck.Parse("QA/QS", "daominhduc7812@gmail.com",
+    RawId("{\"emails\":[\"tongquan7812@outlook.com.vn\"],\"title\":\"Quản gia\",\"login\":false}"));
+Check("v28 hồ sơ QA/QS hiện mail Quan = lệch nhãn", IdentityCheck.Classify(idQa) == "LỆCH NHÃN");
+Check("v28 Quan + QA/QS cùng 1 email = trùng tài khoản",
+    IdentityCheck.DuplicateLines(new[]{idQuan, idQa}).Any(l => l.Contains("TRÙNG TÀI KHOẢN") && l.Contains("Quan + QA/QS")));
+var idNone = IdentityCheck.Parse("Milo", "minhducdao7812@outlook.com.vn",
+    RawId("{\"emails\":[],\"title\":\"Muse\",\"login\":false}"));
+Check("v28 chưa thấy email không kết luận liên kết",
+    IdentityCheck.Classify(idNone) == "CHƯA THẤY EMAIL"
+    && IdentityCheck.ReportLines(new[]{idNone}).Any(l => l.Contains("không phải bằng chứng")));
+var idLogin = IdentityCheck.Parse("TTS", "daoduc7812@gmail.com",
+    RawId("{\"emails\":[],\"title\":\"Sign in\",\"login\":true}"));
+Check("v28 chưa đăng nhập báo rõ", IdentityCheck.Classify(idLogin) == "CHƯA ĐĂNG NHẬP");
+Check("v28 script chỉ đọc DOM, không cookie/localStorage/token",
+    !IdentityCheck.BuildReadScript().Contains("cookie") && !IdentityCheck.BuildReadScript().Contains("localStorage")
+    && !IdentityCheck.BuildReadScript().Contains("token"));
+Check("v28 báo cáo ghi không gỡ mail",
+    IdentityCheck.ReportLines(new[]{idQuan}).Any(l => l.Contains("không gỡ mail")));
+Check("v28 email nhắc trong chat không báo trùng giả",
+    IdentityCheck.DuplicateLines(new[]{
+        IdentityCheck.Parse("Beacon","ducdao7812@outlook.com.vn",RawId("{\"emails\":[\"ducdao7812@outlook.com.vn\",\"tongquan7812@outlook.com.vn\"],\"title\":\"\",\"login\":false}")),
+        idQuan }).Count == 0);
 Console.WriteLine($"KET QUA: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 
