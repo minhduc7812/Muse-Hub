@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
@@ -95,6 +96,8 @@ public partial class MainWindow : Window
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
                 },
             };
+            var listAvatarFile = ProfileCard.AvatarFile(name, _paths.DataDir, LibraryRootBox?.Text);
+            if (listAvatarFile != null) { try { avatar.Child = new Image { Source = new BitmapImage(new Uri(listAvatarFile)), Stretch = Stretch.UniformToFill, Clip = new EllipseGeometry(new Point(14,14),14,14) }; } catch { } }
             Grid.SetColumn(avatar, 0); row.Children.Add(avatar);
             var texts = new StackPanel { Margin = new Thickness(8, 0, 0, 0) };
             texts.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, FontSize = 14 });
@@ -117,6 +120,9 @@ public partial class MainWindow : Window
         var has = _sessions.TryGetValue(_cardStation, out var h) && h;
         if (_cardStation == AiLocal.Station && _hermesPortOpen == true) has = true;
         ProfileAvatar.Text = ProfileCard.AvatarInitial(_cardStation);
+        var avatarFile = ProfileCard.AvatarFile(_cardStation, _paths.DataDir, LibraryRootBox.Text);
+        if (avatarFile != null) { try { ProfileAvatarImage.Source = new BitmapImage(new Uri(avatarFile)); ProfileAvatarImage.Visibility = Visibility.Visible; ProfileAvatar.Visibility = Visibility.Collapsed; } catch { ProfileAvatarImage.Visibility = Visibility.Collapsed; ProfileAvatar.Visibility = Visibility.Visible; } }
+        else { ProfileAvatarImage.Visibility = Visibility.Collapsed; ProfileAvatar.Visibility = Visibility.Visible; }
         ProfileName.Text = _cardStation;
         ProfileMail.Text = Stations.MailFor(_cardStation);
         DeleteStationButton.Visibility = Stations.IsCustom(_cardStation) ? Visibility.Visible : Visibility.Collapsed;

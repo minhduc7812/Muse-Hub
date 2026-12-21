@@ -536,6 +536,10 @@ Check("v27 Quan cầm lịch mỗi trạm một khâu", Coordinator.ScheduleBoar
 Check("v27 họp phản biện trước giao", Coordinator.MeetingPrompt("build Hub", new[]{"Quan","Milo"}).Contains("ĐẠT CÓ ĐIỀU KIỆN"));
 Check("v27 dạy skill tất cả", Coordinator.TeachAllPrompt().Contains("ĐÃ NẠP"));
 Check("v27 bộ nhớ tại máy", Coordinator.MemoryNote.Contains("ổ máy"));
+var avatarDir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "musehub-avatar-" + Guid.NewGuid().ToString("N"))).FullName;
+Directory.CreateDirectory(Path.Combine(avatarDir, "avatar")); File.WriteAllBytes(Path.Combine(avatarDir, "avatar", "quan.png"), new byte[]{1});
+Check("v27 avatar thật data/avatar/quan.png", ProfileCard.AvatarFile("Quan", avatarDir, null)?.EndsWith("quan.png") == true);
+Check("v27 avatar thiếu trả null chữ đầu", ProfileCard.AvatarFile("Milo", avatarDir, null) is null && ProfileCard.AvatarInitial("Milo") == "M");
 Console.WriteLine($"KET QUA: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 

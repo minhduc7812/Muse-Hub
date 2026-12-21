@@ -639,6 +639,19 @@ public static class ProfileCard
 {
     public static string AvatarInitial(string station)
         => Stations.IsValid(station) ? station[..1].ToUpperInvariant() : "?";
+    // V27 avatar thật: data/avatar(s)/<tram>.png|jpg|jpeg|webp, thư viện avatar(s)/ tương tự; thiếu trả null hiện chữ đầu.
+    public static string? AvatarFile(string station, string dataDir, string? libraryRoot)
+    {
+        if (!Stations.IsValid(station)) return null;
+        var seg = Stations.PathSegment(station);
+        var names = new[] { seg, seg.ToLowerInvariant(), station, station.ToLowerInvariant() }.Distinct();
+        var dirs = new List<string> { Path.Combine(dataDir, "avatar"), Path.Combine(dataDir, "avatars"), dataDir };
+        if (!string.IsNullOrWhiteSpace(libraryRoot))
+        { dirs.Add(Path.Combine(libraryRoot, "avatar")); dirs.Add(Path.Combine(libraryRoot, "avatars")); dirs.Add(libraryRoot); }
+        foreach (var d in dirs) foreach (var n in names) foreach (var ext in new[] { ".png", ".jpg", ".jpeg", ".webp" })
+        { var f = Path.Combine(d, n + ext); if (File.Exists(f)) return f; }
+        return null;
+    }
     public static bool IsWorking(string station, StationStatusData data, bool hasSession)
     {
         var t = (data.TrangThai ?? "").ToLowerInvariant();

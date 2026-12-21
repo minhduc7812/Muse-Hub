@@ -56,6 +56,7 @@
                     <StackPanel Orientation="Horizontal" Margin="0,2,0,6">
                     <Grid Width="52" Height="52" HorizontalAlignment="Left" Margin="0,4,10,0">
                         <Ellipse Fill="{StaticResource Panel2}" Stroke="{StaticResource Line}" StrokeThickness="1"/>
+                        <Image x:Name="ProfileAvatarImage" Stretch="UniformToFill" Visibility="Collapsed"><Image.Clip><EllipseGeometry Center="26,26" RadiusX="26" RadiusY="26"/></Image.Clip></Image>
                         <TextBlock x:Name="ProfileAvatar" Text="Q" FontSize="24" FontWeight="SemiBold"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource Ink}"/>
                         <Button Content="✎" Width="20" Height="20" FontSize="10" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Bottom"
