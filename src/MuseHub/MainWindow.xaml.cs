@@ -427,8 +427,11 @@ public partial class MainWindow : Window
     private bool _tailscaleSetupRunning;
     private async void TailscaleSetup_Click(object sender, RoutedEventArgs e)
     {
-        if (_tailscaleSetupRunning) { TailscaleStatus.Text = "Tailscale: đang cài/đăng nhập, chờ Hub báo IP 100.x…"; return; }
+        if (_tailscaleSetupRunning) { TailscaleStatus.Text = "Tailscale: đang cài/đăng nhập, chờ Hub báo IP 100.x…"; StatusText.Text = TailscaleStatus.Text; return; }
         _tailscaleSetupRunning = true;
+        TailscaleSetupButton.IsEnabled = false;
+        TailscaleStatus.Text = "Tailscale: Hub đang kiểm tại máy…";
+        StatusText.Text = TailscaleStatus.Text;
         try
         {
             string? Ip() => RunTailscaleIp();
@@ -456,13 +459,69 @@ public partial class MainWindow : Window
                 using var proc = Process.Start(psi)
                     ?? throw new InvalidOperationException("Không mở được bộ cài Tailscale.");
                 await proc.WaitForExitAsync();
+                var exeAfter = TailscaleSetup.FindExe(File.Exists,
+                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles));
+                if (!TailscaleSetup.InstallSucceeded(proc.ExitCode, exeAfter is not null))
+                {
+                    // Cài lặng hỏng: mở bộ cài hiện hình để Cậu bấm Next, không im lặng.
+                    TailscaleStatus.Text = $"Tailscale: cài lặng chưa xong (mã {proc.ExitCode}) — Hub mở bộ cài hiện hình, Cậu bấm Install/Next.";
+                    StatusText.Text = TailscaleStatus.Text;
+                    using var proc2 = Process.Start(new ProcessStartInfo(installer) { UseShellExecute = true, Verb = "runas" })
+                        ?? throw new InvalidOperationException("Không mở được bộ cài Tailscale hiện hình.");
+                    await proc2.WaitForExitAsync();
+                    exeAfter = TailscaleSetup.FindExe(File.Exists,
+                        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles));
+                    if (exeAfter is null)
+                        throw new InvalidOperationException("Cài xong vẫn chưa thấy tailscale.exe trong Program Files.");
+                }
             }
             var exe = TailscaleSetup.FindExe(File.Exists,
                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)) ?? "tailscale";
             TailscaleStatus.Text = TailscaleSetup.LoginInstruction;
             StatusText.Text = TailscaleSetup.LoginInstruction;
-            Process.Start(new ProcessStartInfo(exe, TailscaleSetup.UpArgs)
-            { UseShellExecute = false, CreateNoWindow = true });
+            // V40 gốc lỗi nút không hoạt động: `tailscale up` chạy ẩn chỉ in
+            // URL đăng nhập ra stdout, không tự mở trình duyệt. Bắt URL mở thật.
+            var upPsi = new ProcessStartInfo(exe, TailscaleSetup.UpArgs)
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            var upProc = Process.Start(upPsi);
+            if (upProc is not null)
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        var opened = false;
+                        async Task ReadLines(System.IO.StreamReader reader)
+                        {
+                            string? line;
+                            while ((line = await reader.ReadLineAsync()) is not null)
+                            {
+                                var url = TailscaleSetup.ParseAuthUrl(line);
+                                if (url is not null && !opened)
+                                {
+                                    opened = true;
+                                    await Dispatcher.InvokeAsync(() =>
+                                    {
+                                        try { Clipboard.SetText(url); } catch { }
+                                        TailscaleStatus.Text = $"Tailscale: trình duyệt đăng nhập đã mở — chọn Google {TailscaleSetup.LoginEmail}. Link cũng đã chép clipboard: {url}";
+                                        StatusText.Text = TailscaleStatus.Text;
+                                        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+                                    });
+                                }
+                            }
+                        }
+                        await Task.WhenAll(ReadLines(upProc.StandardOutput), ReadLines(upProc.StandardError));
+                    }
+                    catch { }
+                });
+            }
+            // Mở thêm app Tailscale (khay hệ thống) nếu có, đường đăng nhập thứ hai.
+            try
+            {
+                var gui = Path.Combine(Path.GetDirectoryName(exe) ?? "", TailscaleSetup.GuiExeName);
+                if (File.Exists(gui)) Process.Start(new ProcessStartInfo(gui) { UseShellExecute = true });
+            }
+            catch { }
             for (var i = 0; i < 60; i++)
             {
                 await Task.Delay(5000);
@@ -482,7 +541,7 @@ public partial class MainWindow : Window
         {
             TailscaleStatus.Text = $"Tailscale: CHƯA CÀI/ĐĂNG NHẬP ĐƯỢC — {ex.Message}. Bấm lại nút Cài/Đăng nhập Tailscale máy văn phòng.";
         }
-        finally { _tailscaleSetupRunning = false; }
+        finally { _tailscaleSetupRunning = false; TailscaleSetupButton.IsEnabled = true; }
     }
 
     private static string? RunTailscaleIp()
@@ -880,7 +939,11 @@ public partial class MainWindow : Window
     private void ShowLocalChat()
     {
         _webViewActive = false;
-        WebViewHost.Visibility = Visibility.Collapsed;
+        // V40: khung trạm nền vẫn Visible (đủ kích thước, ô soạn không rộng 0)
+        // nhưng nằm SAU khung chat Cậu đang xem — poll/gửi không nhảy khung.
+        WebViewHost.Visibility = Visibility.Visible;
+        Panel.SetZIndex(WebViewHost, 1);
+        Panel.SetZIndex(ChatScroll, 2);
         WebViewFallback.Visibility = Visibility.Collapsed;
         ChatScroll.Visibility = Visibility.Visible;
         InputBar.Visibility = Visibility.Visible;
@@ -903,9 +966,16 @@ public partial class MainWindow : Window
 
             var (webView, created) = _webViewCache.GetOrCreate(view, () => new WebView2 { Visibility = Visibility.Collapsed, DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x12, 0x10, 0x1D) });
             if (created) WebViewGrid.Children.Add(webView);
-            // Ẩn khung trạm khác, hiện khung đích (không nạp lại trang đã mở).
+            // V40: mọi khung trạm Visible xếp chồng, khung Cậu chọn trên cùng
+            // + nhận chuột; khung nền giữ kích thước để poll/gửi chạy nền.
+            Panel.SetZIndex(WebViewHost, 1);
             foreach (var child in WebViewGrid.Children.OfType<WebView2>())
-                child.Visibility = ReferenceEquals(child, webView) ? Visibility.Visible : Visibility.Collapsed;
+            {
+                child.Visibility = Visibility.Visible;
+                var isCurrent = ReferenceEquals(child, webView);
+                Panel.SetZIndex(child, isCurrent ? 10 : 0);
+                child.IsHitTestVisible = isCurrent;
+            }
             _webView = webView;
             _webViewCurrent = view;
 
@@ -955,7 +1025,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            WebViewHost.Visibility = Visibility.Collapsed;
+            Panel.SetZIndex(WebViewFallback, 3);
             WebViewFallback.Visibility = Visibility.Visible;
             FallbackText.Text = $"Không mở được WebView2 ({ex.Message}). Cài WebView2 Evergreen chính thức của Microsoft rồi mở lại Muse Hub. Trong lúc chờ, dùng Chrome hồ sơ riêng dự phòng.";
             if (draftToFill is not null)
@@ -1199,12 +1269,9 @@ public partial class MainWindow : Window
                 StatusText.Text = $"Đang kiểm danh tính hồ sơ {station} (chỉ đọc trang muse.ai của hồ sơ này)…";
                 try
                 {
-                    // V35 điểm danh: khung trạm ẩn (Collapsed) có ô soạn rộng 0,
-                    // script báo notfound nên chỉ trạm đang hiện gửi được.
-                    // Mở HIỆN khung từng trạm trước khi điền+gửi, xong về sảnh.
-                    await ShowWebViewAsync(station);
-                    await Task.Delay(900); // chờ muse.ai render ô soạn khi khung hiện
+                    // V40: kiểm nền, không nhảy khung Cậu đang xem.
                     var webView = await EnsureStationWebViewAsync(station);
+                    await Task.Delay(600);
                     if (webView?.CoreWebView2 is null)
                     {
                         readings.Add(new IdentityReading(station, Stations.MailFor(station), Array.Empty<string>(), "", false, "không mở được WebView2"));
@@ -1237,8 +1304,12 @@ public partial class MainWindow : Window
 
     private async Task<WebView2?> EnsureStationWebViewAsync(string station)
     {
-        var (webView, created) = _webViewCache.GetOrCreate(station, () => new WebView2 { Visibility = Visibility.Collapsed, DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x12, 0x10, 0x1D) });
-        if (created) WebViewGrid.Children.Add(webView);
+        var (webView, created) = _webViewCache.GetOrCreate(station, () => new WebView2 { Visibility = Visibility.Visible, IsHitTestVisible = false, DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x12, 0x10, 0x1D) });
+        if (created) { Panel.SetZIndex(webView, 0); WebViewGrid.Children.Add(webView); }
+        // V40: chuẩn bị khung nền KHÔNG đổi khung Cậu đang xem.
+        webView.Visibility = Visibility.Visible;
+        if (_webViewCurrent != station) { Panel.SetZIndex(webView, 0); webView.IsHitTestVisible = false; }
+        WebViewHost.Visibility = Visibility.Visible;
         if (_webViewLoaded.Contains(station) && webView.CoreWebView2 is not null) return webView;
         var profile = WebViews.ProfileDir(_paths.Root, station);
         Directory.CreateDirectory(profile);
@@ -1300,12 +1371,10 @@ public partial class MainWindow : Window
                 }
                 try
                 {
-                    // V36: hiện khung trạm TRƯỚC baseline+điền+gửi. Khung ẩn
-                    // Collapsed có ô soạn rộng 0, script báo notfound, chỉ
-                    // trạm đang hiện (Quan) nhận được điểm danh ở v35.
-                    await ShowWebViewAsync(station);
-                    await Task.Delay(900);
+                    // V40: gửi nền khung trạm xếp sau, giữ nguyên khung Cậu
+                    // đang xem (không đổi khung từng trạm nữa).
                     var webView = await EnsureStationWebViewAsync(station);
+                    await Task.Delay(600);
                     if (webView?.CoreWebView2 is null) { _hallState.UnmarkSent(station, draft); SaveHallState(); results.Add((station, "notfound")); continue; }
                     // Mốc trả lời cũ trước khi gửi để chống trùng/tràn tin cũ vào sảnh.
                     var (_, baseline) = await ReadStationRepliesAsync(station);
@@ -1322,9 +1391,7 @@ public partial class MainWindow : Window
                 }
                 catch (Exception ex) { _hallState.UnmarkSent(station, draft); SaveHallState(); results.Add((station, ex.Message)); }
             }
-            if (_currentStation is null) ShowHall(); // gửi xong về kênh chung
-            else if (_currentStation == AiLocal.Station) ShowLocalChat();
-            else await ShowWebViewAsync(_currentStation);
+            // V40: gửi xong giữ nguyên khung Cậu đang xem.
             var summary = MuseHall.SummarizeResults(results);
             new ChatStore(_paths.HallFile).Append("Hub", "Kết quả gửi sảnh: " + summary, "hub");
             if (_currentStation is null && !_webViewActive) RenderChat();
@@ -1358,12 +1425,7 @@ public partial class MainWindow : Window
             SaveHallState();
             foreach (var station in stations)
             {
-                // V35: đọc trả lời cũng phải hiện khung (ẩn thì innerText rỗng).
-                if (_hallAwaiting.Contains(station))
-                {
-                    await ShowWebViewAsync(station);
-                    await Task.Delay(600);
-                }
+                // V40: đọc trả lời nền, không hiện khung trạm (không nhảy).
                 if (!_webViewCache.Contains(station))
                     await EnsureStationWebViewAsync(station);
                 var (login, texts) = await ReadStationRepliesAsync(station);
@@ -1398,7 +1460,6 @@ public partial class MainWindow : Window
                 if (_currentStation is null && !_webViewActive) RenderChat();
                 StatusText.Text = $"Kênh chung nhận trực tiếp {added} tin mới từ kênh riêng trạm.";
             }
-            if (_currentStation is null && relays.Count == 0) ShowHall();
             foreach (var (from, target, text) in relays)
             {
                 var draft = TwoWayChannel.RelayDraft(from, target, text);

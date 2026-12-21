@@ -33,7 +33,16 @@ public static class TailscaleSetup
     public static bool IsInstalled(Func<string, bool> exists, string? programFiles = null) =>
         ExeCandidates(programFiles).Take(2).Any(exists);
 
-    public static string InstallerArgs => "/S";
+    public static string InstallerArgs => "/quiet /norestart"; // WiX Burn bundle: /S không phải cờ silent, nút bấm không thấy gì
+    public static string GuiExeName => "tailscale-ipn.exe";
+    /// <summary>V40: `tailscale up` in URL đăng nhập ra stdout, KHÔNG tự mở trình duyệt khi chạy ẩn — phải bắt URL này mở trình duyệt.</summary>
+    public static string? ParseAuthUrl(string? output)
+    {
+        if (string.IsNullOrWhiteSpace(output)) return null;
+        var m = System.Text.RegularExpressions.Regex.Match(output, @"https://login\.tailscale\.com/[^\s\x22<>]+");
+        return m.Success ? m.Value.TrimEnd('.', ',', ')') : null;
+    }
+    public static bool InstallSucceeded(int exitCode, bool exeExistsAfter) => exeExistsAfter && (exitCode == 0 || exitCode == 3010);
     public static string UpArgs => $"up --hostname={Hostname}";
     public static string IpArgs => "ip -4";
 
