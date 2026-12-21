@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -61,6 +63,9 @@ public partial class MainWindow : Window
     // V45 nối trạm vào Tailnet ngay: tự điểm danh 1 lần mỗi phiên Hub.
     private bool _tailnetRollCalling;
     private bool _tailnetRollCallDone;
+    // V46: canh IP tailnet, kênh bind loopback/IP cũ thì tự mở lại đúng IP.
+    private bool _tailnetBindChecking;
+    private DateTime _tailnetBindCheckedAt = DateTime.MinValue;
 
     public MainWindow()
     {
@@ -96,7 +101,7 @@ public partial class MainWindow : Window
         RefreshSessionStatus();
         Loaded += (_, _) => TryCreateShortcuts(silent: true);
         Activated += (_, _) => RefreshSessionStatus();
-        _refreshTimer.Tick += (_, _) => { RefreshSessionStatus(); SyncHallToTailscale(); if (_stationTailnet is not null) StationTailnetStatus.Text = _stationTailnet.DescribePresence(); _ = PollMuseHallAsync(); }; // V29 kênh chung luôn đọc trả lời trạm đã nhận tin, mỗi 10 giây
+        _refreshTimer.Tick += (_, _) => { RefreshSessionStatus(); SyncHallToTailscale(); _ = EnsureTailnetBindAsync(); if (_stationTailnet is not null) StationTailnetStatus.Text = _stationTailnet.DescribePresence(); _ = PollMuseHallAsync(); }; // V29 kênh chung luôn đọc trả lời trạm đã nhận tin, mỗi 10 giây
         _refreshTimer.Start();
         Closed += (_, _) => _tailServer?.Dispose();
         _ = StartTailscaleHallAsync(); // V37 tự mở kênh chung Tailscale khi Hub chạy
@@ -407,20 +412,8 @@ public partial class MainWindow : Window
     private async void Tailscale_Click(object sender, RoutedEventArgs e)
     {
         TailscaleStatus.Text = "Tailscale: đang kiểm tại máy…";
-        var (ip, found) = await Task.Run(() =>
-        {
-            try
-            {
-                var psi = new ProcessStartInfo("tailscale", "ip -4")
-                { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
-                using var p = Process.Start(psi);
-                if (p is null) return ((string?)null, false);
-                var output = p.StandardOutput.ReadToEnd();
-                if (!p.WaitForExit(5000)) { try { p.Kill(); } catch { } }
-                return (EverClaw.ParseTailscaleIp(output), true);
-            }
-            catch { return ((string?)null, false); }
-        });
+        var ip = await Task.Run(DetectTailscaleIp); // V46 dò CLI Program Files + card mạng
+        var found = ip is not null;
         TailscaleStatus.Text = EverClaw.DescribeTailscale(ip, found);
         await StartTailscaleHallAsync(ip);
     }
@@ -565,29 +558,77 @@ public partial class MainWindow : Window
         catch { return null; }
     }
 
+    // V46: tìm IP tailnet của máy văn phòng. Đường 1: lệnh tailscale
+    // (PATH, rồi thư mục cài Program Files — máy thật CLI thường không
+    // nằm trong PATH nên bản cũ đọc hụt, kênh bind loopback, trạm gọi
+    // 100.x:8765 không ai đáp). Đường 2: quét card mạng lấy IPv4 thuộc
+    // dải tailnet 100.64.0.0/10. Không thấy thì null (kênh chỉ tại máy).
+    private static string? DetectTailscaleIp()
+    {
+        var fromCli = RunTailscaleIp();
+        if (fromCli is not null) return fromCli;
+        var cliCandidates = new List<string> { "tailscale" };
+        foreach (var folder in new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+        })
+            if (!string.IsNullOrWhiteSpace(folder))
+                cliCandidates.Add(Path.Combine(folder, "Tailscale", "tailscale.exe"));
+        foreach (var cli in cliCandidates)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo(cli, "ip -4")
+                { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+                using var proc = Process.Start(psi);
+                if (proc is null) continue;
+                var output = proc.StandardOutput.ReadToEnd();
+                if (!proc.WaitForExit(5000)) { try { proc.Kill(); } catch { } }
+                var ip = EverClaw.ParseTailscaleIp(output);
+                if (ip is not null) return ip;
+            }
+            catch { /* thử đường kế */ }
+        }
+        try
+        {
+            var ips = NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up)
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+                .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork)
+                .Select(a => a.Address.ToString());
+            return TailscaleHall.PickTailnetIp(ips);
+        }
+        catch { return null; }
+    }
+
+    // V46: mỗi ~30 giây kiểm IP tailnet; Hub mở trước Tailscale hoặc IP
+    // đổi thì tự mở lại kênh 8765 trên IP tailnet + điểm danh lại trạm,
+    // Cậu không phải bấm nút hay khởi động lại Hub.
+    private async Task EnsureTailnetBindAsync()
+    {
+        if (_tailnetBindChecking) return;
+        if (DateTime.Now - _tailnetBindCheckedAt < TimeSpan.FromSeconds(30)) return;
+        _tailnetBindChecking = true;
+        _tailnetBindCheckedAt = DateTime.Now;
+        try
+        {
+            var detected = await Task.Run(DetectTailscaleIp);
+            if (!TailscaleHall.NeedsRebind(_tailServer?.BindIp, detected)) return;
+            _tailnetRollCallDone = false; // điểm danh lại trên địa chỉ thật
+            await StartTailscaleHallAsync(detected);
+            StatusText.Text = $"Kênh chung Tailnet đã tự mở lại tại http://{detected}:{TailscaleHall.Port}/ — trạm gọi địa chỉ này gửi/nhận tin 2 chiều.";
+        }
+        catch { /* lượt canh sau thử lại */ }
+        finally { _tailnetBindChecking = false; }
+    }
+
     // V37: mở máy chủ kênh chung chỉ bind IP Tailscale (chưa có: loopback).
     private async Task StartTailscaleHallAsync(string? knownIp = null)
     {
         try
         {
-            var ip = knownIp;
-            if (ip is null)
-            {
-                ip = await Task.Run(() =>
-                {
-                    try
-                    {
-                        var psi = new ProcessStartInfo("tailscale", "ip -4")
-                        { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
-                        using var proc = Process.Start(psi);
-                        if (proc is null) return (string?)null;
-                        var output = proc.StandardOutput.ReadToEnd();
-                        if (!proc.WaitForExit(5000)) { try { proc.Kill(); } catch { } }
-                        return EverClaw.ParseTailscaleIp(output);
-                    }
-                    catch { return (string?)null; }
-                });
-            }
+            var ip = knownIp ?? await Task.Run(DetectTailscaleIp);
             _tailIp = ip;
             _tailToken = TailscaleHall.LoadOrCreateToken(
                 Path.Combine(_paths.DataDir, "tailscale-hall-token.txt"));
