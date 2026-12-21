@@ -280,28 +280,61 @@ public partial class MainWindow : Window
         ShowStationChat(missing);
     }
 
-    private void FixHermes_Click(object sender, RoutedEventArgs e)
+    // V34: tích hợp AI Local — nút trong Hub tự bật Hermes/n8n, chờ cổng 60 giây,
+    // đăng ký lịch giám sát 5 phút; không tải/giải nén gói rời nữa.
+    private bool _aiLocalStarting;
+    private async void FixHermes_Click(object sender, RoutedEventArgs e)
     {
-        var roots = new[]
+        if (_aiLocalStarting) { StatusText.Text = "Đang bật Hermes/n8n, chờ kiểm cổng xong đã, Cậu ạ."; return; }
+        _aiLocalStarting = true;
+        try
         {
-            AppContext.BaseDirectory,
-            Directory.GetCurrentDirectory(),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"),
-        };
-        foreach (var root in roots)
-        {
-            foreach (var rel in new[] { @"bat-api-hermes\BAM-DUP-BAT-API-HERMES.bat", @"goi\bat-api-hermes\BAM-DUP-BAT-API-HERMES.bat" })
+            var script = AiLocalLauncher.EnsureFiles(_paths.DataDir);
+            StatusText.Text = "Đang ghi .env API Hermes + bật gateway (8642) + Docker/n8n (5678) ngay trong Hub…";
+            _settings = HubSettings.Load(_paths.SettingsFile);
+            var key = AiLocalLauncher.EnsureHermesEnv(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), _settings.HermesApiKey);
+            _settings.HermesApiKey = key;
+            _settings.HermesApiUrl = "http://127.0.0.1:8642/v1/chat/completions";
+            _settings.Save(_paths.SettingsFile);
+            RunHidden("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -Command \"{AiLocalLauncher.HermesRestartCommand()}\"");
+            RunHidden("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -Command \"{AiLocalLauncher.N8nStartCommand()}\"");
+            RunHidden("schtasks.exe", AiLocalLauncher.SchtasksArgs(script));
+            var deadline = DateTime.UtcNow.AddSeconds(AiLocalLauncher.WaitSeconds);
+            while (true)
             {
-                var bat = Path.Combine(root, rel);
-                if (!File.Exists(bat)) continue;
-                try { Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{bat}\"") { UseShellExecute = true }); }
-                catch (Exception ex) { StatusText.Text = $"Không chạy được gói bật API Hermes: {ex.Message}"; return; }
-                StatusText.Text = "Đã chạy gói bật API Hermes 1 chạm — chờ báo cổng 8642 đạt rồi bấm Local nhắn thử.";
-                return;
+                var hermes = await PortChecker.IsOpenAsync(AiLocal.Host, AiLocalLauncher.HermesPort);
+                var n8n = await PortChecker.IsOpenAsync(AiLocal.Host, AiLocalLauncher.N8nPort);
+                _hermesPortOpen = hermes; _localPortOpen = n8n;
+                var line = AiLocalLauncher.StatusLine(hermes, n8n);
+                LocalPortStatus.Text = line + " — lịch giám sát 5 phút (chuông 15/30/45) đã đăng ký trong Hub.";
+                UpdateRealStatus();
+                if (AiLocalLauncher.AllOpen(hermes, n8n))
+                {
+                    StatusText.Text = $"AI Local đã mở: {line}. Bấm Local nhắn thẳng Hermes, không cần gói rời.";
+                    break;
+                }
+                if (DateTime.UtcNow >= deadline)
+                {
+                    StatusText.Text = $"Chờ 60 giây chưa đủ cổng: {line}. Hermes/Docker có thể còn khởi động — bấm lại nút Bật Hermes/n8n sau ít phút.";
+                    break;
+                }
+                StatusText.Text = $"Đang chờ cổng mở (tối đa 60 giây): {line}…";
+                await Task.Delay(AiLocalLauncher.PollSeconds * 1000);
             }
         }
-        StatusText.Text = "Chưa thấy gói bat-api-hermes cạnh MuseHub.exe — giải nén nguyên gói Hub v15, chạy bat-api-hermes\\BAM-DUP-BAT-API-HERMES.bat 1 lần.";
-        ShowStationChat(AiLocal.Station);
+        catch (Exception ex) { StatusText.Text = $"Không bật được AI Local trong Hub: {ex.Message}"; }
+        finally { _aiLocalStarting = false; }
+    }
+
+    private static void RunHidden(string exe, string args)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(exe, args)
+            { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden });
+        }
+        catch { /* cổng kiểm sau sẽ báo rõ MỞ/ĐÓNG */ }
     }
 
     private void FixUpdate_Click(object sender, RoutedEventArgs e) => Update_Click(sender, e);
@@ -1095,7 +1128,7 @@ public partial class MainWindow : Window
         }
         if (string.IsNullOrWhiteSpace(_settings.HermesApiKey))
         {
-            StatusText.Text = "Chưa có khóa API Hermes trong settings Hub — chạy gói BAM-DUP-BAT-API-HERMES kèm Hub 1 lần (tự sinh khóa, ghi .env + settings, không hiện khóa), rồi gửi lại.";
+            StatusText.Text = "Chưa có khóa API Hermes trong settings Hub — bấm Bật Hermes/n8n trong Hub trước; vẫn thiếu khóa thì kiểm .env Hermes tại máy, rồi gửi lại.";
             return;
         }
         _hermesSending = true;

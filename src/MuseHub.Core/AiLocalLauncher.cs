@@ -1,0 +1,149 @@
+namespace MuseHub.Core;
+
+// V34: tích hợp AI Local vào Hub — nút Bật Hermes/n8n tự chạy logic gói v2
+// (bật Hermes gateway 8642, Docker/n8n 5678, chờ cổng 60 giây, đăng ký lịch
+// giám sát 5 phút chuông 15/30/45), không tải/giải nén gói rời nữa.
+public static class AiLocalLauncher
+{
+    public const int HermesPort = 8642;
+    public const int N8nPort = 5678;
+    public const int WaitSeconds = 60;
+    public const int PollSeconds = 5;
+    public const string TaskName = "AI-Local-Phat-Lenh";
+    public const string ScriptFileName = "phat-lenh-tram.py";
+    public const string StateFileName = "trang-thai-phat-lenh.json";
+
+    public static string Dir(string dataDir) => Path.Combine(dataDir, "ai-local");
+    public static string ScriptPath(string dataDir) => Path.Combine(Dir(dataDir), ScriptFileName);
+    public static string StatePath(string dataDir) => Path.Combine(Dir(dataDir), StateFileName);
+
+    public static string StatusLine(bool hermesOpen, bool n8nOpen) =>
+        $"Hermes {HermesPort}={(hermesOpen ? "MỞ" : "ĐÓNG")} · n8n {N8nPort}={(n8nOpen ? "MỞ" : "ĐÓNG")}";
+
+    public static bool AllOpen(bool hermesOpen, bool n8nOpen) => hermesOpen && n8nOpen;
+
+    // Lệnh PowerShell bật Hermes gateway nếu cổng 8642 chưa nghe (cửa sổ thu nhỏ, giữ chạy nền).
+    public static string HermesStartCommand() =>
+        "if(-not (Get-NetTCPConnection -LocalPort 8642 -State Listen -ErrorAction SilentlyContinue))" +
+        "{ Start-Process hermes -ArgumentList 'gateway' -WindowStyle Minimized }";
+
+    // Gateway đang chạy mà 8642 đóng = API chưa bật trong .env: phải khởi động lại
+    // gateway sau khi ghi .env mới cổng mở. Chỉ chạy khi 8642 đóng.
+    public static string HermesRestartCommand() =>
+        "if(-not (Get-NetTCPConnection -LocalPort 8642 -State Listen -ErrorAction SilentlyContinue))" +
+        "{ try { hermes gateway stop 2>$null } catch {}; Start-Sleep 2;" +
+        " Start-Process hermes -ArgumentList 'gateway' -WindowStyle Minimized }";
+
+    // --- .env Hermes: API_SERVER_ENABLED/KEY/HOST/PORT đúng chuẩn Hermes API Server ---
+    public static string? ParseEnvKey(string? envText)
+    {
+        if (string.IsNullOrEmpty(envText)) return null;
+        foreach (var line in envText.Split('\n'))
+        {
+            var t = line.Trim();
+            if (t.StartsWith("API_SERVER_KEY=", StringComparison.OrdinalIgnoreCase))
+            {
+                var v = t["API_SERVER_KEY=".Length..].Trim().Trim('"', '\'');
+                return v.Length > 0 ? v : null;
+            }
+        }
+        return null;
+    }
+
+    // Giữ mọi dòng khác, thay 4 dòng API_SERVER_*.
+    public static string MergeEnv(string? existing, string key)
+    {
+        var lines = new List<string>();
+        foreach (var line in (existing ?? "").Split('\n'))
+        {
+            var t = line.TrimEnd('\r');
+            var u = t.TrimStart();
+            if (u.StartsWith("API_SERVER_ENABLED=", StringComparison.OrdinalIgnoreCase) ||
+                u.StartsWith("API_SERVER_KEY=", StringComparison.OrdinalIgnoreCase) ||
+                u.StartsWith("API_SERVER_HOST=", StringComparison.OrdinalIgnoreCase) ||
+                u.StartsWith("API_SERVER_PORT=", StringComparison.OrdinalIgnoreCase)) continue;
+            if (t.Trim().Length > 0) lines.Add(t);
+        }
+        lines.Add("API_SERVER_ENABLED=true");
+        lines.Add($"API_SERVER_KEY={key}");
+        lines.Add("API_SERVER_HOST=127.0.0.1");
+        lines.Add("API_SERVER_PORT=8642");
+        return string.Join("\n", lines) + "\n";
+    }
+
+    public static string GenerateKey() =>
+        Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+
+    // Ghi %USERPROFILE%\.hermes\.env (sao lưu .bak-<giờ> trước sửa, không xoá dữ liệu).
+    // Khóa: ưu tiên khóa đã có trong .env, rồi khóa settings Hub, cuối cùng sinh mới.
+    // Trả khóa dùng chung .env + settings để Hub chat thẳng được ngay.
+    public static string EnsureHermesEnv(string userProfile, string? settingsKey)
+    {
+        var dir = Path.Combine(userProfile, ".hermes");
+        Directory.CreateDirectory(dir);
+        var envFile = Path.Combine(dir, ".env");
+        var existing = File.Exists(envFile) ? File.ReadAllText(envFile) : null;
+        var key = ParseEnvKey(existing)
+                  ?? (string.IsNullOrWhiteSpace(settingsKey) ? GenerateKey() : settingsKey.Trim());
+        var merged = MergeEnv(existing, key);
+        if (!string.Equals(existing, merged, StringComparison.Ordinal))
+        {
+            if (existing is not null)
+                File.Copy(envFile, envFile + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), overwrite: true);
+            File.WriteAllText(envFile, merged);
+        }
+        return key;
+    }
+
+    // Lệnh PowerShell bật Docker Desktop + container n8n nếu cổng 5678 chưa nghe.
+    public static string N8nStartCommand() =>
+        "if(-not (Get-NetTCPConnection -LocalPort 5678 -State Listen -ErrorAction SilentlyContinue))" +
+        "{ Start-Process 'C:\\Program Files\\Docker\\Docker\\Docker Desktop.exe' -ErrorAction SilentlyContinue;" +
+        " Start-Sleep 10; docker start n8n 2>$null }";
+
+    // Đăng ký lịch giám sát 5 phút chạy script cơ học 0 Bee (chuông 15/30/45 trong script).
+    public static string SchtasksArgs(string scriptPath) =>
+        $"/Create /TN \"{TaskName}\" /TR \"python \\\"{scriptPath}\\\"\" /SC MINUTE /MO 5 /F";
+
+    // Script giám sát nhúng trong exe, Hub tự ghi ra data\ai-local khi bấm nút.
+    public const string MonitorScript = """
+        #!/usr/bin/env python3
+        # AI Local phat lenh tram tu dong - co hoc 0 Bee (nhung trong Muse Hub v34)
+        import json,pathlib,datetime,socket
+        BASE=pathlib.Path(__file__).parent
+        STATE=BASE/"trang-thai-phat-lenh.json"
+        def now(): return datetime.datetime.now().isoformat(timespec="seconds")
+        def load():
+            try: return json.loads(STATE.read_text(encoding="utf-8"))
+            except Exception: return {"lenh":[]}
+        def save(s): STATE.write_text(json.dumps(s,ensure_ascii=False,indent=2),encoding="utf-8")
+        def check_port(port):
+            s=socket.socket(); s.settimeout(2)
+            try: return s.connect_ex(("127.0.0.1",port))==0
+            finally: s.close()
+        def main():
+            s=load()
+            print(f"[{now()}] Hermes 8642={'MO' if check_port(8642) else 'DONG'} n8n 5678={'MO' if check_port(5678) else 'DONG'}")
+            for l in s.get("lenh",[]):
+                age=(datetime.datetime.now()-datetime.datetime.fromisoformat(l["gui"])).total_seconds()/60
+                if l["trang_thai"]=="cho CLAIM" and age>=15 and not l.get("nhac15"):
+                    l["nhac15"]=now(); print(f"CHUONG 15: {l['id']} @{l['tram']} chua CLAIM")
+                if l["trang_thai"]=="cho CLAIM" and age>=30 and not l.get("truot30"):
+                    l["truot30"]=now(); l["trang_thai"]="truot du phong"; print(f"CHUONG 30: {l['id']} truot du phong")
+                if age>=45 and l["trang_thai"] not in ("xong","huy"):
+                    l["trang_thai"]="huy"; print(f"CHUONG 45: {l['id']} tu huy bao Quan gia")
+            save(s)
+        if __name__=="__main__": main()
+        """;
+
+    public const string InitialState = "{\n  \"lenh\": []\n}\n";
+
+    // Ghi script + trạng thái vào data\ai-local (không ghi đè trạng thái đã có).
+    public static string EnsureFiles(string dataDir)
+    {
+        Directory.CreateDirectory(Dir(dataDir));
+        File.WriteAllText(ScriptPath(dataDir), MonitorScript);
+        if (!File.Exists(StatePath(dataDir))) File.WriteAllText(StatePath(dataDir), InitialState);
+        return ScriptPath(dataDir);
+    }
+}

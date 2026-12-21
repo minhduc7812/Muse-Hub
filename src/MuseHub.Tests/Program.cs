@@ -280,7 +280,7 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v32 phiên bản hiện tại 33.0.0", Updater.CurrentVersion == "33.0.0");
+    Check("v34 phiên bản hiện tại 34.0.0", Updater.CurrentVersion == "34.0.0");
     Check("v21 mới hơn v20", Updater.IsNewer("v21.0.0", "20.0.0"));
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
@@ -523,7 +523,7 @@ Check("v24 AutoMode mặc định bật + lưu/đọc settings", new HubSettings
 var setFile24 = Path.Combine(tmp, "settings24.json");
 new HubSettings { AutoMode = false, LibraryRoot = "D:/thu-vien" }.Save(setFile24);
 Check("v24 AutoMode tắt lưu bền không mất LibraryRoot", !HubSettings.Load(setFile24).AutoMode && HubSettings.Load(setFile24).LibraryRoot == "D:/thu-vien");
-Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("33.0.0") && !Updater.IsNewer("32.0.0") && Updater.IsNewer("33.0.1"));
+Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("34.0.0") && !Updater.IsNewer("33.0.0") && Updater.IsNewer("34.0.1"));
 
 
 // V25 QA/QS tự thêm + sảnh + hồ sơ
@@ -617,6 +617,32 @@ Check("v33 chỉ trạm thật mới chuyển tiếp", TwoWayChannel.IsRelayable
 var twRestored = TwoWayChannelState.Deserialize(tw.Serialize());
 Check("v33 baseline bền qua tắt mở Hub", twRestored.HasBaseline("Ember") && twRestored.Baselines["Ember"].Contains("tin cũ Ember"));
 Check("v33 tin sảnh kèm tên trạm", TwoWayChannel.HallMessage("Ember","alo").Sender == "Ember");
+
+// V34 tích hợp AI Local vào Hub
+Check("v34 cổng Hermes/n8n đúng", AiLocalLauncher.HermesPort == 8642 && AiLocalLauncher.N8nPort == 5678 && AiLocalLauncher.WaitSeconds == 60);
+Check("v34 lệnh bật Hermes gateway", AiLocalLauncher.HermesStartCommand().Contains("hermes") && AiLocalLauncher.HermesStartCommand().Contains("gateway") && AiLocalLauncher.HermesStartCommand().Contains("8642"));
+Check("v34 lệnh bật Docker/n8n", AiLocalLauncher.N8nStartCommand().Contains("Docker Desktop.exe") && AiLocalLauncher.N8nStartCommand().Contains("docker start n8n") && AiLocalLauncher.N8nStartCommand().Contains("5678"));
+Check("v34 lịch giám sát 5 phút", AiLocalLauncher.SchtasksArgs(@"C:\data\ai-local\phat-lenh-tram.py").Contains("AI-Local-Phat-Lenh") && AiLocalLauncher.SchtasksArgs("x.py").Contains("/MO 5"));
+Check("v34 script giám sát chuông 15/30/45", AiLocalLauncher.MonitorScript.Contains("CHUONG 15") && AiLocalLauncher.MonitorScript.Contains("CHUONG 30") && AiLocalLauncher.MonitorScript.Contains("CHUONG 45") && AiLocalLauncher.MonitorScript.Contains("8642") && AiLocalLauncher.MonitorScript.Contains("5678"));
+Check("v34 trạng thái cổng rõ MỞ/ĐÓNG", AiLocalLauncher.StatusLine(true,false).Contains("8642=MỞ") && AiLocalLauncher.StatusLine(true,false).Contains("5678=ĐÓNG") && AiLocalLauncher.AllOpen(true,true) && !AiLocalLauncher.AllOpen(true,false));
+var aiTmp = Path.Combine(Path.GetTempPath(), "musehub-v34-" + Guid.NewGuid().ToString("N"));
+var aiScript = AiLocalLauncher.EnsureFiles(aiTmp);
+Check("v34 Hub tự ghi script/trạng thái không gói rời", File.Exists(aiScript) && File.Exists(AiLocalLauncher.StatePath(aiTmp)) && aiScript.Contains("ai-local"));
+File.WriteAllText(AiLocalLauncher.StatePath(aiTmp), "{\"lenh\":[1]}");
+AiLocalLauncher.EnsureFiles(aiTmp);
+Check("v34 không ghi đè trạng thái giám sát cũ", File.ReadAllText(AiLocalLauncher.StatePath(aiTmp)).Contains("[1]"));
+
+Check("v34 .env Hermes đủ API_SERVER_*", AiLocalLauncher.MergeEnv("FOO=1\nAPI_SERVER_ENABLED=false\n", "k123").Contains("API_SERVER_ENABLED=true") && AiLocalLauncher.MergeEnv("", "k123").Contains("API_SERVER_KEY=k123") && AiLocalLauncher.MergeEnv("", "k123").Contains("API_SERVER_HOST=127.0.0.1") && AiLocalLauncher.MergeEnv("", "k123").Contains("API_SERVER_PORT=8642"));
+Check("v34 .env giữ dòng khác bỏ dòng API cũ", AiLocalLauncher.MergeEnv("FOO=1\nAPI_SERVER_PORT=9999\n", "k").Contains("FOO=1") && !AiLocalLauncher.MergeEnv("API_SERVER_PORT=9999\n", "k").Contains("9999"));
+Check("v34 đọc khóa cũ trong .env", AiLocalLauncher.ParseEnvKey("A=1\nAPI_SERVER_KEY=abc123\n") == "abc123" && AiLocalLauncher.ParseEnvKey("A=1") is null);
+Check("v34 khởi động lại gateway khi 8642 đóng", AiLocalLauncher.HermesRestartCommand().Contains("gateway stop") && AiLocalLauncher.HermesRestartCommand().Contains("8642"));
+var envTmp = Path.Combine(Path.GetTempPath(), "musehub-env-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(Path.Combine(envTmp, ".hermes"));
+File.WriteAllText(Path.Combine(envTmp, ".hermes", ".env"), "BEE_KEY=giu-nguyen\n");
+var envKey = AiLocalLauncher.EnsureHermesEnv(envTmp, "khoa-settings");
+var envText = File.ReadAllText(Path.Combine(envTmp, ".hermes", ".env"));
+Check("v34 ghi .env thật giữ khóa settings + dòng cũ + sao lưu", envKey == "khoa-settings" && envText.Contains("API_SERVER_ENABLED=true") && envText.Contains("BEE_KEY=giu-nguyen") && Directory.GetFiles(Path.Combine(envTmp, ".hermes"), ".env.bak-*").Length == 1);
+Check("v34 .env đã đúng không ghi lại/không sao lưu thêm", AiLocalLauncher.EnsureHermesEnv(envTmp, null) == "khoa-settings" && Directory.GetFiles(Path.Combine(envTmp, ".hermes"), ".env.bak-*").Length == 1);
 Console.WriteLine($"KET QUA: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 
