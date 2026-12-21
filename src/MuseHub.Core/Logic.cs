@@ -365,6 +365,16 @@ public sealed class ChatStore(string filePath)
         Save(all);
         return msg;
     }
+
+    /// <summary>V37: thêm tin từ kênh Tailscale giữ nguyên Id, chống trùng.</summary>
+    public bool AppendExisting(ChatMessage msg)
+    {
+        var all = Load();
+        if (all.Any(m => m.Id == msg.Id)) return false;
+        all.Add(msg);
+        Save(all.OrderBy(m => m.Time).ToList());
+        return true;
+    }
 }
 
 public sealed record LibraryGroup(string Name, string? Dir, int Count, IReadOnlyList<string> Files);
@@ -856,7 +866,7 @@ public static class StationStatus
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "36.0.0";
+    public const string CurrentVersion = "37.0.0";
     public const string PlaceholderUrl = "https://github.com/CHUA-DIEN-TEN/muse-hub/releases/latest/download/latest.json";
     public static bool IsPlaceholderUrl(string? url) =>
         string.IsNullOrWhiteSpace(url) || url.Contains("CHUA-DIEN-TEN", StringComparison.OrdinalIgnoreCase);

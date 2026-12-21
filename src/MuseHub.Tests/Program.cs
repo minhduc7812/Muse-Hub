@@ -280,7 +280,7 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v36 phiên bản hiện tại 36.0.0", Updater.CurrentVersion == "36.0.0");
+    Check("v37 phiên bản hiện tại 37.0.0", Updater.CurrentVersion == "37.0.0");
     Check("v21 mới hơn v20", Updater.IsNewer("v21.0.0", "20.0.0"));
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
@@ -523,7 +523,7 @@ Check("v24 AutoMode mặc định bật + lưu/đọc settings", new HubSettings
 var setFile24 = Path.Combine(tmp, "settings24.json");
 new HubSettings { AutoMode = false, LibraryRoot = "D:/thu-vien" }.Save(setFile24);
 Check("v24 AutoMode tắt lưu bền không mất LibraryRoot", !HubSettings.Load(setFile24).AutoMode && HubSettings.Load(setFile24).LibraryRoot == "D:/thu-vien");
-Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("36.0.0") && !Updater.IsNewer("35.0.0") && Updater.IsNewer("36.0.1"));
+Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("37.0.0") && !Updater.IsNewer("36.0.0") && Updater.IsNewer("37.0.1"));
 
 
 // V25 QA/QS tự thêm + sảnh + hồ sơ
@@ -650,7 +650,7 @@ Check("v35 @tatca đủ Beacon/Ember/Milo/Rocky/TTS/Local", new[]{"Beacon","Embe
 Check("v35 TargetsFor @tatca điểm danh đủ trạm hiện hữu", MuseHall.TargetsFor("@tatca alo, trạm điểm danh").Targets.Count == Stations.All.Length && MuseHall.TargetsFor("@tatca alo").Draft == "alo");
 Check("v35 không @ cũng điểm danh mọi trạm", MuseHall.TargetsFor("alo, trạm điểm danh").Targets.Count == Stations.All.Length);
 Check("v35 báo nhận x/y rõ trạm chưa nhận", MuseHall.SummarizeResults(new List<(string,string)>{("Beacon","delivered"),("Ember","login"),("Milo","sent"),("Local","hermes")}).StartsWith("Trạm nhận 3/4; chưa nhận: Ember"));
-Check("v36 phiên bản 36.0.0", Updater.CurrentVersion == "36.0.0");
+Check("v37 phiên bản 37.0.0", Updater.CurrentVersion == "37.0.0");
 // V36 vòng poll thật: baseline cũ -> trả lời mới lượt 1 pending -> lượt 2 nguyên văn lên sảnh -> lượt 3 không trùng
 var tw36 = new TwoWayChannelState();
 tw36.SetBaseline("Ember", new[]{"tin cũ"});
@@ -666,6 +666,50 @@ Check("v36 chống trùng chặn gửi đúp", hs36.TryMarkSent("Ember","alo",no
 hs36.UnmarkSent("Ember","alo");
 Check("v36 gửi hỏng gỡ khóa gửi lại được", hs36.TryMarkSent("Ember","alo",now36));
 Check("v36 verify delivered loại ô soạn", MuseHall.BuildVerifyDeliveredScript("alo").Contains("cloneNode"));
+
+// V37 kênh chung Tailscale
+Check("v37 IP tailscale dải 100.64/10", TailscaleHall.IsTailscaleIp("100.101.2.3") && TailscaleHall.IsTailscaleIp("100.127.0.1") && !TailscaleHall.IsTailscaleIp("100.128.0.1") && !TailscaleHall.IsTailscaleIp("192.168.1.2"));
+Check("v37 bind ưu tiên tailscale, thiếu thì loopback không 0.0.0.0", TailscaleHall.ChooseBindIp(new[]{"192.168.1.2","100.101.2.3"}).ToString()=="100.101.2.3" && TailscaleHall.ChooseBindIp(new[]{"192.168.1.2"}).ToString()=="127.0.0.1");
+Check("v37 mô tả kênh đã mở địa chỉ tailnet", TailscaleHall.Describe("100.101.2.3", true).Contains("http://100.101.2.3:8765/") && TailscaleHall.Describe(null, true).Contains("127.0.0.1"));
+Check("v37 sender/target chuẩn hoá", TailscaleHall.CanonicalSender("@ember".TrimStart('@'))=="Ember" && TailscaleHall.CanonicalSender("dienthoai")=="Điện thoại" && TailscaleHall.CanonicalSender("nguoi-la") is null && TailscaleHall.CanonicalTarget("@tatca")=="@tatca" && TailscaleHall.CanonicalTarget("milo")=="Milo" && TailscaleHall.CanonicalTarget("khongco") is null);
+var post37 = TailscaleHall.ParsePost("{\"sender\":\"Điện thoại\",\"target\":\"@tatca\",\"text\":\"alo, trạm điểm danh\",\"clientId\":\"p1\"}");
+Check("v37 parse POST điện thoại @tatca", post37.Error is null && post37.Sender=="Điện thoại" && post37.Target=="@tatca" && post37.Text.Contains("điểm danh"));
+Check("v37 parse POST lạ bị chặn", TailscaleHall.ParsePost("{\"sender\":\"KeLa\",\"target\":\"@tatca\",\"text\":\"x\"}").Error is not null && TailscaleHall.ParsePost("khong-json").Error is not null);
+var tailStore = new TailscaleHallStore();
+var (tm1, added1) = tailStore.Add("Điện thoại", "@tatca", "alo", clientId: "p1");
+var (tmDup, addedDup) = tailStore.Add("Điện thoại", "@tatca", "alo", clientId: "p1");
+tailStore.Add("Ember", "@Milo", "@Milo ký lô", clientId: "e1");
+tailStore.Add("Milo", "@Ember", "@Ember đã ký", clientId: "m1");
+Check("v37 store chống trùng clientId + seq tăng", added1 && !addedDup && tm1.Seq==tmDup.Seq && tailStore.LatestSeq==3);
+Check("v37 đọc since lọc theo trạm", tailStore.Since(0, "Milo").Count==3 && tailStore.Since(1, "Beacon").Count==0 && tailStore.Since(0).Count==3);
+Check("v37 đồng bộ tin sảnh muse.ai ra tailnet chống trùng", tailStore.AddExisting(new ChatMessage("h1","Beacon","Beacon điểm danh",DateTime.Now,"tram")) && !tailStore.AddExisting(new ChatMessage("h1","Beacon","Beacon điểm danh",DateTime.Now,"tram")));
+var tokenFile37 = Path.Combine(Path.GetTempPath(), "musehub-tail-token-" + Guid.NewGuid().ToString("N") + ".txt");
+var token37 = TailscaleHall.LoadOrCreateToken(tokenFile37);
+Check("v37 khóa kênh sinh/lưu bền tại máy", token37.Length>=16 && TailscaleHall.LoadOrCreateToken(tokenFile37)==token37);
+Check("v37 trang điện thoại gửi/đọc sảnh", TailscaleHall.PhonePageHtml().Contains("Kênh chung Muse Hub") && TailscaleHall.PhonePageHtml().Contains("messages?since="));
+Check("v37 clipboard địa chỉ+khóa+ví dụ POST", TailscaleHall.ClipboardText("100.101.2.3", token37).Contains("100.101.2.3:8765") && TailscaleHall.ClipboardText("100.101.2.3", token37).Contains("X-Hub-Token"));
+// V37 máy chủ kênh chung: bind loopback thật + định tuyến HTTP thật
+// (socket client máy build bị sandbox chặn TCP dotnet; routing/auth/store/
+// callback test trực tiếp, accept loop chạy trên Windows/CI)
+var serverStore = new TailscaleHallStore();
+TailMessage? received37 = null;
+using var server37 = new TailscaleHallServer(serverStore, "khoa-test-37", m => received37 = m);
+server37.Start(System.Net.IPAddress.Loopback, 0);
+Check("v37 server bind loopback cổng thật", server37.Running && server37.BoundPort > 0 && server37.BindIp == "127.0.0.1");
+(string, string, string) Route37(string method, string path, string body = "", string? key = null)
+    => TailscaleHallServer.RouteRequest(serverStore, "khoa-test-37", method, path,
+        key is null ? new() : new() { ["X-Hub-Token"] = key }, body, m => received37 = m);
+var health37 = Route37("GET", "/health");
+Check("v37 server health thật", health37.Item1.Contains("200") && health37.Item3.Contains("muse-hub-tailscale-hall") && health37.Item3.Contains("37.0.0"));
+Check("v37 server thiếu khóa bị 401", Route37("GET", "/messages?since=0").Item1.Contains("401"));
+var postBody37 = Route37("POST", "/messages",
+    "{\"sender\":\"Local\",\"target\":\"@tatca\",\"text\":\"Local điểm danh qua Tailscale\",\"clientId\":\"l1\"}", "khoa-test-37");
+Check("v37 server POST tin tailnet đạt + callback Hub", postBody37.Item1.Contains("200") && postBody37.Item3.Contains("Local điểm danh") && received37?.Sender=="Local");
+var getBody37 = Route37("GET", "/messages?since=0&station=Milo", "", "khoa-test-37");
+Check("v37 server GET since đọc tin sảnh", getBody37.Item3.Contains("Local điểm danh qua Tailscale"));
+Check("v37 server trang điện thoại thật", Route37("GET", "/").Item3.Contains("Kênh chung Muse Hub"));
+server37.Stop();
+Check("v37 server dừng sạch", !server37.Running);
 Console.WriteLine($"KET QUA: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 

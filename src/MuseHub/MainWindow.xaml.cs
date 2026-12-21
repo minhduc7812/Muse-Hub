@@ -51,6 +51,12 @@ public partial class MainWindow : Window
     private string TwoWayFile => Path.Combine(_paths.DataDir, "kenh-2-chieu.json");
     private void SaveTwoWay() { try { _twoWay.Save(TwoWayFile); } catch { } }
     private HubSettings _settings = new();
+    // V37 kênh chung Tailscale: máy chủ tại Hub, điện thoại/Local cùng tailnet
+    // gửi/đọc sảnh; trạm Muse đám mây qua muse.ai chuyển vào cùng sảnh.
+    private readonly TailscaleHallStore _tailStore = new();
+    private TailscaleHallServer? _tailServer;
+    private string _tailToken = "";
+    private string? _tailIp;
 
     public MainWindow()
     {
@@ -86,8 +92,10 @@ public partial class MainWindow : Window
         RefreshSessionStatus();
         Loaded += (_, _) => TryCreateShortcuts(silent: true);
         Activated += (_, _) => RefreshSessionStatus();
-        _refreshTimer.Tick += (_, _) => { RefreshSessionStatus(); _ = PollMuseHallAsync(); }; // V29 kênh chung luôn đọc trả lời trạm đã nhận tin, mỗi 10 giây
+        _refreshTimer.Tick += (_, _) => { RefreshSessionStatus(); SyncHallToTailscale(); _ = PollMuseHallAsync(); }; // V29 kênh chung luôn đọc trả lời trạm đã nhận tin, mỗi 10 giây
         _refreshTimer.Start();
+        Closed += (_, _) => _tailServer?.Dispose();
+        _ = StartTailscaleHallAsync(); // V37 tự mở kênh chung Tailscale khi Hub chạy
         if (_hallAwaiting.Count > 0) _ = PollMuseHallAsync(); // V32 đọc tiếp trả lời lượt chờ trước khi tắt Hub
         _ = CheckForUpdateAsync(); // kiểm bản mới nền khi mở app
     }
@@ -410,6 +418,97 @@ public partial class MainWindow : Window
             catch { return ((string?)null, false); }
         });
         TailscaleStatus.Text = EverClaw.DescribeTailscale(ip, found);
+        await StartTailscaleHallAsync(ip);
+    }
+
+    // V37: mở máy chủ kênh chung chỉ bind IP Tailscale (chưa có: loopback).
+    private async Task StartTailscaleHallAsync(string? knownIp = null)
+    {
+        try
+        {
+            var ip = knownIp;
+            if (ip is null)
+            {
+                ip = await Task.Run(() =>
+                {
+                    try
+                    {
+                        var psi = new ProcessStartInfo("tailscale", "ip -4")
+                        { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+                        using var proc = Process.Start(psi);
+                        if (proc is null) return (string?)null;
+                        var output = proc.StandardOutput.ReadToEnd();
+                        if (!proc.WaitForExit(5000)) { try { proc.Kill(); } catch { } }
+                        return EverClaw.ParseTailscaleIp(output);
+                    }
+                    catch { return (string?)null; }
+                });
+            }
+            _tailIp = ip;
+            _tailToken = TailscaleHall.LoadOrCreateToken(
+                Path.Combine(_paths.DataDir, "tailscale-hall-token.txt"));
+            var bind = TailscaleHall.ChooseBindIp(new[] { ip });
+            _tailServer?.Dispose();
+            _tailServer = new TailscaleHallServer(_tailStore, _tailToken, OnTailscaleMessage);
+            _tailServer.Start(bind, TailscaleHall.Port);
+            SyncHallToTailscale();
+            TailscaleHallStatus.Text = TailscaleHall.Describe(_tailServer.BindIp, true, _tailServer.BoundPort);
+            TailscaleStatus.Text = EverClaw.DescribeTailscale(ip, ip is not null);
+        }
+        catch (Exception ex)
+        {
+            TailscaleHallStatus.Text = $"Kênh chung Tailscale: CHƯA MỞ — {ex.Message}. Cổng {TailscaleHall.Port} có thể đang bị app khác giữ; đóng app đó rồi bấm Bật kênh chung Tailscale.";
+        }
+    }
+
+    private void TailscaleHall_Click(object sender, RoutedEventArgs e) => _ = StartTailscaleHallAsync();
+
+    private void CopyTailscaleHall_Click(object sender, RoutedEventArgs e)
+    {
+        var ip = _tailServer?.BindIp ?? _tailIp ?? "127.0.0.1";
+        if (_tailToken.Length == 0)
+            _tailToken = TailscaleHall.LoadOrCreateToken(Path.Combine(_paths.DataDir, "tailscale-hall-token.txt"));
+        try
+        {
+            Clipboard.SetText(TailscaleHall.ClipboardText(ip, _tailToken, _tailServer?.BoundPort ?? TailscaleHall.Port));
+            StatusText.Text = "Đã chép địa chỉ + khóa kênh chung Tailscale — dán sang điện thoại/Local cùng tailnet. Không gửi khóa ra ngoài nhà.";
+        }
+        catch (Exception ex) { StatusText.Text = $"Không chép được địa chỉ kênh Tailscale: {ex.Message}"; }
+    }
+
+    // Tin từ điện thoại/Local/trạm tailnet: vào sảnh Hub + chuyển muse.ai đích.
+    private void OnTailscaleMessage(TailMessage msg)
+    {
+        Dispatcher.Invoke(() =>
+        {
+            var kind = msg.Sender is "Cậu" or "Điện thoại" ? "cau" : "tram";
+            var added = new ChatStore(_paths.HallFile).AppendExisting(
+                new ChatMessage("tail-" + msg.Id, msg.Sender, msg.Text, msg.Time, kind));
+            if (!added) return;
+            if (_currentStation is null && !_webViewActive) RenderChat();
+            StatusText.Text = $"Kênh chung Tailscale nhận tin {msg.Sender} -> {msg.Target}.";
+            // Chuyển vào muse.ai trạm đích, trừ chính trạm gửi (chống vòng).
+            var targets = msg.Target == "@tatca"
+                ? MuseHall.RollCallTargets().Where(n => n != msg.Sender).ToList()
+                : new List<string> { msg.Target }.Where(n => n != msg.Sender).ToList();
+            if (targets.Count == 0) return;
+            var mentions = string.Join(" ", targets.Select(n => "@" + n));
+            var draft = msg.Sender is "Cậu" or "Điện thoại"
+                ? msg.Text
+                : $"[Kênh chung Tailscale] {msg.Sender} -> {msg.Target}: {msg.Text}";
+            _ = SendHallDirectAsync($"{mentions} {draft}", alreadySaved: false);
+        });
+    }
+
+    // Tin sảnh Hub + trả lời muse.ai đồng bộ ra kênh Tailscale cho tailnet đọc.
+    private void SyncHallToTailscale()
+    {
+        try
+        {
+            foreach (var m in new ChatStore(_paths.HallFile).Load().TakeLast(100))
+                _tailStore.AddExisting(m);
+        }
+        catch { }
     }
 
     private void RefreshStatus_Click(object sender, RoutedEventArgs e)
@@ -566,7 +665,7 @@ public partial class MainWindow : Window
         _currentStation = null;
         UpdateProfileCard();
         ChatTitle.Text = "Kênh chung — mọi trạm hiện hữu";
-        ChatSubtitle.Text = "Kênh chung thẳng qua muse.ai từng trạm hiện hữu, không qua Telegram: @tatca = mọi trạm, @têntrạm = 1 trạm, không @ = @tatca. Hub tự điền + tự bấm gửi, kiểm ô soạn đã trống, trả lời mới hiện về đây mỗi 10 giây.";
+        ChatSubtitle.Text = "Kênh chung qua Tailscale (điện thoại/Local cùng tailnet) + thẳng muse.ai từng trạm hiện hữu, không qua Telegram: @tatca = mọi trạm, @têntrạm = 1 trạm, không @ = @tatca. Hub tự điền + tự bấm gửi, kiểm ô soạn đã trống, trả lời mới hiện về đây mỗi 10 giây.";
         UpdateStationStatusPanel();
         ShowLocalChat();
         RenderChat();
@@ -854,6 +953,7 @@ public partial class MainWindow : Window
 
     private void RenderChat()
     {
+        SyncHallToTailscale(); // V37 tin sảnh mới ra kênh Tailscale ngay
         ChatPanel.Children.Clear();
         var messages = CurrentStore().Load();
         if (messages.Count == 0)
