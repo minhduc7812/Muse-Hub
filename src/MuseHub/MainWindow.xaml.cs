@@ -421,6 +421,87 @@ public partial class MainWindow : Window
         await StartTailscaleHallAsync(ip);
     }
 
+
+    // V38: Hub tự cài/đăng nhập Tailscale máy văn phòng. Cậu chỉ bấm Yes
+    // (UAC) + chọn Google minhduc7812@gmail.com; Hub chờ IP 100.x.
+    private bool _tailscaleSetupRunning;
+    private async void TailscaleSetup_Click(object sender, RoutedEventArgs e)
+    {
+        if (_tailscaleSetupRunning) { TailscaleStatus.Text = "Tailscale: đang cài/đăng nhập, chờ Hub báo IP 100.x…"; return; }
+        _tailscaleSetupRunning = true;
+        try
+        {
+            string? Ip() => RunTailscaleIp();
+            var ip = await Task.Run(Ip);
+            var installed = TailscaleSetup.IsInstalled(File.Exists,
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles));
+            var state = TailscaleSetup.Decide(installed, ip);
+            TailscaleStatus.Text = TailscaleSetup.Describe(state, ip);
+            if (state == TailscaleSetup.State.Connected) { await StartTailscaleHallAsync(ip); return; }
+            if (state == TailscaleSetup.State.NotInstalled)
+            {
+                TailscaleStatus.Text = "Tailscale: Hub đang tải bộ cài chính thức pkgs.tailscale.com…";
+                Directory.CreateDirectory(_paths.DataDir);
+                var installer = Path.Combine(_paths.DataDir, TailscaleSetup.InstallerFileName);
+                using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) })
+                {
+                    var bytes = await http.GetByteArrayAsync(TailscaleSetup.OfficialInstallerUrl);
+                    if (!TailscaleSetup.InstallerLooksValid(bytes.LongLength))
+                        throw new InvalidOperationException($"Bộ cài tải về quá nhỏ ({bytes.LongLength} byte), không chạy.");
+                    await File.WriteAllBytesAsync(installer, bytes);
+                }
+                TailscaleStatus.Text = "Tailscale: đang cài — Windows hỏi quyền, Cậu bấm Yes.";
+                var psi = new ProcessStartInfo(installer, TailscaleSetup.InstallerArgs)
+                { UseShellExecute = true, Verb = "runas" };
+                using var proc = Process.Start(psi)
+                    ?? throw new InvalidOperationException("Không mở được bộ cài Tailscale.");
+                await proc.WaitForExitAsync();
+            }
+            var exe = TailscaleSetup.FindExe(File.Exists,
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)) ?? "tailscale";
+            TailscaleStatus.Text = TailscaleSetup.LoginInstruction;
+            StatusText.Text = TailscaleSetup.LoginInstruction;
+            Process.Start(new ProcessStartInfo(exe, TailscaleSetup.UpArgs)
+            { UseShellExecute = false, CreateNoWindow = true });
+            for (var i = 0; i < 60; i++)
+            {
+                await Task.Delay(5000);
+                ip = await Task.Run(Ip);
+                if (ip is not null)
+                {
+                    TailscaleStatus.Text = TailscaleSetup.Describe(TailscaleSetup.State.Connected, ip);
+                    await StartTailscaleHallAsync(ip);
+                    StatusText.Text = $"Tailscale ĐÃ NỐI {ip} — kênh chung Hub mở tại http://{ip}:{TailscaleHall.Port}/";
+                    return;
+                }
+                TailscaleStatus.Text = $"Tailscale: chờ Cậu đăng nhập Google {TailscaleSetup.LoginEmail}… ({(i + 1) * 5}/300 giây)";
+            }
+            TailscaleStatus.Text = $"Tailscale: chưa thấy IP 100.x sau 5 phút — đăng nhập Google {TailscaleSetup.LoginEmail} xong bấm lại nút Cài/Đăng nhập Tailscale.";
+        }
+        catch (Exception ex)
+        {
+            TailscaleStatus.Text = $"Tailscale: CHƯA CÀI/ĐĂNG NHẬP ĐƯỢC — {ex.Message}. Bấm lại nút Cài/Đăng nhập Tailscale máy văn phòng.";
+        }
+        finally { _tailscaleSetupRunning = false; }
+    }
+
+    private static string? RunTailscaleIp()
+    {
+        try
+        {
+            var exe = TailscaleSetup.FindExe(File.Exists,
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)) ?? "tailscale";
+            var psi = new ProcessStartInfo(exe, TailscaleSetup.IpArgs)
+            { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+            using var p = Process.Start(psi);
+            if (p is null) return null;
+            var output = p.StandardOutput.ReadToEnd();
+            if (!p.WaitForExit(5000)) { try { p.Kill(); } catch { } }
+            return EverClaw.ParseTailscaleIp(output);
+        }
+        catch { return null; }
+    }
+
     // V37: mở máy chủ kênh chung chỉ bind IP Tailscale (chưa có: loopback).
     private async Task StartTailscaleHallAsync(string? knownIp = null)
     {

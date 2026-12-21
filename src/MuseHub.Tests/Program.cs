@@ -280,7 +280,7 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v37 phiên bản hiện tại 37.0.0", Updater.CurrentVersion == "37.0.0");
+    Check("v38 phiên bản hiện tại 38.0.0", Updater.CurrentVersion == "38.0.0");
     Check("v21 mới hơn v20", Updater.IsNewer("v21.0.0", "20.0.0"));
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
@@ -523,7 +523,7 @@ Check("v24 AutoMode mặc định bật + lưu/đọc settings", new HubSettings
 var setFile24 = Path.Combine(tmp, "settings24.json");
 new HubSettings { AutoMode = false, LibraryRoot = "D:/thu-vien" }.Save(setFile24);
 Check("v24 AutoMode tắt lưu bền không mất LibraryRoot", !HubSettings.Load(setFile24).AutoMode && HubSettings.Load(setFile24).LibraryRoot == "D:/thu-vien");
-Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("37.0.0") && !Updater.IsNewer("36.0.0") && Updater.IsNewer("37.0.1"));
+Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("38.0.0") && !Updater.IsNewer("37.0.0") && Updater.IsNewer("38.0.1"));
 
 
 // V25 QA/QS tự thêm + sảnh + hồ sơ
@@ -650,7 +650,7 @@ Check("v35 @tatca đủ Beacon/Ember/Milo/Rocky/TTS/Local", new[]{"Beacon","Embe
 Check("v35 TargetsFor @tatca điểm danh đủ trạm hiện hữu", MuseHall.TargetsFor("@tatca alo, trạm điểm danh").Targets.Count == Stations.All.Length && MuseHall.TargetsFor("@tatca alo").Draft == "alo");
 Check("v35 không @ cũng điểm danh mọi trạm", MuseHall.TargetsFor("alo, trạm điểm danh").Targets.Count == Stations.All.Length);
 Check("v35 báo nhận x/y rõ trạm chưa nhận", MuseHall.SummarizeResults(new List<(string,string)>{("Beacon","delivered"),("Ember","login"),("Milo","sent"),("Local","hermes")}).StartsWith("Trạm nhận 3/4; chưa nhận: Ember"));
-Check("v37 phiên bản 37.0.0", Updater.CurrentVersion == "37.0.0");
+Check("v38 phiên bản 38.0.0", Updater.CurrentVersion == "38.0.0");
 // V36 vòng poll thật: baseline cũ -> trả lời mới lượt 1 pending -> lượt 2 nguyên văn lên sảnh -> lượt 3 không trùng
 var tw36 = new TwoWayChannelState();
 tw36.SetBaseline("Ember", new[]{"tin cũ"});
@@ -700,7 +700,7 @@ Check("v37 server bind loopback cổng thật", server37.Running && server37.Bou
     => TailscaleHallServer.RouteRequest(serverStore, "khoa-test-37", method, path,
         key is null ? new() : new() { ["X-Hub-Token"] = key }, body, m => received37 = m);
 var health37 = Route37("GET", "/health");
-Check("v37 server health thật", health37.Item1.Contains("200") && health37.Item3.Contains("muse-hub-tailscale-hall") && health37.Item3.Contains("37.0.0"));
+Check("v37 server health thật", health37.Item1.Contains("200") && health37.Item3.Contains("muse-hub-tailscale-hall") && health37.Item3.Contains("38.0.0"));
 Check("v37 server thiếu khóa bị 401", Route37("GET", "/messages?since=0").Item1.Contains("401"));
 var postBody37 = Route37("POST", "/messages",
     "{\"sender\":\"Local\",\"target\":\"@tatca\",\"text\":\"Local điểm danh qua Tailscale\",\"clientId\":\"l1\"}", "khoa-test-37");
@@ -710,6 +710,17 @@ Check("v37 server GET since đọc tin sảnh", getBody37.Item3.Contains("Local 
 Check("v37 server trang điện thoại thật", Route37("GET", "/").Item3.Contains("Kênh chung Muse Hub"));
 server37.Stop();
 Check("v37 server dừng sạch", !server37.Running);
+
+// V38 cài/đăng nhập Tailscale máy văn phòng
+Check("v38 bộ cài chính thức pkgs.tailscale.com", TailscaleSetup.OfficialInstallerUrl=="https://pkgs.tailscale.com/stable/tailscale-setup-latest.exe");
+Check("v38 đăng nhập Google minhduc7812", TailscaleSetup.LoginEmail=="minhduc7812@gmail.com" && TailscaleSetup.LoginInstruction.Contains("minhduc7812@gmail.com"));
+Check("v38 chưa cài -> NotInstalled", TailscaleSetup.Decide(false,null)==TailscaleSetup.State.NotInstalled);
+Check("v38 đã cài chưa IP -> NeedsLogin", TailscaleSetup.Decide(true,null)==TailscaleSetup.State.NeedsLogin);
+Check("v38 có IP 100.x -> Connected báo IP", TailscaleSetup.Decide(true,"100.101.2.3")==TailscaleSetup.State.Connected && TailscaleSetup.Describe(TailscaleSetup.State.Connected,"100.101.2.3").Contains("100.101.2.3"));
+Check("v38 tìm exe Program Files", TailscaleSetup.FindExe(p=>p.Contains("Program Files")&&p.EndsWith("tailscale.exe"),@"C:\Program Files") is not null && TailscaleSetup.IsInstalled(p=>p.EndsWith("tailscale.exe"),@"C:\Program Files"));
+Check("v38 chưa cài không bịa exe", TailscaleSetup.FindExe(_=>false,@"C:\Program Files") is null && !TailscaleSetup.IsInstalled(_=>false,@"C:\Program Files"));
+Check("v38 lệnh up hostname + ip -4", TailscaleSetup.UpArgs.Contains("up --hostname=muse-hub-van-phong") && TailscaleSetup.IpArgs=="ip -4" && TailscaleSetup.InstallerArgs=="/S");
+Check("v38 bộ cài quá nhỏ bị chặn", !TailscaleSetup.InstallerLooksValid(1000) && TailscaleSetup.InstallerLooksValid(5_000_000));
 Console.WriteLine($"KET QUA: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 
