@@ -280,7 +280,7 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v32 phiên bản hiện tại 32.0.0", Updater.CurrentVersion == "32.0.0");
+    Check("v32 phiên bản hiện tại 33.0.0", Updater.CurrentVersion == "33.0.0");
     Check("v21 mới hơn v20", Updater.IsNewer("v21.0.0", "20.0.0"));
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
@@ -523,7 +523,7 @@ Check("v24 AutoMode mặc định bật + lưu/đọc settings", new HubSettings
 var setFile24 = Path.Combine(tmp, "settings24.json");
 new HubSettings { AutoMode = false, LibraryRoot = "D:/thu-vien" }.Save(setFile24);
 Check("v24 AutoMode tắt lưu bền không mất LibraryRoot", !HubSettings.Load(setFile24).AutoMode && HubSettings.Load(setFile24).LibraryRoot == "D:/thu-vien");
-Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("32.0.0") && !Updater.IsNewer("31.0.0") && Updater.IsNewer("32.0.1"));
+Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("33.0.0") && !Updater.IsNewer("32.0.0") && Updater.IsNewer("33.0.1"));
 
 
 // V25 QA/QS tự thêm + sảnh + hồ sơ
@@ -600,6 +600,23 @@ Check("v32 script đọc loại tin user/composer/nav", MuseHall.BuildReadScript
 Check("v32 tóm tắt trạm nhận/lỗi rõ", MuseHall.SummarizeResults(new[]{("Ember","delivered"),("Milo","login"),("Rocky","duplicate")}).Contains("Trạm nhận 1/3") && MuseHall.SummarizeResults(new[]{("Ember","delivered"),("Milo","login")}).Contains("chưa nhận: Milo"));
 Check("v32 mô tả delivered/duplicate/timeout", MuseHall.DescribeResults(new[]{("Ember","delivered")}).Contains("ĐÃ NHẬN") && MuseHall.DescribeResults(new[]{("Ember","duplicate")}).Contains("chống trùng") && MuseHall.DescribeResults(new[]{("Ember","timeout")}).Contains("30 PHÚT"));
 Check("v32 sảnh @tatca gồm trạm tự thêm", MuseHall.TargetsFor("@tatca alo").Targets.Contains("Quan"));
+
+// V33 nối 2 chiều kênh riêng trạm vào kênh chung
+var tw = new TwoWayChannelState();
+tw.SetBaseline("Ember", new[]{"tin cũ Ember"});
+Check("v33 tin riêng mới lượt đầu giữ ổn định", tw.FreshStable("Ember", new[]{"tin cũ Ember","alo sảnh"}, Array.Empty<ChatMessage>()).Count == 0);
+Check("v33 tin riêng mới nguyên văn lượt 2 hiện sảnh", tw.FreshStable("Ember", new[]{"tin cũ Ember","alo sảnh"}, Array.Empty<ChatMessage>()).Contains("alo sảnh"));
+Check("v33 tin cũ baseline không tràn sảnh", tw.FreshStable("Ember", new[]{"tin cũ Ember"}, Array.Empty<ChatMessage>()).Count == 0);
+Check("v33 trạm @ trạm khác đích chuyển tiếp", TwoWayChannel.RelayTargets("Ember", "@milo ký lô này").SequenceEqual(new[]{"Milo"}));
+Check("v33 không chuyển cho chính trạm gửi", TwoWayChannel.RelayTargets("Ember", "@ember tự nói").Count == 0);
+Check("v33 @tatca chuyển mọi trạm trừ nguồn", TwoWayChannel.RelayTargets("Ember", "@tatca báo cáo").Contains("Milo") && !TwoWayChannel.RelayTargets("Ember", "@tatca báo cáo").Contains("Ember"));
+Check("v33 @ không phân biệt hoa thường/dấu", TwoWayChannel.RelayTargets("Quan", "@EMBER @Milo việc").SequenceEqual(new[]{"Ember","Milo"}));
+Check("v33 tin chuyển ghi nguồn đích", TwoWayChannel.RelayDraft("Ember","Milo","ký lô").Contains("Ember -> @Milo") && TwoWayChannel.RelayDraft("Ember","Milo","ký lô").Contains("@Ember"));
+Check("v33 chống vòng chuyển trùng 10 phút", tw.TryMarkRelay("Ember","Milo","ký lô",t0) && !tw.TryMarkRelay("Ember","Milo","ký lô",t0.AddMinutes(5)) && tw.TryMarkRelay("Ember","Milo","ký lô",t0.AddMinutes(11)));
+Check("v33 chỉ trạm thật mới chuyển tiếp", TwoWayChannel.IsRelayableSender("Ember") && !TwoWayChannel.IsRelayableSender("Hub") && !TwoWayChannel.IsRelayableSender("Cậu"));
+var twRestored = TwoWayChannelState.Deserialize(tw.Serialize());
+Check("v33 baseline bền qua tắt mở Hub", twRestored.HasBaseline("Ember") && twRestored.Baselines["Ember"].Contains("tin cũ Ember"));
+Check("v33 tin sảnh kèm tên trạm", TwoWayChannel.HallMessage("Ember","alo").Sender == "Ember");
 Console.WriteLine($"KET QUA: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 

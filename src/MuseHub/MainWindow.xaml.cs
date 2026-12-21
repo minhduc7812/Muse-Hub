@@ -46,6 +46,10 @@ public partial class MainWindow : Window
     private HallChannelState _hallState = new();
     private string HallStateFile => Path.Combine(_paths.DataDir, "kenh-hub.json");
     private void SaveHallState() { try { _hallState.Save(HallStateFile); } catch { } }
+    // V33: trạng thái kênh 2 chiều bền — baseline tin riêng từng trạm + khóa chuyển tiếp.
+    private TwoWayChannelState _twoWay = new();
+    private string TwoWayFile => Path.Combine(_paths.DataDir, "kenh-2-chieu.json");
+    private void SaveTwoWay() { try { _twoWay.Save(TwoWayFile); } catch { } }
     private HubSettings _settings = new();
 
     public MainWindow()
@@ -61,6 +65,7 @@ public partial class MainWindow : Window
         try { legacyCleared = CookieCleaner.ClearLegacyOnce(_paths.Root); } catch { }
         Stations.SetCustom(CustomStationStore.Load(_paths.CustomStationsFile));
         _hallState = HallChannelState.Load(HallStateFile);
+        _twoWay = TwoWayChannelState.Load(TwoWayFile);
         foreach (var (station, w) in _hallState.Waiting)
         { _hallAwaiting.Add(station); _hallBaseline[station] = w.Baseline; }
         BuildStationList();
@@ -1003,51 +1008,74 @@ public partial class MainWindow : Window
         finally { _hallSending = false; }
     }
 
-    // Đọc trả lời mới từ khung muse.ai các trạm đã nhận tin sảnh, hiện về sảnh kèm tên trạm.
+    // V33 nối 2 chiều: đọc tin mới khung riêng MỌI trạm đã mở (không chỉ trạm
+    // đang chờ trả lời sảnh) hiện trực tiếp kênh chung; trả lời chứa @tramkhac
+    // được chuyển tiếp trạm->trạm qua sảnh. Lần đầu thấy trạm chỉ lấy baseline.
     private async Task PollMuseHallAsync()
     {
-        if (_hallPolling || _hallAwaiting.Count == 0) return;
+        if (_hallPolling) return;
+        var stations = Stations.All.Select(s => s.Name)
+            .Where(n => n != AiLocal.Station && (_webViewLoaded.Contains(n) || _hallAwaiting.Contains(n)))
+            .ToList();
+        if (stations.Count == 0) return;
         _hallPolling = true;
         try
         {
             var store = new ChatStore(_paths.HallFile);
             var added = 0;
+            var relays = new List<(string From, string Target, string Text)>();
             foreach (var station in _hallState.TakeTimedOut(DateTime.Now))
             {
                 _hallAwaiting.Remove(station);
                 store.Append("Hub", $"{station}: QUÁ 30 PHÚT chưa thấy trả lời qua muse.ai — kiểm khung {station} (đăng nhập/phiên) rồi gửi lại.", "hub");
-                if (_currentStation is null && !_webViewActive) RenderChat();
             }
             SaveHallState();
-            foreach (var station in _hallAwaiting.ToList())
+            foreach (var station in stations)
             {
-                if (station == AiLocal.Station) continue;
                 if (!_webViewCache.Contains(station))
-                    await EnsureStationWebViewAsync(station); // V32 lượt chờ khôi phục sau mở lại Hub
+                    await EnsureStationWebViewAsync(station);
                 var (login, texts) = await ReadStationRepliesAsync(station);
-                if (login) continue;
-                var fresh = MuseHall.DedupeReplies(station, texts,
-                    _hallBaseline.TryGetValue(station, out var b) ? b : null, store.Load());
-                // V32 chỉ hiện trả lời đã ổn định (nguyên văn 2 lượt đọc), tránh bản stream dở.
-                var stable = _hallState.FilterStable(station, fresh.Select(m => m.Text).ToList());
-                SaveHallState();
-                var release = fresh.Where(m => stable.Contains(m.Text)).ToList();
-                if (release.Count == 0) continue;
-                var all = store.Load();
-                all.AddRange(release);
-                store.Save(all.OrderBy(m => m.Time).ToList());
-                _hallBaseline[station] = texts.ToList();
-                if (_hallState.Waiting.TryGetValue(station, out var w)) w.Baseline = texts.ToList();
-                SaveHallState();
-                added += release.Count;
+                if (login || texts.Count == 0) continue;
+                if (!_twoWay.HasBaseline(station) && !_hallAwaiting.Contains(station))
+                { _twoWay.SetBaseline(station, texts); SaveTwoWay(); continue; }
+                if (!_twoWay.HasBaseline(station))
+                    _twoWay.SetBaseline(station, _hallBaseline.GetValueOrDefault(station) ?? new());
+                var stable = _twoWay.FreshStable(station, texts, store.Load());
+                _twoWay.SetBaseline(station, texts);
+                SaveTwoWay();
+                foreach (var text in stable)
+                {
+                    var all = store.Load();
+                    if (all.Any(m => m.Sender == station && m.Text == text)) continue;
+                    all.Add(TwoWayChannel.HallMessage(station, text));
+                    store.Save(all.OrderBy(m => m.Time).ToList());
+                    added++;
+                    if (TwoWayChannel.IsRelayableSender(station))
+                        foreach (var target in TwoWayChannel.RelayTargets(station, text))
+                            if (_twoWay.TryMarkRelay(station, target, text, DateTime.Now))
+                                relays.Add((station, target, text));
+                    SaveTwoWay();
+                }
+                if (stable.Count > 0)
+                {
+                    _hallAwaiting.Remove(station);
+                    _hallState.Waiting.Remove(station); SaveHallState();
+                }
             }
             if (added > 0)
             {
                 if (_currentStation is null && !_webViewActive) RenderChat();
-                StatusText.Text = $"Sảnh chung nhận {added} tin trả lời mới từ trạm qua muse.ai.";
+                StatusText.Text = $"Kênh chung nhận trực tiếp {added} tin mới từ kênh riêng trạm.";
+            }
+            foreach (var (from, target, text) in relays)
+            {
+                var draft = TwoWayChannel.RelayDraft(from, target, text);
+                store.Append("Hub", $"Chuyển tiếp kênh chung: {from} -> @{target}.", "hub");
+                if (_currentStation is null && !_webViewActive) RenderChat();
+                await SendHallDirectAsync($"@{target} {draft}", alreadySaved: false);
             }
         }
-        catch { /* lượt sau đọc lại, chống trùng theo mốc + sảnh */ }
+        catch { /* lượt sau đọc lại, chống trùng baseline + sảnh + khóa chuyển tiếp */ }
         finally { _hallPolling = false; }
     }
 
