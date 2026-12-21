@@ -29,6 +29,7 @@
                     </Grid>
                     <TextBlock x:Name="ProfileName" Text="Chính" FontSize="28" FontWeight="SemiBold"
                                HorizontalAlignment="Center" Foreground="{StaticResource Ink}"/>
+                    <TextBlock x:Name="ProfileMail" Text="minhduc7812@gmail.com" FontSize="13" HorizontalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,2,0,0"/>
                     <TextBlock x:Name="ProfileWorking" Text="○ idle" FontSize="14" HorizontalAlignment="Center"
                                Foreground="{StaticResource Muted}" Margin="0,4,0,14"/>
                     <!-- Hàng nút như ảnh: danh sách / trạng thái thật / phiên -->
@@ -49,10 +50,25 @@
                     <StackPanel x:Name="ScheduledList"/>
                     <Separator Margin="0,14,0,10"/>
                     <Button x:Name="HallButton" Content="Tổng quan — sảnh chung" Click="HallButton_Click"/>
-                    <TextBlock Text="9 TRẠM — bấm đổi thẻ + mở chat riêng" FontSize="11" Foreground="{StaticResource Muted}" Margin="0,8,0,8"/>
+                    <TextBlock x:Name="StationCountText" Text="TRẠM — bấm đổi thẻ + mở chat riêng" FontSize="11" Foreground="{StaticResource Muted}" Margin="0,8,0,8"/>
+                    <Button Content="+ Thêm trạm" Click="AddStation_Click" Background="{StaticResource Accent}" FontSize="15" FontWeight="SemiBold" Padding="0,10" Margin="0,0,0,8"
+                            ToolTip="Thêm trạm mới: nhập tên + mail, trạm hiện ngay danh sách/chat riêng/sảnh @tên"/>
+                    <Border x:Name="AddStationForm" Visibility="Collapsed" BorderBrush="#DDD9CE" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="Thêm trạm mới" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <TextBlock Text="Tên trạm (1 từ, gọi @tên trong sảnh):" FontSize="12" Foreground="{StaticResource Muted}"/>
+                            <TextBox x:Name="NewStationName" Padding="8,6" Margin="0,4,0,8"/>
+                            <TextBlock Text="Mail đăng nhập trạm:" FontSize="12" Foreground="{StaticResource Muted}"/>
+                            <TextBox x:Name="NewStationMail" Padding="8,6" Margin="0,4,0,8"/>
+                            <TextBlock x:Name="AddStationError" TextWrapping="Wrap" Foreground="#B3261E" FontSize="12" Margin="0,0,0,8"/>
+                            <Button Content="Lưu trạm" Click="SaveStation_Click" Background="{StaticResource Accent}"/>
+                            <Button Content="Huỷ" Click="CancelStation_Click"/>
+                        </StackPanel>
+                    </Border>
                     <StackPanel x:Name="StationList"/>
+                    <Button x:Name="DeleteStationButton" Content="Xoá trạm tự thêm đang chọn" Click="DeleteStation_Click" Visibility="Collapsed" Margin="0,4,0,0"/>
                     <Separator Margin="0,10,0,10"/>
-                    <TextBlock Text="Trạng thái thật từng đường (v15)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Trạng thái thật từng đường (v16)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,0,0,6"/>
                     <TextBlock x:Name="HallStatusText" Text="Sảnh muse.ai: đang kiểm phiên từng trạm…" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>
                     <Button Content="Sửa sảnh: đăng nhập trạm chưa có phiên" Click="FixHall_Click" Margin="0,0,0,8"/>
                     <TextBlock x:Name="HermesStatusText" Text="Hermes 8642: đang kiểm cổng tại máy…" TextWrapping="Wrap" FontSize="11" Margin="0,0,0,4"/>

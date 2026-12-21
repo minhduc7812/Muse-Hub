@@ -280,12 +280,12 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v15 phiên bản hiện tại 15.0.0", Updater.CurrentVersion == "15.0.0");
+    Check("v16 phiên bản hiện tại 16.0.0", Updater.CurrentVersion == "16.0.0");
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
     Check("v10 so phiên bản 10.0.1 mới hơn 10.0.0", Updater.IsNewer("10.0.1", "10.0.0"));
-    Check("v15 v16 mới hơn", Updater.IsNewer("v16.0.0"));
-    Check("v15 14.0.0 không mới hơn 15.0.0", !Updater.IsNewer("14.0.0"));
+    Check("v16 v17 mới hơn", Updater.IsNewer("v17.0.0"));
+    Check("v16 15.0.0 không mới hơn 16.0.0", !Updater.IsNewer("15.0.0"));
     Check("v10 9.9.9 không mới hơn 10.0.0", !Updater.IsNewer("9.9.9", "10.0.0"));
     Check("v10 bằng nhau không mới", !Updater.IsNewer("10.0.0", "10.0.0"));
     var sha = Updater.Sha256Hex(System.Text.Encoding.UTF8.GetBytes("muse-hub"));
@@ -417,6 +417,23 @@ try
     Check("v15 idle khi đóng băng chưa phiên", ProfileCard.WorkingLabel("Rocky", StationStatusData.Empty, false).Contains("idle"));
     Check("v15 is working khi đang thức có phiên", ProfileCard.WorkingLabel("Beacon", StationStatusData.Empty, true).Contains("is working"));
     Check("v15 mẫu trạng thái có lich Ember", StationStatus.SampleJson().Contains("\"lich\""));
+
+    // V16 nút Thêm trạm: lưu bền tram-tuy-chinh.json, hiện danh sách/sảnh @tên, xoá được
+    var customFile = Path.Combine(tmp, "data", "tram-tuy-chinh.json");
+    Check("v16 mail Quan tongquan7812", Stations.MailFor("Quan") == "tongquan7812@outlook.com.vn");
+    Check("v16 mail PA2 daominhduc7812", Stations.MailFor("PA2") == "daominhduc7812@gmail.com");
+    Check("v16 Chính đầu danh sách mail minhduc7812", Stations.All[0].Name == "Chính" && Stations.All[0].Role.Contains("minhduc7812@gmail.com"));
+    Check("v16 thêm trạm đạt", CustomStationStore.Add(customFile, "Nova", "nova@example.com") is null);
+    Check("v16 trạm mới hiện danh sách + IsCustom", Stations.All.Any(x => x.Name == "Nova") && Stations.IsCustom("Nova"));
+    Check("v16 sảnh @nova đích danh", MuseHall.TargetsFor("@nova alo").Targets.SequenceEqual(new[] { "Nova" }));
+    Check("v16 @tatca gồm trạm mới", MuseHall.TargetsFor("họp").Targets.Contains("Nova"));
+    Check("v16 lưu bền đọc lại", CustomStationStore.Load(customFile).Any(c => c.Name == "Nova" && c.Mail == "nova@example.com"));
+    Check("v16 trùng tên bị chặn", CustomStationStore.Add(customFile, "nova", "x@example.com") is not null);
+    Check("v16 mail sai bị chặn", Stations.ValidateCustom("Beta", "khong-phai-mail") is not null);
+    Check("v16 tên có khoảng trắng bị chặn", Stations.ValidateCustom("Hai Tu", "a@b.com") is not null);
+    Check("v16 xoá trạm tự thêm", CustomStationStore.Remove(customFile, "Nova") && !Stations.All.Any(x => x.Name == "Nova"));
+    Check("v16 xoá xong file rỗng trạm", CustomStationStore.Load(customFile).Count == 0);
+    Stations.SetCustom(Array.Empty<CustomStation>());
 
 }
 finally

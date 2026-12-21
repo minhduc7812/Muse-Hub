@@ -45,6 +45,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Stations.SetCustom(CustomStationStore.Load(_paths.CustomStationsFile));
         BuildStationList();
         EnsureStatusSample();
         SeedHallIfEmpty();
@@ -65,7 +66,8 @@ public partial class MainWindow : Window
     // ---------- trạm / đăng nhập ----------
     private void BuildStationList()
     {
-        // V15: 9 trạm gọn dưới thẻ hồ sơ — avatar tròn nhỏ + tên + phiên, bấm đổi thẻ/chat.
+        StationList.Children.Clear(); _sessionLabels.Clear();
+        StationCountText.Text = $"{Stations.All.Length} TRẠM — bấm đổi thẻ + mở chat riêng";
         foreach (var s in Stations.All)
         {
             var name = s.Name;
@@ -85,6 +87,8 @@ public partial class MainWindow : Window
             Grid.SetColumn(avatar, 0); row.Children.Add(avatar);
             var texts = new StackPanel { Margin = new Thickness(8, 0, 0, 0) };
             texts.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, FontSize = 14 });
+            var mail = Stations.MailFor(name);
+            if (mail.Length > 0) texts.Children.Add(new TextBlock { Text = mail, Foreground = Brushes.Gray, FontSize = 11 });
             var session = new TextBlock { Text = "○ Chưa đăng nhập", Foreground = Brushes.Gray, FontSize = 11 };
             _sessionLabels[name] = session;
             texts.Children.Add(session);
@@ -103,6 +107,9 @@ public partial class MainWindow : Window
         if (_cardStation == AiLocal.Station && _hermesPortOpen == true) has = true;
         ProfileAvatar.Text = ProfileCard.AvatarInitial(_cardStation);
         ProfileName.Text = _cardStation;
+        ProfileMail.Text = Stations.MailFor(_cardStation);
+        DeleteStationButton.Visibility = Stations.IsCustom(_cardStation) ? Visibility.Visible : Visibility.Collapsed;
+        DeleteStationButton.Visibility = Stations.IsCustom(_cardStation) ? Visibility.Visible : Visibility.Collapsed;
         ProfileWorking.Text = ProfileCard.WorkingLabel(_cardStation, data, has);
         ScheduledHeader.Text = ProfileCard.ScheduledHeader(data);
         ScheduledList.Children.Clear();
@@ -125,6 +132,36 @@ public partial class MainWindow : Window
 
     private void EditProfile_Click(object sender, RoutedEventArgs e) => OpenDataDir_Click(sender, e);
     private void ProfileLogin_Click(object sender, RoutedEventArgs e) => ShowStationChat(_cardStation);
+
+    // V16 nút Thêm trạm: form tên + mail, lưu bền, hiện ngay, xoá được trạm tự thêm.
+    private void AddStation_Click(object sender, RoutedEventArgs e)
+    {
+        AddStationForm.Visibility = Visibility.Visible; AddStationError.Text = "";
+        NewStationName.Focus();
+    }
+    private void CancelStation_Click(object sender, RoutedEventArgs e) => AddStationForm.Visibility = Visibility.Collapsed;
+    private void SaveStation_Click(object sender, RoutedEventArgs e)
+    {
+        var err = CustomStationStore.Add(_paths.CustomStationsFile, NewStationName.Text, NewStationMail.Text);
+        if (err is not null) { AddStationError.Text = err; return; }
+        var name = NewStationName.Text.Trim();
+        AddStationForm.Visibility = Visibility.Collapsed;
+        NewStationName.Text = ""; NewStationMail.Text = "";
+        BuildStationList(); RefreshSessionStatus();
+        StatusText.Text = $"Đã thêm trạm {name} — đăng nhập mail {Stations.Custom.First(c => c.Name == name).Mail}, sảnh gọi @{name}.";
+        ShowStationChat(name);
+    }
+    private void DeleteStation_Click(object sender, RoutedEventArgs e)
+    {
+        if (!Stations.IsCustom(_cardStation)) return;
+        var name = _cardStation;
+        if (MessageBox.Show($"Xoá trạm tự thêm {name} khỏi Hub? Hồ sơ đăng nhập/chat tại máy giữ nguyên.",
+                "Muse Hub", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        CustomStationStore.Remove(_paths.CustomStationsFile, name);
+        _cardStation = "Chính"; _currentStation = null;
+        BuildStationList(); ShowHall(); RefreshSessionStatus();
+        StatusText.Text = $"Đã xoá trạm {name} khỏi danh sách Hub.";
+    }
 
     private void RefreshSessionStatus()
     {

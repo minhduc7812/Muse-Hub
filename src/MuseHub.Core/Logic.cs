@@ -6,17 +6,54 @@ using System.Text.RegularExpressions;
 
 namespace MuseHub.Core;
 
+public sealed record CustomStation(string Name, string Mail);
+
 public static class Stations
 {
-    public static readonly (string Name, string Role, string State)[] All =
+    // V16: trạm Cậu tự thêm bằng nút Thêm trạm, nạp từ data/tram-tuy-chinh.json.
+    private static readonly List<CustomStation> _custom = new();
+    public static IReadOnlyList<CustomStation> Custom => _custom;
+    public static bool IsCustom(string? name) => name is not null && _custom.Any(c => c.Name == name);
+    /// <summary>Mail đăng nhập trạm hiện dưới tên: Chính/Quan/PA2 chốt 21/12, trạm tự thêm theo form.</summary>
+    public static string MailFor(string? name) => name switch
+    {
+        "Chính" => "minhduc7812@gmail.com",
+        "Quan" => "tongquan7812@outlook.com.vn",
+        "PA2" => "daominhduc7812@gmail.com",
+        "TTS" => "daoduc7812@gmail.com",
+        "Beacon" => "ducdao7812@outlook.com.vn",
+        "Ember" => "minhduc.anhhao78@outlook.com.vn",
+        "Milo" => "minhducdao7812@outlook.com.vn",
+        _ => _custom.FirstOrDefault(c => c.Name == name)?.Mail ?? "",
+    };
+    public static void SetCustom(IEnumerable<CustomStation> custom)
+    {
+        _custom.Clear();
+        foreach (var c in custom ?? Array.Empty<CustomStation>())
+            if (ValidateCustom(c.Name, c.Mail) is null && Canonical(c.Name) is null) _custom.Add(c);
+    }
+    /// <summary>Kiểm tên/mail trạm mới: null = đạt, ngược lại lý do lỗi hiện cho Cậu.</summary>
+    public static string? ValidateCustom(string? name, string? mail)
+    {
+        var n = (name ?? "").Trim();
+        if (n.Length == 0) return "Chưa nhập tên trạm.";
+        if (n.Any(char.IsWhiteSpace) || n.Contains('@')) return "Tên trạm 1 từ, không khoảng trắng/@ để gọi @tên trong sảnh.";
+        if (Canonical(n) is not null) return $"Đã có trạm {Canonical(n)} rồi.";
+        var m = (mail ?? "").Trim();
+        if (!Regex.IsMatch(m, @"^[^@\s]+@[^@\s]+\.[^@\s]+$")) return "Mail chưa đúng dạng ten@domain.";
+        return null;
+    }
+    public static (string Name, string Role, string State)[] All =>
+        Defaults.Concat(_custom.Select(c => (c.Name, $"Trạm tự thêm · {c.Mail}", "Cần đăng nhập"))).ToArray();
+    private static readonly (string Name, string Role, string State)[] Defaults =
     {
         ("Chính", "Trạm chính · minhduc7812@gmail.com", "Cần đăng nhập"),
-        ("Quan", "Điều phối · báo cáo", "Đang thức"),
+        ("Quan", "Điều phối · báo cáo · tongquan7812@outlook.com.vn", "Đang thức"),
         ("Beacon", "Dịch Mao Sơn Quỷ Vương", "Đang thức"),
         ("Ember", "Tải nguồn · dịch Âm Gian", "Đang thức"),
         ("Milo", "Ghế ký", "Đang thức"),
         ("Rocky", "Build TTVH", "Đóng băng"),
-        ("PA2", "PA2 · Video nằm trong tài khoản này", "Đóng băng"),
+        ("PA2", "PA2 · Video · daominhduc7812@gmail.com", "Đóng băng"),
         ("TTS", "Giọng đọc", "Cần đăng nhập"),
         ("Local", "AI Local · Hermes/n8n", "Đang thức"),
     };
@@ -53,8 +90,55 @@ public sealed class HubPaths(string root)
         return Path.Combine(DataDir, $"chat-{station.ToLowerInvariant()}.json");
     }
     public string SettingsFile => Path.Combine(DataDir, "settings.json");
+    public string CustomStationsFile => Path.Combine(DataDir, "tram-tuy-chinh.json");
     public string DefaultLibrary => Path.Combine(Root, "library");
 }
+
+
+/// <summary>V16 lưu bền trạm tự thêm: data/tram-tuy-chinh.json [{name, mail}].</summary>
+public static class CustomStationStore
+{
+    public static List<CustomStation> Load(string file)
+    {
+        try
+        {
+            if (!File.Exists(file)) return new();
+            using var doc = JsonDocument.Parse(File.ReadAllText(file));
+            var list = new List<CustomStation>();
+            foreach (var el in doc.RootElement.EnumerateArray())
+            {
+                var name = el.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+                var mail = el.TryGetProperty("mail", out var m) ? m.GetString() ?? "" : "";
+                list.Add(new CustomStation(name.Trim(), mail.Trim()));
+            }
+            return list;
+        }
+        catch { return new(); }
+    }
+    public static void Save(string file, IEnumerable<CustomStation> custom)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var json = JsonSerializer.Serialize(custom.Select(c => new { name = c.Name, mail = c.Mail }),
+            new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        File.WriteAllText(file, json);
+    }
+    public static string? Add(string file, string name, string mail)
+    {
+        Stations.SetCustom(Load(file));
+        var err = Stations.ValidateCustom(name, mail);
+        if (err is not null) return err;
+        var list = Load(file); list.Add(new CustomStation(name.Trim(), mail.Trim()));
+        Save(file, list); Stations.SetCustom(list); return null;
+    }
+    public static bool Remove(string file, string name)
+    {
+        var list = Load(file);
+        var kept = list.Where(c => c.Name != name).ToList();
+        if (kept.Count == list.Count) return false;
+        Save(file, kept); Stations.SetCustom(kept); return true;
+    }
+}
+
 
 public static class SessionChecker
 {
@@ -694,7 +778,7 @@ public static class StationStatus
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "15.0.0";
+    public const string CurrentVersion = "16.0.0";
     public const string PlaceholderUrl = "https://github.com/CHUA-DIEN-TEN/muse-hub/releases/latest/download/latest.json";
     public static bool IsPlaceholderUrl(string? url) =>
         string.IsNullOrWhiteSpace(url) || url.Contains("CHUA-DIEN-TEN", StringComparison.OrdinalIgnoreCase);
