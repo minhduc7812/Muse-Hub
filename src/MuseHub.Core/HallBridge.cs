@@ -122,7 +122,8 @@ public sealed class HallBridgeCoordinator(IStationChatDriver driver,
 /// <summary>Driver thật: hồ sơ ShardBrowser + CDP (Runtime.evaluate).
 /// Chưa cài/chưa có CDP: Received=false kèm lý do, không giả lập.</summary>
 public sealed class CdpStationChatDriver(ShardBrowserClient shard,
-    Func<string, string?>? proxyOf = null) : IStationChatDriver
+    Func<string, string?>? proxyOf = null,
+    Action? bringHubToFront = null) : IStationChatDriver
 {
     private readonly Dictionary<string, string> _cdpByStation = new();
     /// <summary>Ghi chú thu nhỏ cửa sổ lần mở gần nhất, hiện ở dòng trạng thái.</summary>
@@ -135,8 +136,10 @@ public sealed class CdpStationChatDriver(ShardBrowserClient shard,
         var ws = await ResolveCdpAsync(station, ct);
         if (ws is null)
             return new(false, "chưa nối ShardBrowser/hồ sơ chưa mở có CDP; bấm Mở hồ sơ trạm kiểm đăng nhập rồi thử lại");
+        await KeepProfileBehindAsync(ws, ct);
         var js = ComposerScript.FillAndSend(text);
         var result = await CdpEvalAsync(ws, js, ct);
+        await KeepProfileBehindAsync(ws, ct);
         return result is "sent"
             ? new(true, $"đã tự điền + tự gửi vào khung muse.ai; {LastMinimizeNote}")
             : new(false, $"khung muse.ai chưa nhận (kết quả: {result ?? "không đọc được"}; kiểm đăng nhập đúng mail trạm)");
@@ -149,12 +152,23 @@ public sealed class CdpStationChatDriver(ShardBrowserClient shard,
         if (!_cdpByStation.TryGetValue(station, out var ws))
             ws = await ResolveCdpAsync(station, ct);
         if (ws is null) return null;
-        return await CdpEvalAsync(ws, ComposerScript.ReadLastReply, ct);
+        await KeepProfileBehindAsync(ws, ct);
+        var reply = await CdpEvalAsync(ws, ComposerScript.ReadLastReply, ct);
+        await KeepProfileBehindAsync(ws, ct);
+        return reply;
     }
 
     private async Task<string?> ResolveCdpAsync(string station, CancellationToken ct)
     {
+        // Đã có CDP thì không gọi mở hồ sơ lại: lệnh start kéo cửa sổ
+        // ShardBrowser nhảy ra mặt trước (lỗi thật 14:50 22/12/2026).
+        if (_cdpByStation.TryGetValue(station, out var cached))
+        {
+            await KeepProfileBehindAsync(cached, ct);
+            return cached;
+        }
         var started = await shard.StartAsync(station, proxyOf?.Invoke(station), headless: false);
+        bringHubToFront?.Invoke();
         if (!started.Ok || started.Profile is null) return null;
         var cdp = started.Profile.CdpUrl;
         if (string.IsNullOrWhiteSpace(cdp))
@@ -168,9 +182,7 @@ public sealed class CdpStationChatDriver(ShardBrowserClient shard,
         if (ws is not null)
         {
             _cdpByStation[station] = ws;
-            LastMinimizeNote = await MinimizeWindowAsync(ws, ct)
-                ? "cửa sổ hồ sơ đã thu nhỏ, Hub ở mặt trước"
-                : "chưa thu nhỏ được cửa sổ hồ sơ; cửa sổ trạm có thể đang hiện";
+            await KeepProfileBehindAsync(ws, ct);
         }
         return ws;
     }
@@ -213,6 +225,17 @@ public sealed class CdpStationChatDriver(ShardBrowserClient shard,
         catch { return null; }
     }
 
+    /// <summary>Thu nhỏ hồ sơ + đưa Hub lên trước, lặp mỗi gửi/đọc.
+    /// Thất bại ghi rõ ở LastMinimizeNote, không giấu.</summary>
+    public async Task KeepProfileBehindAsync(string wsUrl, CancellationToken ct = default)
+    {
+        var ok = await MinimizeWindowAsync(wsUrl, ct);
+        bringHubToFront?.Invoke();
+        LastMinimizeNote = ok
+            ? "cửa sổ hồ sơ đã thu nhỏ, Hub ở mặt trước"
+            : "chưa thu nhỏ được cửa sổ hồ sơ; cửa sổ trạm có thể đang hiện";
+    }
+
     /// <summary>Thu nhỏ cửa sổ hồ sơ qua CDP Browser.getWindowForTarget
     /// + Browser.setWindowBounds minimized. Thất bại trả false, không ném.</summary>
     public static async Task<bool> MinimizeWindowAsync(string wsUrl, CancellationToken ct = default)
@@ -240,13 +263,27 @@ public sealed class CdpStationChatDriver(ShardBrowserClient shard,
                     doc.Dispose();
                 }
             }
-            using var win = await RoundTrip(ShardBrowserRules.GetWindowPayload(1), 1);
-            if (win is null || !win.RootElement.TryGetProperty("result", out var res)
-                || !res.TryGetProperty("windowId", out var wid)) return false;
-            using var done = await RoundTrip(
-                ShardBrowserRules.MinimizeWindowPayload(2, wid.GetInt32()), 2);
-            return done is not null
-                && !done.RootElement.TryGetProperty("error", out _);
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                using var win = await RoundTrip(ShardBrowserRules.GetWindowPayload(1 + attempt * 2), 1 + attempt * 2);
+                if (win is null || !win.RootElement.TryGetProperty("result", out var res)
+                    || !res.TryGetProperty("windowId", out var wid)) return false;
+                if (res.TryGetProperty("bounds", out var b)
+                    && b.TryGetProperty("windowState", out var state)
+                    && state.GetString() == "minimized") return true;
+                using var done = await RoundTrip(
+                    ShardBrowserRules.MinimizeWindowPayload(2 + attempt * 2, wid.GetInt32()), 2 + attempt * 2);
+                if (done is null || done.RootElement.TryGetProperty("error", out _))
+                    await Task.Delay(300, timeout.Token);
+                else
+                    await Task.Delay(300, timeout.Token);
+            }
+            using var check = await RoundTrip(ShardBrowserRules.GetWindowPayload(99), 99);
+            return check is not null
+                && check.RootElement.TryGetProperty("result", out var cres)
+                && cres.TryGetProperty("bounds", out var cb)
+                && cb.TryGetProperty("windowState", out var cstate)
+                && cstate.GetString() == "minimized";
         }
         catch { return false; }
     }

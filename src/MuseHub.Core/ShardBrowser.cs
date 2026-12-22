@@ -32,7 +32,7 @@ public static class ShardBrowserRules
     /// (headless không cấp CDP dùng được, lỗi thật 14:28 22/12/2026).
     /// Gửi/đọc tự động thu nhỏ cửa sổ ngay bằng CDP sau khi mở.</summary>
     public static string StartPath(string profileId, bool headless) =>
-        $"/profiles/{Uri.EscapeDataString(profileId)}/start?cdp=true&headless=false";
+        $"/profiles/{Uri.EscapeDataString(profileId)}/start?cdp=true&headless=false&minimized=true&background=true";
     /// <summary>Payload CDP thu nhỏ cửa sổ hồ sơ (Browser.setWindowBounds).</summary>
     public static string MinimizeWindowPayload(int id, int windowId) =>
         JsonSerializer.Serialize(new { id, method = "Browser.setWindowBounds",

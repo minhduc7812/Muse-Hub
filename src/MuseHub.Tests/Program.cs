@@ -115,7 +115,7 @@ Check("chan doan hermes status-restart-status + che khoa",
     && AiLocalLauncher.LogPath("/tmp/x").EndsWith("ai-local.log"));
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
-Check("version 1.1.12", Updater.CurrentVersion == "1.1.12" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.13", Updater.CurrentVersion == "1.1.13" && Updater.AutoCheckIntervalMinutes == 15);
 Check("bang dieu phoi", TaskBoard.Seed().Count == 3 && TaskBoard.Summary(TaskBoard.Seed()).Contains("đạt 1")
     && TaskBoard.Seed().Any(t => t.Station == "Ember" && t.State == "chờ CLAIM"));
 Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
@@ -125,8 +125,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.13") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.12"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.13") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.14") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.13"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.14") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -267,7 +267,10 @@ Check("mở hồ sơ luôn có CDP, thu nhỏ bằng setWindowBounds",
     && ShardBrowserRules.StartPath("p1", false).Contains("headless=false")
     && ShardBrowserRules.MinimizeWindowPayload(2, 7).Contains("Browser.setWindowBounds")
     && ShardBrowserRules.MinimizeWindowPayload(2, 7).Contains("minimized")
-    && ShardBrowserRules.GetWindowPayload(1).Contains("Browser.getWindowForTarget"));
+    && ShardBrowserRules.GetWindowPayload(1).Contains("Browser.getWindowForTarget")
+    && ShardBrowserRules.StartPath("p1", false).Contains("minimized=true")
+    && ShardBrowserRules.StartPath("p1", false).Contains("background=true")
+    && !ShardBrowserRules.StartPath("p1", false).Contains("headless=true"));
 Check("script điền+gửi khung soạn", ComposerScript.FillAndSend("alo").Contains("contenteditable")
     && ComposerScript.ReadLastReply.Contains("innerText"));
 Check("CDP devtools parse muse.ai", CdpStationChatDriver.ParseDevToolsList(

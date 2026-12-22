@@ -63,7 +63,8 @@ public partial class MainWindow : Window
         _channelToken = TailscaleHall.LoadOrCreateToken(
             Path.Combine(_paths.DataDir, "tailscale-hall-token.txt"));
         _chatDriver = new CdpStationChatDriver(_shard,
-            st => _rows.FirstOrDefault(r => r.Station == st)?.Proxy);
+            st => _rows.FirstOrDefault(r => r.Station == st)?.Proxy,
+            BringHubToFront);
         _bridge = new HallBridgeCoordinator(_chatDriver, _hallStore, OnBridgeReply);
         ReloadRows();
         foreach (var j in new QueueStore(QueueFile).Load()) _jobs.Add(j);
@@ -314,6 +315,13 @@ public partial class MainWindow : Window
     }
 
 
+    /// <summary>Đưa cửa sổ Hub lên trước sau khi hồ sơ ShardBrowser mở/thu nhỏ.</summary>
+    private void BringHubToFront() => Dispatcher.Invoke(() =>
+    {
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Topmost = true; Activate(); Focus(); Topmost = false;
+    });
+
     // ---- Chat trạm qua ShardBrowser (1.1.5) ----
     private void ChatStation_Click(object sender, RoutedEventArgs e)
     {
@@ -373,7 +381,7 @@ public partial class MainWindow : Window
             else
             {
                 AppendChat(station, $"{station}: {reply.Trim()}");
-                ChatStatus.Text = $"Đã nhận trả lời gần nhất của {station}.";
+                ChatStatus.Text = $"Đã nhận trả lời gần nhất của {station}. {_chatDriver.LastMinimizeNote}.";
             }
         }
         catch (Exception ex)
@@ -417,7 +425,7 @@ public partial class MainWindow : Window
             AppendChat(station, $"Lỗi gửi tới {station}: {r.Detail}");
             return;
         }
-        ChatStatus.Text = $"Đã gửi tới {station}, đang chờ trả lời…";
+        ChatStatus.Text = $"Đã gửi tới {station}, đang chờ trả lời… {_chatDriver.LastMinimizeNote}.";
         var preview = new ReplyPreview(text, baseline);
         var deadline = DateTime.UtcNow + TimeSpan.FromMinutes(5);
         var replyIndex = -1; string? lastReadError = null;
