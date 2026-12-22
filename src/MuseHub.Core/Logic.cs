@@ -343,7 +343,20 @@ public static class HallQueue
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "1.1.9";
+    public const string CurrentVersion = "1.1.10";
+    public const string DefaultLatestUrl =
+        "https://github.com/minhduc7812/Muse-Hub/releases/latest/download/latest.json";
+    // Chỉ tin đường latest.json của đúng repo nhà; URL đã lưu cũ/lạ bị bỏ, dùng mặc định.
+    public static bool IsRepoLatestUrl(string? url) =>
+        Uri.TryCreate((url ?? "").Trim(), UriKind.Absolute, out var u)
+        && u.Scheme == "https" && u.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+        && u.AbsolutePath.StartsWith("/minhduc7812/Muse-Hub/releases/", StringComparison.OrdinalIgnoreCase)
+        && u.AbsolutePath.EndsWith("/latest.json", StringComparison.OrdinalIgnoreCase);
+    public static string ResolveLatestUrl(string? saved) =>
+        IsRepoLatestUrl(saved) ? saved!.Trim() : DefaultLatestUrl;
+    // GET 404 ở URL đã lưu (khác mặc định) thì thử lại đúng 1 lần bằng URL mặc định.
+    public static bool ShouldFallbackToDefault(string? url, int statusCode) =>
+        statusCode == 404 && !string.Equals((url ?? "").Trim(), DefaultLatestUrl, StringComparison.OrdinalIgnoreCase);
     public const int AutoCheckIntervalMinutes = 15;
     public static int[] ParseVersion(string? v) =>
         (v ?? "").Trim().TrimStart('v', 'V').Split('.')

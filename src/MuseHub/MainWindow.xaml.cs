@@ -796,18 +796,26 @@ public partial class MainWindow : Window
         await CheckUpdateAsync(silent: false);
     private async Task CheckUpdateAsync(bool silent)
     {
-        var url = Settings.UpdateLatestUrl ??
-            "https://github.com/minhduc7812/Muse-Hub/releases/latest/download/latest.json";
+        var url = Updater.ResolveLatestUrl(Settings.UpdateLatestUrl);
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
             string? json = null;
+            var fallbackUsed = false;
             for (var attempt = 1; attempt <= 3 && json is null; attempt++)
             {
                 try
                 {
                     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
                     json = await http.GetStringAsync(url, cts.Token);
+                }
+                catch (HttpRequestException ex) when (!fallbackUsed
+                    && Updater.ShouldFallbackToDefault(url, (int?)ex.StatusCode ?? 0))
+                {
+                    // URL đã lưu 404 (bản cũ): thử lại đúng 1 lần bằng URL mặc định.
+                    fallbackUsed = true;
+                    url = Updater.DefaultLatestUrl;
+                    attempt--;
                 }
                 catch when (attempt < 3) { await Task.Delay(TimeSpan.FromSeconds(5 * attempt)); }
             }
