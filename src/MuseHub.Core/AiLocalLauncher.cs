@@ -1,3 +1,5 @@
+// Module lõi tái dùng từ bản cũ (AiLocalLauncher.cs), chép sang cây app mới 22/12/2026.
+// Vỏ/giao diện 1.0.0 viết mới hoàn toàn; file bản cũ không bị sửa.
 namespace MuseHub.Core;
 
 // V34: tích hợp AI Local vào Hub — nút Bật Hermes/n8n tự chạy logic gói v2

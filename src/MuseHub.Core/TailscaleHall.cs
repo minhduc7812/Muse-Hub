@@ -1,3 +1,5 @@
+// Module lõi tái dùng từ bản cũ (TailscaleHall.cs), chép sang cây app mới 22/12/2026.
+// Vỏ/giao diện 1.0.0 viết mới hoàn toàn; file bản cũ không bị sửa.
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -237,6 +239,7 @@ public sealed class TailscaleHallServer : IDisposable
     private readonly string _token;
     private readonly Action<TailMessage>? _onMessage;
     private readonly StationTailnetRegistry? _stations; // V43 danh tính riêng từng trạm
+    private readonly LibraryGate? _library; // cổng thư viện 2 chiều 8765
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
 
@@ -245,8 +248,9 @@ public sealed class TailscaleHallServer : IDisposable
     public int BoundPort { get; private set; }
 
     public TailscaleHallServer(TailscaleHallStore store, string token = "",
-        Action<TailMessage>? onMessage = null, StationTailnetRegistry? stations = null)
-    { _store = store; _token = token ?? ""; _onMessage = onMessage; _stations = stations; }
+        Action<TailMessage>? onMessage = null, StationTailnetRegistry? stations = null,
+        LibraryGate? library = null)
+    { _store = store; _token = token ?? ""; _onMessage = onMessage; _stations = stations; _library = library; }
 
     public void Start(IPAddress bindIp, int port = TailscaleHall.Port)
     {
@@ -327,7 +331,7 @@ public sealed class TailscaleHallServer : IDisposable
             if (i > 0) headers[line[..i].Trim()] = line[(i + 1)..].Trim();
         }
         var length = headers.TryGetValue("Content-Length", out var cl)
-            && int.TryParse(cl, out var parsed) ? Math.Clamp(parsed, 0, 65536) : 0;
+            && int.TryParse(cl, out var parsed) ? Math.Clamp(parsed, 0, 1048576) : 0;
         var bodyBytes = data.Skip(headerEnd + 4).ToList();
         while (bodyBytes.Count < length)
         {
@@ -349,14 +353,14 @@ public sealed class TailscaleHallServer : IDisposable
 
     private (string Status, string ContentType, string Payload) Route(
         string method, string rawPath, Dictionary<string, string> headers, string body)
-        => RouteRequest(_store, _token, method, rawPath, headers, body, _onMessage, _stations);
+        => RouteRequest(_store, _token, method, rawPath, headers, body, _onMessage, _stations, _library);
 
     /// <summary>Định tuyến HTTP kênh chung (tách khỏi socket để test thật
     /// routing/auth/store/callback ngay cả khi máy build chặn TCP).</summary>
     public static (string Status, string ContentType, string Payload) RouteRequest(
         TailscaleHallStore store, string token, string method, string rawPath,
         Dictionary<string, string> headers, string body, Action<TailMessage>? onMessage = null,
-        StationTailnetRegistry? stations = null)
+        StationTailnetRegistry? stations = null, LibraryGate? library = null)
     {
         headers.TryGetValue("X-Hub-Token", out var presented);
         // V43: khóa riêng trạm -> danh tính trạm; khóa chung -> Cậu/điện thoại.
@@ -374,6 +378,16 @@ public sealed class TailscaleHallServer : IDisposable
         if (method == "GET" && path == "/health")
             return ("200 OK", "application/json", Json(new
             { ok = true, service = "muse-hub-tailscale-hall", version = Updater.CurrentVersion, latestSeq = store.LatestSeq }));
+        if (path.StartsWith("/library"))
+        {
+            if (library is null)
+                return ("503 Service Unavailable", "application/json",
+                    Json(new { ok = false, error = "cổng thư viện chưa nối tại Hub" }));
+            if (identityStation is not null) stations!.Touch(identityStation);
+            var r = library.Route(method, path, query, body, identityStation);
+            if (r.Receipt is not null) { try { onMessage?.Invoke(r.Receipt); } catch { } }
+            return (r.Status, "application/json", r.Payload);
+        }
         if ((path is "/messages" or "/stations" or "/presence") && !Authorized())
             return ("401 Unauthorized", "application/json", Json(new { ok = false, error = "thiếu/sai X-Hub-Token" }));
         if (method == "GET" && path == "/stations")

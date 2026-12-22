@@ -1,3 +1,5 @@
+// Module lõi tái dùng từ bản cũ (TailscaleSetup.cs), chép sang cây app mới 22/12/2026.
+// Vỏ/giao diện 1.0.0 viết mới hoàn toàn; file bản cũ không bị sửa.
 namespace MuseHub.Core;
 
 /// <summary>V38: Hub tự cài/đăng nhập Tailscale máy văn phòng.

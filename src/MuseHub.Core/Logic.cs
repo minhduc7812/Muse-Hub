@@ -1,3 +1,5 @@
+// Module lõi tái dùng từ bản cũ (Logic.cs), chép sang cây app mới 22/12/2026.
+// Vỏ/giao diện 1.0.0 viết mới hoàn toàn; file bản cũ không bị sửa.
 using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text;
@@ -6,6 +8,8 @@ using System.Text.RegularExpressions;
 
 namespace MuseHub.Core;
 
+// Trích gọn từ Logic.cs bản cũ: chỉ phần vỏ 1.0.0 thật sự gọi. Bỏ SessionChecker/CookieCleaner/
+// BrowserLauncher/WebViews/ComposerScript/ViewCache/ChatTabs/ProfileCard/StationStatus (mẫu/cũ).
 public sealed record CustomStation(string Name, string Mail);
 
 public static class Stations
@@ -152,161 +156,6 @@ public static class CustomStationStore
 }
 
 
-public static class SessionChecker
-{
-    // Chỉ xem file Cookies tồn tại/dung lượng/thời gian sửa; không đọc nội dung cookie.
-    // V9: một trạm có 2 hồ sơ độc lập — Chrome/Edge ngoài (profiles\<tram>) và
-    // WebView2 nhúng trong Hub (profiles-webview2\<tram>). Có dấu hiệu phiên ở
-    // một trong hai hồ sơ là Đã có phiên (ca Milo: chat nhúng mở thật nhưng
-    // hồ sơ Chrome trống nên v8 ghi nhầm Chưa đăng nhập).
-    private static string[] CookieCandidates(string profileDir) => new[]
-    {
-        // Hồ sơ Chrome/Edge (--user-data-dir) và WebView2 khi trỏ thẳng thư mục hồ sơ.
-        Path.Combine(profileDir, "Default", "Network", "Cookies"),
-        Path.Combine(profileDir, "Network", "Cookies"),
-        Path.Combine(profileDir, "Default", "Cookies"),
-        Path.Combine(profileDir, "Cookies"),
-        // WebView2 UserDataFolder thật: dữ liệu nằm dưới EBWebView\.
-        Path.Combine(profileDir, "EBWebView", "Default", "Network", "Cookies"),
-        Path.Combine(profileDir, "EBWebView", "Network", "Cookies"),
-        Path.Combine(profileDir, "EBWebView", "Default", "Cookies"),
-        Path.Combine(profileDir, "EBWebView", "Cookies"),
-    };
-
-    private static bool IsFresh(FileInfo info, DateTime now)
-    {
-        var age = now - info.LastWriteTime;
-        return age <= TimeSpan.FromDays(180) && age >= TimeSpan.FromDays(-1);
-    }
-
-    public static (bool HasSession, DateTime? Modified) Check(string profileDir, DateTime? now = null)
-    {
-        var (has, modified, _) = CheckAny(new[] { profileDir }, now);
-        return (has, modified);
-    }
-
-    /// <summary>Kiểm nhiều hồ sơ của cùng một trạm: hồ sơ nào có Cookies >0 còn hạn
-    /// là có phiên; trả thời gian sửa mới nhất trong các hồ sơ đạt + thư mục hồ sơ nguồn.
-    /// Hồ sơ trống/rỗng/cũ không che được hồ sơ còn lại đang có phiên.</summary>
-    public static (bool HasSession, DateTime? Modified, string? SourceDir) CheckAny(
-        IEnumerable<string> profileDirs, DateTime? now = null)
-    {
-        var at = now ?? DateTime.Now;
-        DateTime? newestValid = null;
-        string? sourceDir = null;
-        DateTime? newestSeen = null;
-        string? seenDir = null;
-        foreach (var profileDir in profileDirs ?? Array.Empty<string>())
-        {
-            try
-            {
-                if (string.IsNullOrWhiteSpace(profileDir) || !Directory.Exists(profileDir)) continue;
-                foreach (var f in CookieCandidates(profileDir))
-                {
-                    var info = new FileInfo(f);
-                    if (!info.Exists || info.Length <= 0) continue;
-                    if (newestSeen is null || info.LastWriteTime > newestSeen)
-                    {
-                        newestSeen = info.LastWriteTime;
-                        seenDir = profileDir;
-                    }
-                    if (IsFresh(info, at) && (newestValid is null || info.LastWriteTime > newestValid))
-                    {
-                        newestValid = info.LastWriteTime;
-                        sourceDir = profileDir;
-                    }
-                }
-            }
-            catch { /* hồ sơ lỗi đọc thì bỏ qua, vẫn xét hồ sơ còn lại */ }
-        }
-        return newestValid is not null
-            ? (true, newestValid, sourceDir)
-            : (false, newestSeen, seenDir);
-    }
-
-    /// <summary>Hai hồ sơ của một trạm theo thứ tự Chrome ngoài -> WebView2 nhúng.</summary>
-    public static string[] StationProfileDirs(string root, string station) => new[]
-    {
-        new HubPaths(root).ProfileDir(station),
-        WebViews.ProfileDir(root, station),
-    };
-
-    public static (bool HasSession, DateTime? Modified, string? SourceDir) CheckStation(
-        string root, string station, DateTime? now = null)
-        => CheckAny(StationProfileDirs(root, station), now);
-}
-
-
-/// <summary>V19 xoá cookie/phiên trạm: xoá cả hồ sơ Chrome ngoài (profiles\<tram>)
-/// lẫn WebView2 nhúng (profiles-webview2\<tram>) trong gốc Hub. Lần mở đầu v18 tự
-/// xoá phiên Chính (minhduc7812@gmail.com) + PA2 cũ (daominhduc7812@gmail.com,
-/// trạm đã bỏ) đúng 1 lần theo marker; Quan tongquan7812@outlook.com.vn giữ nguyên.</summary>
-public static class CookieCleaner
-{
-    public static readonly string[] BlockedSessionMails = { "minhduc7812@gmail.com", "daominhduc7812@gmail.com" };
-    public static readonly string[] LegacyStationsToClear = { "Chính", "PA2" };
-    public static string MarkerFile(string root) => Path.Combine(root, "data", "da-xoa-cookie-v20.json");
-    public static string[] DirsFor(string root, string station)
-    {
-        var name = (station ?? "").Trim();
-        if (name.Length == 0 || name.Contains(".."))
-            throw new ArgumentException($"Tên trạm không hợp lệ: {station}");
-        var seg = Stations.PathSegment(name);
-        return new[] { Path.Combine(root, "profiles", seg), Path.Combine(root, "profiles-webview2", seg) };
-    }
-    public static (int Deleted, List<string> Errors) Clear(string root, string station)
-    {
-        var rootFull = Path.GetFullPath(root);
-        var deleted = 0; var errors = new List<string>();
-        foreach (var dir in DirsFor(root, station))
-        {
-            var full = Path.GetFullPath(dir);
-            if (!full.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-            { errors.Add($"Bỏ qua đường ngoài gốc Hub: {dir}"); continue; }
-            try { if (Directory.Exists(full)) { Directory.Delete(full, recursive: true); deleted++; } }
-            catch (Exception ex) { errors.Add($"{dir}: {ex.Message}"); }
-        }
-        return (deleted, errors);
-    }
-    /// <returns>true nếu vừa xoá phiên cũ lần đầu v19.</returns>
-    public static bool ClearLegacyOnce(string root)
-    {
-        var marker = MarkerFile(root);
-        if (File.Exists(marker)) return false;
-        var errors = new List<string>();
-        foreach (var st in LegacyStationsToClear) errors.AddRange(Clear(root, st).Errors);
-        if (errors.Count > 0) return false; // còn file khoá: thử lại lần mở sau, chưa ghi marker
-        Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
-        File.WriteAllText(marker, JsonSerializer.Serialize(new
-        {
-            version = "20.0.0", cleared = LegacyStationsToClear, mails = BlockedSessionMails,
-            time = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
-        }, new JsonSerializerOptions { WriteIndented = true }));
-        return true;
-    }
-}
-
-public static class BrowserLauncher
-{
-    public static string[] CandidatePaths(string localAppData) => new[]
-    {
-        @"C:\Program Files\Google\Chrome\Application\chrome.exe",
-        @"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-        Path.Combine(localAppData, @"Google\Chrome\Application\chrome.exe"),
-        @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-        @"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-    };
-    public static string? Find(string localAppData, Func<string, bool>? exists = null)
-        => CandidatePaths(localAppData).FirstOrDefault(exists ?? File.Exists);
-    public static string[] BuildArgs(string profileDir, string url = "https://muse.ai", string? proxy = null)
-        => string.IsNullOrWhiteSpace(proxy)
-            ? new[] { $"--user-data-dir={profileDir}", "--no-proxy-server", "--no-first-run", url }
-            : new[] { $"--user-data-dir={profileDir}", $"--proxy-server={proxy}", "--no-first-run", url };
-    public static string ProxyWarning(string? proxy)
-        => string.IsNullOrWhiteSpace(proxy) ? "Cảnh báo rò IP thật: hồ sơ chưa gắn proxy" : "Proxy đã gắn cho hồ sơ";
-}
-
-/// <summary>Kind: "cau" (Cậu gửi), "claim" (CLAIM/biên nhận), "mau" (tin trạm mẫu).</summary>
 public sealed record ChatMessage(string Id, string Sender, string Text, DateTime Time, string Kind)
 {
     public IReadOnlyList<string> Mentions => ChatFilter.ExtractMentions(Text);
@@ -323,16 +172,6 @@ public static class ChatFilter
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
-    /// <summary>mode: "all" | "claim" | "cau".</summary>
-    public static IReadOnlyList<ChatMessage> Apply(IEnumerable<ChatMessage> messages, string mode)
-        => mode switch
-        {
-            "claim" => messages.Where(m => m.Kind == "claim"
-                        || m.Text.Contains("CLAIM", StringComparison.OrdinalIgnoreCase)
-                        || m.Text.Contains("biên nhận", StringComparison.OrdinalIgnoreCase)).ToList(),
-            "cau" => messages.Where(m => m.Kind == "cau" || m.Mentions.Count > 0).ToList(),
-            _ => messages.ToList(),
-        };
 }
 
 public sealed class ChatStore(string filePath)
@@ -441,8 +280,6 @@ public sealed class HubSettings
     /// không hiện trong giao diện/chat. Gói bật API ghi khóa này kèm .env Hermes.</summary>
     public string? HermesApiKey { get; set; }
     public string? HermesApiUrl { get; set; }
-    /// <summary>Token bot Quản gia cho sảnh chung Telegram hai chiều. Chỉ tại máy, không hiện/log.</summary>
-    public string? TelegramBotToken { get; set; }
     /// <summary>V26 nút Tự động thật: bật = đọc trả lời sảnh mỗi 10 giây, tắt = ngừng đọc tự động.
     /// Mặc định bật giữ đúng hành vi thật v23 (v23 nhãn tắt nhưng vẫn đọc).</summary>
     public bool AutoMode { get; set; } = true;
@@ -463,40 +300,6 @@ public sealed class HubSettings
     }
 }
 
-/// <summary>WebView2 nhúng muse.ai từng trạm + Telegram sảnh chung, hồ sơ riêng từng khung.</summary>
-public static class WebViews
-{
-    public const string MuseUrl = "https://muse.ai";
-    public const string TelegramUrl = "https://web.telegram.org";
-    public const string HallView = "sanh-chung";
-    public const string RuntimeDownloadUrl = "https://developer.microsoft.com/microsoft-edge/webview2/";
-
-    public static bool IsValidView(string? view) => view == HallView || Stations.IsValid(view);
-
-    public static string ProfileDir(string root, string view)
-    {
-        if (!IsValidView(view)) throw new ArgumentException($"Khung không hợp lệ: {view}");
-        return Path.Combine(root, "profiles-webview2", Stations.PathSegment(view));
-    }
-
-    /// <summary>V42: mọi khung (trạm + sảnh) hồ sơ WebView2 riêng, không khung nào
-    /// dùng chung phiên của khung khác (lỗi trạm nào cũng hiện Ember).</summary>
-    public static bool AllProfileDirsDistinct(string root, IEnumerable<string> views)
-    {
-        var dirs = views.Select(v => ProfileDir(root, v)).ToList();
-        return dirs.Distinct(StringComparer.OrdinalIgnoreCase).Count() == dirs.Count;
-    }
-
-    public static string UrlFor(string view)
-    {
-        if (!IsValidView(view)) throw new ArgumentException($"Khung không hợp lệ: {view}");
-        // Khung Local là AI Local tại máy văn phòng: n8n localhost, không phải muse.ai.
-        return view == HallView ? TelegramUrl : view == AiLocal.Station ? AiLocal.N8nUrl : MuseUrl;
-    }
-}
-
-/// <summary>Hàng đợi tin sảnh chung -> trạm đích. Hub không tự tiêm DOM/gửi thay muse.ai.</summary>
-public sealed record HallDispatch(string MessageId, string Station, string Draft, bool Sent);
 
 /// <summary>Kế hoạch gửi 1 tin sảnh: @trạm không phân biệt hoa thường (@ember/@EMBER), @tatca/@tấtcả = mọi trạm.
 /// Chỉ có @trạm chưa nội dung thì HasContent=false để giao diện báo thiếu nội dung ngay, không im lặng.</summary>
@@ -533,370 +336,33 @@ public static class HallQueue
             IsAllToken(m.Groups[1].Value) || Stations.Canonical(m.Groups[1].Value) is not null ? " " : m.Value);
         return Regex.Replace(draft, @"\s+", " ").Trim();
     }
-    public static IReadOnlyList<HallDispatch> Build(IEnumerable<ChatMessage> hall)
-        => hall.Where(m => m.Kind == "cau")
-               .Select(m => (m, plan: PlanSend(m.Text)))
-               .Where(x => x.plan.CanDispatch)
-               .SelectMany(x => x.plan.Targets.Select(st => new HallDispatch(x.m.Id, st, x.plan.Draft, false)))
-               .ToList();
-    public static IReadOnlyList<HallDispatch> PendingFor(IEnumerable<HallDispatch> queue, string station)
-        => queue.Where(q => q.Station == station && !q.Sent).ToList();
 }
 
-/// <summary>Script điền tin vào ô nhập muse.ai trong WebView2. Chỉ điền + dispatch input event,
-/// KHÔNG tự bấm gửi thay Cậu. Trả 'filled' khi điền được, 'notfound' khi không thấy ô nhập.</summary>
-public static class ComposerScript
-{
-    public static string BuildFillScript(string text)
-    {
-        var json = JsonSerializer.Serialize(text ?? "", new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
-        return $$"""
-        (() => {
-          const text = {{json}};
-          const selectors = [
-            'textarea[placeholder]',
-            'textarea',
-            'div[contenteditable="true"][role="textbox"]',
-            '[contenteditable="true"]',
-            'input[type="text"]'
-          ];
-          const visible = el => {
-            const r = el.getBoundingClientRect();
-            const st = window.getComputedStyle(el);
-            return r.width > 0 && r.height > 0 && st.visibility !== 'hidden' && st.display !== 'none' && !el.disabled && !el.readOnly;
-          };
-          let el = null;
-          for (const sel of selectors) {
-            const found = Array.from(document.querySelectorAll(sel)).filter(visible);
-            if (found.length) { el = found[found.length - 1]; break; }
-          }
-          if (!el) return 'notfound';
-          el.focus();
-          if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
-            const proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
-            const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-            if (setter) setter.call(el, text); else el.value = text;
-          } else {
-            el.textContent = text;
-            const sel = window.getSelection();
-            if (sel) { sel.selectAllChildren(el); sel.collapseToEnd(); }
-          }
-          el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
-          el.dispatchEvent(new Event('change', { bubbles: true }));
-          return 'filled';
-        })()
-        """;
-    }
-}
-
-
-/// <summary>Bộ nhớ đệm khung WebView2 từng trạm: tạo 1 lần rồi ẩn/hiện khi đổi trạm,
-/// không tạo lại/nạp lại muse.ai mỗi lần chuyển (chữa lag đổi khung).</summary>
-public sealed class ViewCache<T> where T : class
-{
-    private readonly Dictionary<string, T> _views = new(StringComparer.Ordinal);
-    public int Count => _views.Count;
-    public IReadOnlyCollection<string> Views => _views.Keys.ToList();
-    public bool Contains(string view) => _views.ContainsKey(view);
-    /// <summary>V18: gỡ khung khỏi đệm khi xoá cookie trạm, trả khung để Dispose.</summary>
-    public T? Remove(string view) => _views.Remove(view, out var v) ? v : null;
-    /// <returns>(khung, created=true nếu vừa tạo lần đầu, false nếu lấy từ đệm)</returns>
-    public (T View, bool Created) GetOrCreate(string view, Func<T> factory)
-    {
-        if (!WebViews.IsValidView(view)) throw new ArgumentException($"Khung không hợp lệ: {view}");
-        if (_views.TryGetValue(view, out var existing)) return (existing, false);
-        var created = factory();
-        _views[view] = created;
-        return (created, true);
-    }
-}
-
-/// <summary>Trạng thái tab khung chat: tab lọc (all/claim/cau) + khung đang xem (web muse.ai thật / tin lưu tại máy).
-/// Bấm tab lọc luôn chuyển về tin lưu tại máy đã lọc; bấm Chat thật chuyển khung web; Tin lưu tại máy giữ nguyên bộ lọc.</summary>
-public sealed record ChatTabState(string Filter, bool WebViewActive);
-public static class ChatTabs
-{
-    public static ChatTabState Initial => new("all", false);
-    public static string NormalizeFilter(string? mode) => mode is "claim" or "cau" ? mode : "all";
-    public static ChatTabState SelectFilter(ChatTabState state, string? mode)
-        => new(NormalizeFilter(mode), false);
-    public static ChatTabState SelectWeb(ChatTabState state) => state with { WebViewActive = true };
-    public static ChatTabState SelectLocal(ChatTabState state) => state with { WebViewActive = false };
-    public static bool IsFilterActive(ChatTabState state, string mode)
-        => !state.WebViewActive && state.Filter == NormalizeFilter(mode);
-    public static bool IsWebActive(ChatTabState state) => state.WebViewActive;
-    public static bool IsLocalActive(ChatTabState state) => !state.WebViewActive;
-    /// <summary>V7: ô nhập Hub chỉ hiện ở sảnh chung + tin lưu tại máy.
-    /// Ở khung muse.ai thật từng trạm thì ẩn hẳn, chỉ dùng ô Message của muse.ai trong khung.</summary>
-    public static bool ShowHubInput(string? currentStation, ChatTabState state)
-        => currentStation is null || !state.WebViewActive;
-    public const string HubInputLabel = "Ô soạn tin sảnh chung — @TênTrạm nội dung, Gửi tới trạm";
-    public static string FilterLabel(string? mode) => NormalizeFilter(mode) switch
-    {
-        "claim" => "CLAIM · biên nhận",
-        "cau" => "Cậu gọi",
-        _ => "Tất cả",
-    };
-}
-
-/// <summary>V8/V14: trạng thái hoạt động trạm đang mở ở panel phải.
-/// Đọc %LOCALAPPDATA%\MuseHub\data\trang-thai-tram.json nếu có; trường chưa có
-/// dữ liệu thật ẩn hẳn, không placeholder, không bịa số.</summary>
-public sealed record ScheduledTask(string Name, string? Detail);
-
-public sealed record StationStatusData(
-    string? Ram, string? Gpu, string? TokenMienPhiTuan, string? TokenBoSung,
-    string? TienTrinh, string? TinHieuCuoi, string? ViecChoPhan,
-    IReadOnlyList<ScheduledTask>? Lich = null, string? TrangThai = null)
-{
-    public static readonly StationStatusData Empty = new(null, null, null, null, null, null, null);
-    public IReadOnlyList<ScheduledTask> Scheduled => Lich ?? Array.Empty<ScheduledTask>();
-}
-
-/// <summary>V15 thẻ hồ sơ trạm khung trái như ảnh Cậu: avatar tròn, tên,
-/// is working/idle, scheduled tasks đọc trường lich/lịch trong trang-thai-tram.json.</summary>
-public static class ProfileCard
-{
-    public static string AvatarInitial(string station)
-        => Stations.IsValid(station) ? station[..1].ToUpperInvariant() : "?";
-    // V27 avatar thật: data/avatar(s)/<tram>.png|jpg|jpeg|webp, thư viện avatar(s)/ tương tự; thiếu trả null hiện chữ đầu.
-    public static string? AvatarFile(string station, string dataDir, string? libraryRoot)
-    {
-        if (!Stations.IsValid(station)) return null;
-        var seg = Stations.PathSegment(station);
-        var names = new[] { seg, seg.ToLowerInvariant(), station, station.ToLowerInvariant() }.Distinct();
-        var dirs = new List<string> { Path.Combine(dataDir, "avatar"), Path.Combine(dataDir, "avatars"), dataDir };
-        if (!string.IsNullOrWhiteSpace(libraryRoot))
-        { dirs.Add(Path.Combine(libraryRoot, "avatar")); dirs.Add(Path.Combine(libraryRoot, "avatars")); dirs.Add(libraryRoot); }
-        foreach (var d in dirs) foreach (var n in names) foreach (var ext in new[] { ".png", ".jpg", ".jpeg", ".webp" })
-        { var f = Path.Combine(d, n + ext); if (File.Exists(f)) return f; }
-        return null;
-    }
-    public static bool IsWorking(string station, StationStatusData data, bool hasSession)
-    {
-        var t = (data.TrangThai ?? "").ToLowerInvariant();
-        if (t.Contains("working") || t.Contains("đang làm") || t.Contains("dang lam")) return true;
-        if (t.Contains("idle") || t.Contains("nghỉ") || t.Contains("đóng băng")) return false;
-        if (!string.IsNullOrWhiteSpace(data.TienTrinh)) return true;
-        var state = Stations.All.FirstOrDefault(x => x.Name == station).State;
-        return hasSession && state == "Đang thức";
-    }
-    public static string WorkingLabel(string station, StationStatusData data, bool hasSession)
-        => IsWorking(station, data, hasSession) ? "⌘ is working" : "○ idle";
-    public static string ScheduledHeader(StationStatusData data) => $"{data.Scheduled.Count} scheduled tasks";
-    public static IReadOnlyList<string> ScheduledLines(StationStatusData data)
-        => data.Scheduled.Select(x => string.IsNullOrWhiteSpace(x.Detail) ? x.Name : $"{x.Name}\n{x.Detail}").ToList();
-}
-
-public sealed record StationStatusFile(bool FileExists, string? CapNhatLuc,
-    IReadOnlyDictionary<string, StationStatusData> Tram)
-{
-    public static readonly StationStatusFile Missing =
-        new(false, null, new Dictionary<string, StationStatusData>());
-    public StationStatusData For(string station)
-        => Tram.TryGetValue(station, out var d) ? d : StationStatusData.Empty;
-}
-
-public static class StationStatus
-{
-    public const string FileName = "trang-thai-tram.json";
-    public const string SampleFileName = "trang-thai-tram.mau.json";
-
-    public static string FilePath(string dataDir) => Path.Combine(dataDir, FileName);
-    public static string SamplePath(string dataDir) => Path.Combine(dataDir, SampleFileName);
-
-    private static string? Str(JsonElement obj, params string[] keys)
-    {
-        foreach (var prop in obj.EnumerateObject())
-            if (keys.Any(k => string.Equals(prop.Name, k, StringComparison.OrdinalIgnoreCase)))
-            {
-                var v = prop.Value;
-                var s = v.ValueKind switch
-                {
-                    JsonValueKind.String => v.GetString(),
-                    JsonValueKind.Number => v.GetRawText(),
-                    JsonValueKind.True => "có",
-                    JsonValueKind.False => "không",
-                    _ => null,
-                };
-                return string.IsNullOrWhiteSpace(s) ? null : s.Trim();
-            }
-        return null;
-    }
-
-    /// <summary>Đọc file trạng thái. File thiếu/hỏng -> Missing, không ném lỗi, không bịa số.</summary>
-    public static StationStatusFile Load(string dataDir)
-    {
-        try
-        {
-            var path = FilePath(dataDir);
-            if (!File.Exists(path)) return StationStatusFile.Missing;
-            using var doc = JsonDocument.Parse(File.ReadAllText(path));
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) return StationStatusFile.Missing;
-            string? capNhat = Str(root, "capNhatLuc", "updatedAt", "cap_nhat_luc");
-            var tram = new Dictionary<string, StationStatusData>(StringComparer.Ordinal);
-            foreach (var prop in root.EnumerateObject())
-            {
-                if (!string.Equals(prop.Name, "tram", StringComparison.OrdinalIgnoreCase)
-                    && !string.Equals(prop.Name, "stations", StringComparison.OrdinalIgnoreCase)) continue;
-                if (prop.Value.ValueKind != JsonValueKind.Object) continue;
-                foreach (var st in prop.Value.EnumerateObject())
-                {
-                    var name = Stations.Canonical(st.Name);
-                    if (name is null || st.Value.ValueKind != JsonValueKind.Object) continue;
-                    var o = st.Value;
-                    tram[name] = new StationStatusData(
-                        Str(o, "ram", "RAM"),
-                        Str(o, "gpu", "GPU"),
-                        Str(o, "tokenMienPhiTuan", "token_mien_phi_tuan", "tokenFree"),
-                        Str(o, "tokenBoSung", "token_bo_sung", "tokenExtra"),
-                        Str(o, "tienTrinh", "tien_trinh", "nhiemVu", "progress"),
-                        Str(o, "tinHieuCuoi", "tin_hieu_cuoi", "lastSignal"),
-                        Str(o, "viecChoPhan", "viec_cho_phan", "pending"),
-                        ParseLich(o),
-                        Str(o, "trangThai", "trang_thai", "status", "working"));
-                }
-            }
-            return new StationStatusFile(true, capNhat, tram);
-        }
-        catch { return StationStatusFile.Missing; }
-    }
-
-    /// <summary>V15: trường lich/lịch/scheduledTasks — mảng chuỗi hoặc object {ten, chiTiet}.</summary>
-    private static IReadOnlyList<ScheduledTask> ParseLich(JsonElement o)
-    {
-        foreach (var prop in o.EnumerateObject())
-        {
-            if (!new[] { "lich", "lịch", "scheduledTasks", "scheduled_tasks", "tasks" }
-                .Any(k => string.Equals(prop.Name, k, StringComparison.OrdinalIgnoreCase))) continue;
-            var list = new List<ScheduledTask>();
-            if (prop.Value.ValueKind == JsonValueKind.String)
-            {
-                var one = prop.Value.GetString();
-                if (!string.IsNullOrWhiteSpace(one)) list.Add(new ScheduledTask(one.Trim(), null));
-            }
-            else if (prop.Value.ValueKind == JsonValueKind.Array)
-                foreach (var item in prop.Value.EnumerateArray())
-                {
-                    if (item.ValueKind == JsonValueKind.String)
-                    {
-                        var n = item.GetString();
-                        if (!string.IsNullOrWhiteSpace(n)) list.Add(new ScheduledTask(n.Trim(), null));
-                    }
-                    else if (item.ValueKind == JsonValueKind.Object)
-                    {
-                        var n = Str(item, "ten", "name", "title", "viec");
-                        if (n is null) continue;
-                        var detail = Str(item, "chiTiet", "detail", "cadence", "every", "lanKe", "next", "in", "moTa");
-                        list.Add(new ScheduledTask(n, detail));
-                    }
-                }
-            return list;
-        }
-        return Array.Empty<ScheduledTask>();
-    }
-
-    /// <summary>V14 panel phải: chỉ hiện trường có dữ liệu thật. Trường chưa có
-    /// (RAM/GPU/token/việc/tín hiệu) ẩn hẳn, không placeholder "chờ dữ liệu".</summary>
-    public static IReadOnlyList<string> LinesForStation(string station, StationStatusFile data, bool hasSession)
-    {
-        if (!Stations.IsValid(station)) throw new ArgumentException($"Trạm không hợp lệ: {station}");
-        var d = data.For(station);
-        var role = Stations.All.First(s => s.Name == station).Role;
-        var lines = new List<string>
-        {
-            $"Trạm: {station} · {role}",
-            $"Phiên đăng nhập: {(hasSession ? "● Đã có phiên đăng nhập" : "○ Chưa đăng nhập")}",
-        };
-        if (!string.IsNullOrWhiteSpace(d.TienTrinh)) lines.Add($"Việc đang làm: {d.TienTrinh}");
-        if (!string.IsNullOrWhiteSpace(d.TinHieuCuoi)) lines.Add($"Tín hiệu cuối: {d.TinHieuCuoi}");
-        if (!string.IsNullOrWhiteSpace(d.ViecChoPhan)) lines.Add($"Việc chờ phán: {d.ViecChoPhan}");
-        if (!string.IsNullOrWhiteSpace(d.Ram)) lines.Add($"RAM: {d.Ram}");
-        if (!string.IsNullOrWhiteSpace(d.Gpu)) lines.Add($"GPU: {d.Gpu}");
-        if (!string.IsNullOrWhiteSpace(d.TokenMienPhiTuan)) lines.Add($"Token miễn phí tuần: {d.TokenMienPhiTuan}");
-        if (!string.IsNullOrWhiteSpace(d.TokenBoSung)) lines.Add($"Token bổ sung: {d.TokenBoSung}");
-        if (data.FileExists && lines.Count > 2)
-            lines.Add($"Nguồn: data\\{FileName}" + (data.CapNhatLuc is null ? "" : $" · cập nhật {data.CapNhatLuc}"));
-        return lines;
-    }
-
-    /// <summary>Sảnh chung: tổng 9 trạm, mỗi trạm 1 dòng phiên; có việc/tín hiệu thật mới kèm.</summary>
-    public static IReadOnlyList<string> LinesForHall(StationStatusFile data,
-        IReadOnlyDictionary<string, bool> sessions)
-    {
-        var lines = new List<string> { $"Tổng {Stations.All.Length} trạm" };
-        var anyData = false;
-        foreach (var s in Stations.All)
-        {
-            var has = sessions.TryGetValue(s.Name, out var h) && h;
-            var d = data.For(s.Name);
-            var extra = new List<string>();
-            if (!string.IsNullOrWhiteSpace(d.TienTrinh)) extra.Add(d.TienTrinh!);
-            if (!string.IsNullOrWhiteSpace(d.TinHieuCuoi)) extra.Add("tín hiệu cuối " + d.TinHieuCuoi);
-            if (extra.Count > 0) anyData = true;
-            lines.Add($"{(has ? "●" : "○")} {s.Name}: {(has ? "đã có phiên" : "chưa đăng nhập")}"
-                + (extra.Count > 0 ? " · " + string.Join(" · ", extra) : ""));
-        }
-        if (data.FileExists && anyData)
-            lines.Add($"Nguồn: data\\{FileName}" + (data.CapNhatLuc is null ? "" : $" · cập nhật {data.CapNhatLuc}"));
-        return lines;
-    }
-
-    public static string TitleFor(string? currentStation)
-        => currentStation is null ? "Trạng thái hoạt động — sảnh chung" : $"Trạng thái hoạt động — {currentStation}";
-
-    /// <summary>File mẫu để trạm/Quản gia điền số thật rồi đổi tên thành trang-thai-tram.json.</summary>
-    public static string SampleJson() => """
-    {
-      "capNhatLuc": "2026-12-21 10:00",
-      "tram": {
-        "Quan": {
-          "ram": "ví dụ: dùng 6.1/8.0 GB (76%)",
-          "gpu": "ví dụ: dùng chung RAM",
-          "tokenMienPhiTuan": "ví dụ: còn 62%",
-          "tokenBoSung": "ví dụ: chưa nạp",
-          "tienTrinh": "ví dụ: điều phối hàng dịch",
-          "tinHieuCuoi": "ví dụ: 09:58 21/12/2026",
-          "viecChoPhan": "ví dụ: không có"
-        },
-        "Beacon": { "ram": "", "gpu": "", "tokenMienPhiTuan": "", "tokenBoSung": "", "tienTrinh": "", "tinHieuCuoi": "", "viecChoPhan": "" },
-        "Ember": { "ram": "", "gpu": "", "tokenMienPhiTuan": "", "tokenBoSung": "", "tienTrinh": "", "tinHieuCuoi": "", "viecChoPhan": "", "trangThai": "is working", "lich": [ { "ten": "ví dụ: Nhịp tim Ember trên kênh riêng cố định", "chiTiet": "in 3 min · Every 5 minutes" }, { "ten": "ví dụ: Gác listener Telegram Ember 15 phút", "chiTiet": "in 14 min" } ] },
-        "Milo": { "ram": "", "gpu": "", "tokenMienPhiTuan": "", "tokenBoSung": "", "tienTrinh": "", "tinHieuCuoi": "", "viecChoPhan": "" },
-        "Rocky": { "ram": "", "gpu": "", "tokenMienPhiTuan": "", "tokenBoSung": "", "tienTrinh": "", "tinHieuCuoi": "", "viecChoPhan": "" },
-        "TTS": { "ram": "", "gpu": "", "tokenMienPhiTuan": "", "tokenBoSung": "", "tienTrinh": "", "tinHieuCuoi": "", "viecChoPhan": "" },
-        "Local": { "ram": "", "gpu": "", "tokenMienPhiTuan": "", "tokenBoSung": "", "tienTrinh": "", "tinHieuCuoi": "", "viecChoPhan": "" }
-      }
-    }
-    """;
-}
-
-
-/// <summary>V10: tự cập nhật từ GitHub Releases latest.json, kiểm SHA-256 trước khi thay bản cũ.</summary>
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "48.0.0";
-    /// <summary>V47: tự kiểm latest.json khi mở app và mỗi 15 phút, có bản mới tự cài không chờ bấm.</summary>
+    public const string CurrentVersion = "1.0.0";
     public const int AutoCheckIntervalMinutes = 15;
-    public const string PlaceholderUrl = "https://github.com/CHUA-DIEN-TEN/muse-hub/releases/latest/download/latest.json";
-    public static bool IsPlaceholderUrl(string? url) =>
-        string.IsNullOrWhiteSpace(url) || url.Contains("CHUA-DIEN-TEN", StringComparison.OrdinalIgnoreCase);
     public static int[] ParseVersion(string? v) =>
-        (v ?? "").Trim().TrimStart('v', 'V').Split('-')[0].Split('.')
-            .Select(x => int.TryParse(x, out var n) ? n : 0).ToArray();
+        (v ?? "").Trim().TrimStart('v', 'V').Split('.')
+            .Select(x => int.TryParse(new string(x.TakeWhile(char.IsDigit).ToArray()), out var n) ? n : 0)
+            .ToArray();
     public static int CompareVersions(string? a, string? b)
     {
         var x = ParseVersion(a); var y = ParseVersion(b);
-        for (int i = 0; i < Math.Max(x.Length, y.Length); i++)
+        for (var i = 0; i < Math.Max(x.Length, y.Length); i++)
         {
-            int d = (i < x.Length ? x[i] : 0).CompareTo(i < y.Length ? y[i] : 0);
+            var d = (i < x.Length ? x[i] : 0).CompareTo(i < y.Length ? y[i] : 0);
             if (d != 0) return d;
         }
         return 0;
     }
     public static bool IsNewer(string? latest, string? current = null) =>
         CompareVersions(latest, current ?? CurrentVersion) > 0;
+    // Phiên bản lấy lại từ đầu 1.0.0: chỉ nhận bản mới cùng dòng 1.x,
+    // chặn kênh cũ số phiên bản cao đè ngược app mới.
+    public static bool IsAcceptableUpdate(string? latest) =>
+        IsNewer(latest) && ParseVersion(latest).FirstOrDefault() == 1;
     public static LatestRelease? ParseLatest(string json)
     {
         try

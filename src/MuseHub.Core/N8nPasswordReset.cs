@@ -1,3 +1,5 @@
+// Module lõi tái dùng từ bản cũ (N8nPasswordReset.cs), chép sang cây app mới 22/12/2026.
+// Vỏ/giao diện 1.0.0 viết mới hoàn toàn; file bản cũ không bị sửa.
 namespace MuseHub.Core;
 
 // V39: nút Đặt lại mật khẩu n8n trong Hub (Cậu quên mật khẩu n8n tại máy).

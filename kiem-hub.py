@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Kiểm cấu trúc Hub 1.0.0: nút có handler, x:Name không trùng, XML hợp lệ, lớp chết."""
+import pathlib, re, sys, xml.etree.ElementTree as ET
+root = pathlib.Path(__file__).parent / "src"
+xaml = (root/"MuseHub/MainWindow.xaml").read_text()
+code = (root/"MuseHub/MainWindow.xaml.cs").read_text()
+fails=[]
+buttons = re.findall(r"<Button\b[^>]*>", xaml)
+for b in buttons:
+    m = re.search(r'Click="(\w+)"', b)
+    if not m: fails.append(f"nút không Click: {b[:80]}")
+    elif f"void {m.group(1)}(" not in code: fails.append(f"handler thiếu: {m.group(1)}")
+names = re.findall(r'x:Name="(\w+)"', xaml)
+dups = {n for n in names if names.count(n)>1}
+if dups: fails.append(f"x:Name trùng: {dups}")
+for f in list(root.rglob("*.xaml"))+list(root.rglob("*.csproj")):
+    try: ET.parse(f)
+    except Exception as e: fails.append(f"XML hỏng {f.name}: {e}")
+# lớp public trong Core phải được gọi ngoài file định nghĩa (vỏ/test/module khác)
+allcs = {p: p.read_text() for p in root.rglob("*.cs")}
+dead=[]
+for p, s in allcs.items():
+    if "MuseHub.Core" not in str(p): continue
+    for cls in re.findall(r"public (?:static |sealed )?(?:class|record) (\w+)", s):
+        used = any(cls in t for q,t in allcs.items() if q != p)
+        if not used: dead.append(f"{cls} ({p.name})")
+print(f"nút: {len(buttons)} · x:Name: {len(names)} · trùng: {len(dups)}")
+print("lớp Core không ai gọi ngoài file:", ", ".join(dead) if dead else "không có")
+for f in fails: print("FAIL", f)
+print("KET QUA:", "FAIL" if fails else "PASS")
+sys.exit(1 if fails else 0)

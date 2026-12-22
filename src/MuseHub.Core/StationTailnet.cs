@@ -1,3 +1,5 @@
+// Module lõi tái dùng từ bản cũ (StationTailnet.cs), chép sang cây app mới 22/12/2026.
+// Vỏ/giao diện 1.0.0 viết mới hoàn toàn; file bản cũ không bị sửa.
 namespace MuseHub.Core;
 
 /// <summary>V43 các trạm vào kênh Tailnet qua Hub: mỗi trạm danh tính kênh
@@ -39,7 +41,7 @@ public sealed class StationTailnetRegistry
     public bool Register(string station, string token)
     {
         var canon = Stations.Canonical(station);
-        if (canon is null || (token ?? "").Trim().Length < 16) return false;
+        if (canon is null || token is null || token.Trim().Length < 16) return false;
         lock (_lock)
         {
             if (_byStation.Values.Any(i => i.Token == token.Trim() && i.Station != canon)) return false;
@@ -117,6 +119,10 @@ public sealed class StationTailnetRegistry
                $"Điểm danh/heartbeat: POST {url}presence (header X-Hub-Token: khóa riêng)\n" +
                $"Gửi @tram khác: POST {url}messages {{\"target\":\"@milo\",\"text\":\"alo\"}} (sender tự là {id.Station} theo khóa)\n" +
                $"Đọc tin của mình + @tatca: GET {url}messages?since=0&station={id.Station}\n" +
-               $"Danh sách trạm trong kênh: GET {url}stations";
+               $"Danh sách trạm trong kênh: GET {url}stations\n" +
+               $"Thư viện 2 chiều (khóa riêng trạm): GET {url}library · GET {url}library/search?q=tu-khoa · " +
+               $"GET {url}library/file?group=Vault&path=wiki/trang.md · " +
+               $"POST {url}library/file {{\"group\":\"Vault\",\"path\":\"wiki/trang.md\",\"content\":\"...\"}} " +
+               $"(ghi kèm SHA-256 + biên nhận sảnh; không xoá qua API)";
     }
 }
