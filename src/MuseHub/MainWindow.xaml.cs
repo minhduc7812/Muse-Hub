@@ -704,6 +704,8 @@ public partial class MainWindow : Window
     }
 
     // ---- Cài đặt / cập nhật / Archify / Harness ----
+    private void OpenSo_Click(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo("https://script.google.com/macros/s/AKfycbwxANQTgnPsOZw5L2eV0FTo9IpeLbyShRGxSrOoanMKNE0treqhO7xwsGiyZAIXm3Cu/exec") { UseShellExecute = true });
     private async void CheckUpdate_Click(object sender, RoutedEventArgs e) =>
         await CheckUpdateAsync(silent: false);
     private async Task CheckUpdateAsync(bool silent)
