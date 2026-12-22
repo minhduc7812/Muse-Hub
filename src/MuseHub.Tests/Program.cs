@@ -11,7 +11,11 @@ void Check(string name, bool ok)
 }
 
 // Trang + bảng trạm
-Check("14 trang", HubPages.All.Length == 14 && HubPages.IsValid("dieu-phoi") && HubPages.IsValid("duyet-quyen") && HubPages.IsValid("kiem-duyet-so") && HubPages.IsValid("chat-tram") && HubPages.IsValid("ai-local") && !HubPages.IsValid("x"));
+Check("13 trang gop sanh chat", HubPages.All.Length == 13 && HubPages.IsValid("sanh-chat") && !HubPages.IsValid("sanh") && !HubPages.IsValid("chat-tram") && HubPages.IsValid("ai-local"));
+Check("chat tram qua sanh bo canh", ChatStationRoute.Stations.Contains("Beacon") && ChatStationRoute.TargetFor("Beacon") == "Beacon" && ChatStationRoute.IsReplyFor("Beacon", "Beacon", "Quan") && !ChatStationRoute.IsReplyFor("Beacon", "Ember", "Quan"));
+Check("dinh tuyen Beacon target Quan vao cua so Beacon", ChatStationRoute.IsForStation("Beacon", "Beacon", "Quan") && !ChatStationRoute.IsForStation("Ember", "Beacon", "Quan"));
+Check("dinh tuyen Cau target Beacon vao cua so Beacon", ChatStationRoute.IsForStation("Beacon", "Cậu", "Beacon") && ChatStationRoute.IsForStation("Beacon", "Cậu", "@Beacon") && ChatStationRoute.IsForStation("Beacon", "Quan", "Beacon,Ember") && !ChatStationRoute.IsForStation("Milo", "Cậu", "Beacon"));
+Check("dinh tuyen tatca va tram khac", ChatStationRoute.IsForStation("Beacon", "Beacon", "@tatca") && !ChatStationRoute.IsForStation("Beacon", "Ember", "Milo") && !ChatStationRoute.IsForStation("Beacon", "Ember", "Beacon"));
 var rows = Stations.All.Select(s => StationRow.From(s.Name)).ToList();
 Check("trạm mặc định có Quan/Milo/Local", rows.Any(r => r.Station == "Quan")
     && rows.Any(r => r.Station == "Milo") && rows.Any(r => r.Station == "Local"));
@@ -33,6 +37,20 @@ Check("json tạo hồ sơ có proxy", ShardBrowserRules.CreateProfileJson("Milo
 var parsed = ShardBrowserRules.ParseProfiles(
     "[{\"id\":\"1\",\"name\":\"MuseHub-Quan\",\"running\":true,\"cdpUrl\":\"ws://127.0.0.1:9\"}]");
 Check("parse hồ sơ Shard", parsed.Count == 1 && parsed[0].Running && parsed[0].CdpUrl!.StartsWith("ws://"));
+Check("parse start cdp_url không name", ShardBrowserRules.ParseStartCdp(
+    "{\"id\":\"win-1\",\"cdp_url\":\"ws://127.0.0.1:53217/devtools/browser/x\",\"pid\":9}")
+    == "ws://127.0.0.1:53217/devtools/browser/x");
+Check("parse start cdp object", ShardBrowserRules.ParseStartCdp(
+    "{\"pid\":9,\"cdp\":{\"web_socket_debugger_url\":\"ws://127.0.0.1:9/devtools/browser/y\",\"http_url\":\"http://127.0.0.1:9\"}}")
+    == "ws://127.0.0.1:9/devtools/browser/y");
+Check("parse running profile_id+cdp", ShardBrowserRules.ParseRunning(
+    "[{\"pid\":9,\"profile_id\":\"7\",\"cdp\":\"ws://127.0.0.1:9/devtools/browser/z\"}]")
+    .Any(x => x.Id == "7" && x.Running && x.CdpUrl!.EndsWith("/z")));
+Check("start path chỉ tham số API thật", ShardBrowserRules.StartPath("p1", false)
+    == "/profiles/p1/start?cdp=true&headless=false");
+Check("CDP payload attach+session", CdpStationChatDriver.AttachPayload(2, "T1").Contains("Target.attachToTarget")
+    && CdpStationChatDriver.EvalPayload(3, "1", "S1").Contains("\"sessionId\":\"S1\"")
+    && ShardBrowserRules.GetWindowPayload(1, "T1").Contains("\"targetId\":\"T1\""));
 Check("parse rác rỗng", ShardBrowserRules.ParseProfiles("khong-phai-json").Count == 0);
 
 var shard = new ShardBrowserClient(new FakeHandler(req =>
@@ -115,7 +133,7 @@ Check("chan doan hermes status-restart-status + che khoa",
     && AiLocalLauncher.LogPath("/tmp/x").EndsWith("ai-local.log"));
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
-Check("version 1.1.13", Updater.CurrentVersion == "1.1.13" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.20", Updater.CurrentVersion == "1.1.20" && Updater.AutoCheckIntervalMinutes == 15);
 Check("bang dieu phoi", TaskBoard.Seed().Count == 3 && TaskBoard.Summary(TaskBoard.Seed()).Contains("đạt 1")
     && TaskBoard.Seed().Any(t => t.Station == "Ember" && t.State == "chờ CLAIM"));
 Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
@@ -125,8 +143,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.14") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.13"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.14") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.21") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.20"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.21") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -262,20 +280,58 @@ Check("preview cập nhật phần viết dở", p2.Text == "đang viết tiếp
 var p3 = preview.Observe("đang viết tiếp");
 Check("preview ổn định khi 2 lượt giống nhau", p3.Text is null && p3.Stable);
 Check("mở hồ sơ luôn có CDP, thu nhỏ bằng setWindowBounds",
-    ShardBrowserRules.StartPath("p1", true).Contains("headless=false")
+    ShardBrowserRules.StartPath("p1", true).Contains("headless=true")
     && ShardBrowserRules.StartPath("p1", true).Contains("cdp=true")
     && ShardBrowserRules.StartPath("p1", false).Contains("headless=false")
     && ShardBrowserRules.MinimizeWindowPayload(2, 7).Contains("Browser.setWindowBounds")
     && ShardBrowserRules.MinimizeWindowPayload(2, 7).Contains("minimized")
-    && ShardBrowserRules.GetWindowPayload(1).Contains("Browser.getWindowForTarget")
-    && ShardBrowserRules.StartPath("p1", false).Contains("minimized=true")
-    && ShardBrowserRules.StartPath("p1", false).Contains("background=true")
+    && ShardBrowserRules.GetWindowPayload(1, "T1").Contains("Browser.getWindowForTarget")
+    && !ShardBrowserRules.StartPath("p1", false).Contains("minimized")
+    && !ShardBrowserRules.StartPath("p1", false).Contains("background")
     && !ShardBrowserRules.StartPath("p1", false).Contains("headless=true"));
 Check("script điền+gửi khung soạn", ComposerScript.FillAndSend("alo").Contains("contenteditable")
     && ComposerScript.ReadLastReply.Contains("innerText"));
 Check("CDP devtools parse muse.ai", CdpStationChatDriver.ParseDevToolsList(
     "[{\"url\":\"https://muse.ai/chat\",\"webSocketDebuggerUrl\":\"ws://127.0.0.1:9/dev\"}]")
     == "ws://127.0.0.1:9/dev");
+Check("CDP devtools bỏ service worker, lấy trang muse.ai",
+    CdpStationChatDriver.ParseDevToolsList(
+    "[{\"type\":\"service_worker\",\"url\":\"https://muse.ai/sw.js\",\"webSocketDebuggerUrl\":\"ws://127.0.0.1:9/sw\"}," +
+    "{\"type\":\"page\",\"url\":\"about:blank\",\"webSocketDebuggerUrl\":\"ws://127.0.0.1:9/blank\"}]")
+    == "ws://127.0.0.1:9/blank");
+Check("probe khung soạn: điều hướng muse.ai + nhận diện đăng nhập",
+    ComposerScript.Probe.Contains("muse.ai") && ComposerScript.Probe.Contains("login")
+    && ComposerScript.Probe.Contains("ready") && ComposerScript.Probe.Contains("loading"));
+Check("gửi chỉ chọn khung soạn đang hiện + xác minh đã gửi",
+    ComposerScript.FillAndSend("alo").Contains("getBoundingClientRect")
+    && ComposerScript.FillAndSend("alo").Contains("notsent"));
+Check("CDP Input.insertText điền tin cậy khung React",
+    CdpStationChatDriver.InputInsertTextPayload(3, "@quan").Contains("Input.insertText")
+    && CdpStationChatDriver.InputInsertTextPayload(3, "@quan").Contains("@quan"));
+Check("CDP Enter tin cậy gửi tin",
+    CdpStationChatDriver.EnterKeyPayload(4, true).Contains("Input.dispatchKeyEvent")
+    && CdpStationChatDriver.EnterKeyPayload(4, true).Contains("keyDown")
+    && CdpStationChatDriver.EnterKeyPayload(5, false).Contains("keyUp")
+    && CdpStationChatDriver.EnterKeyPayload(4, true).Contains("Enter"));
+Check("focus+chọn hết khung soạn trước insertText",
+    ComposerScript.FocusComposer.Contains("focus") && ComposerScript.FocusComposer.Contains("selectAll"));
+Check("xác minh khung trống sau gửi, không chạm nút/chuột",
+    !ComposerScript.SendState("@quan").Contains("button")
+    && ComposerScript.SendState("@quan").Contains("empty"));
+Check("focus emulation: focus khung soạn không kéo cửa sổ hồ sơ lên",
+    CdpStationChatDriver.FocusEmulationPayload(6, "S1").Contains("Emulation.setFocusEmulationEnabled")
+    && CdpStationChatDriver.FocusEmulationPayload(6, "S1").Contains("true")
+    && !ComposerScript.FocusComposer.Contains("scrollIntoView"));
+Check("gửi tự động tuyệt đối không chuột thật",
+    typeof(CdpStationChatDriver).GetMethod("MouseClickPayload") is null
+    && typeof(CdpStationChatDriver).GetMethod("SendPressKind") is null);
+Check("tạo target nền không bật cửa sổ hồ sơ",
+    CdpStationChatDriver.CreateTargetPayload(7).Contains("Target.createTarget")
+    && CdpStationChatDriver.CreateTargetPayload(7).Contains("\"background\":true"));
+Check("hồ sơ đang mở: gửi tự động không start lại kéo cửa sổ",
+    !ShardBrowserRules.ShouldStart(running: true, automated: true)
+    && ShardBrowserRules.ShouldStart(running: false, automated: true)
+    && ShardBrowserRules.ShouldStart(running: true, automated: false));
 var deadDriver = new CdpStationChatDriver(dead);
 var deadSend = await deadDriver.SendAsync("Milo", "alo");
 Check("Shard chưa cài cầu báo chưa nối", !deadSend.Received && deadSend.Detail.Contains("chưa nối"));

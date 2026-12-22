@@ -1,7 +1,7 @@
 <Window x:Class="MuseHub.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Muse Hub 1.1.13" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
+        Title="Muse Hub 1.1.20" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
         Background="{StaticResource Bg}">
   <Grid>
     <Grid.ColumnDefinitions>
@@ -15,14 +15,13 @@
                   VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel>
       <TextBlock Text="✦  Muse Hub" FontSize="24" FontWeight="SemiBold" Margin="18,20,18,2"/>
-      <TextBlock Text="Điều hành trạm nhà · 1.1.13" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="18,0,18,14"/>
+      <TextBlock Text="Điều hành trạm nhà · 1.1.20" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="18,0,18,14"/>
       <Button Content="Tổng quan" Tag="tong-quan" Click="Nav_Click"/>
       <Button Content="Sổ" Click="OpenSo_Click" ToolTip="Mở App Sổ theo dõi CCHT &amp; LPBank"/>
       <Button Content="Điều phối" Tag="dieu-phoi" Click="Nav_Click"/>
       <Button Content="Duyệt quyền" x:Name="NavApprovals" Tag="duyet-quyen" Click="Nav_Click"/>
       <Button Content="Kiểm duyệt Sổ" x:Name="NavSo" Tag="kiem-duyet-so" Click="Nav_Click"/>
-      <Button Content="Sảnh chung" Tag="sanh" Click="Nav_Click"/>
-      <Button Content="Chat trạm" Tag="chat-tram" Click="Nav_Click"/>
+      <Button Content="Sảnh &amp; Chat trạm ▾" Tag="sanh-chat" Click="Nav_Click"/>
       <Button Content="Mạng trạm" Tag="mang-tram" Click="Nav_Click"/>
       <Button Content="Tài khoản &amp; Proxy" Tag="tai-khoan" Click="Nav_Click"/>
       <Button Content="Thư viện" Tag="thu-vien" Click="Nav_Click"/>
@@ -141,54 +140,55 @@
         </WrapPanel>
       </StackPanel>
 
-      <!-- Sảnh chung -->
-      <DockPanel x:Name="Page_sanh" Visibility="Collapsed">
-        <TextBlock DockPanel.Dock="Top" Text="Sảnh chung — Muse Network qua Quan · Tailscale 8765 · tại máy" FontSize="24" FontWeight="SemiBold"/>
-        <WrapPanel DockPanel.Dock="Top">
-          <Button Content="@tatca" Tag="@tatca " Click="Chip_Click"/>
-          <Button Content="@Quan" Tag="@Quan " Click="Chip_Click"/>
-          <Button Content="@Beacon" Tag="@Beacon " Click="Chip_Click"/>
-          <Button Content="@Ember" Tag="@Ember " Click="Chip_Click"/>
-          <Button Content="@Milo" Tag="@Milo " Click="Chip_Click"/>
-          <Button Content="@Rocky" Tag="@Rocky " Click="Chip_Click"/>
-          <Button Content="@Local" Tag="@Local " Click="Chip_Click"/>
-        </WrapPanel>
-        <StackPanel DockPanel.Dock="Bottom">
-          <TextBox x:Name="HallInput" AcceptsReturn="True" Height="70" PreviewKeyDown="HallInput_PreviewKeyDown"
-                   ToolTip="@trạm hoặc @tatca rồi nội dung. Enter gửi, Shift+Enter xuống dòng."/>
-          <WrapPanel>
-            <Button Content="Gửi vào sảnh" Click="SendHall_Click"/>
-            <Button Content="Xoá lịch sử sảnh tại máy" Click="ClearHall_Click"/>
-          </WrapPanel>
-          <TextBlock x:Name="HallStatus" Text=""/>
-        </StackPanel>
-        <ListBox x:Name="HallList" Background="{StaticResource Panel}" Foreground="{StaticResource TextMain}"/>
-      </DockPanel>
-
-      <!-- Chat trạm: khung Hub gửi/đọc thẳng cửa sổ chat Muse trong hồ sơ ShardBrowser -->
-      <DockPanel x:Name="Page_chat_tram" Visibility="Collapsed">
-        <TextBlock DockPanel.Dock="Top" Text="Chat trạm — nối trực tiếp cửa sổ chat Muse qua ShardBrowser" FontSize="24" FontWeight="SemiBold"/>
-        <TextBlock DockPanel.Dock="Top" Text="Chọn trạm, gõ tin rồi gửi: Hub tự mở hồ sơ ShardBrowser của trạm ở chế độ ẩn, điền và gửi vào đúng cửa sổ chat Muse của trạm đó, đọc trả lời hiện lại tại đây — cửa sổ hồ sơ không bật lên trước mặt. Cookie/proxy giữ nguyên trong hồ sơ trạm."/>
-        <WrapPanel DockPanel.Dock="Top">
-          <Button Content="Quan" Tag="Quan" Click="ChatStation_Click"/>
-          <Button Content="Beacon" Tag="Beacon" Click="ChatStation_Click"/>
-          <Button Content="Ember" Tag="Ember" Click="ChatStation_Click"/>
-          <Button Content="Milo" Tag="Milo" Click="ChatStation_Click"/>
-          <Button Content="Rocky" Tag="Rocky" Click="ChatStation_Click"/>
-          <Button Content="TTS" Tag="TTS" Click="ChatStation_Click"/>
-          <Button Content="Mở hồ sơ trạm" Click="ChatOpenProfile_Click"/>
-          <Button Content="Đọc trả lời gần nhất" Click="ChatReadReply_Click"/>
-        </WrapPanel>
-        <TextBlock DockPanel.Dock="Top" x:Name="ChatStationStatus" Text="Trạm đang chọn: Quan"/>
-        <StackPanel DockPanel.Dock="Bottom">
-          <TextBox x:Name="ChatInput" AcceptsReturn="True" Height="70" PreviewKeyDown="ChatInput_PreviewKeyDown"
-                   ToolTip="Enter gửi thẳng trạm đang chọn, Shift+Enter xuống dòng."/>
-          <WrapPanel>
-            <Button Content="Gửi thẳng trạm" Click="ChatSend_Click"/>
-          </WrapPanel>
-          <TextBlock x:Name="ChatStatus" Text=""/>
-        </StackPanel>
-        <ListBox x:Name="ChatList" Background="{StaticResource Panel}" Foreground="{StaticResource TextMain}"/>
+      <!-- Sảnh & Chat trạm: một tab sổ ra hai tab con -->
+      <DockPanel x:Name="Page_sanh_chat" Visibility="Collapsed">
+        <TextBlock DockPanel.Dock="Top" Text="Sảnh &amp; Chat trạm — qua sảnh Hub, bộ canh trạm tự nhận/trả, không mở web" FontSize="24" FontWeight="SemiBold"/>
+        <TabControl>
+          <TabItem Header="Sảnh chung">
+            <DockPanel>
+              <WrapPanel DockPanel.Dock="Top">
+                <Button Content="@tatca" Tag="@tatca " Click="Chip_Click"/>
+                <Button Content="@Quan" Tag="@Quan " Click="Chip_Click"/>
+                <Button Content="@Beacon" Tag="@Beacon " Click="Chip_Click"/>
+                <Button Content="@Ember" Tag="@Ember " Click="Chip_Click"/>
+                <Button Content="@Milo" Tag="@Milo " Click="Chip_Click"/>
+                <Button Content="@Rocky" Tag="@Rocky " Click="Chip_Click"/>
+                <Button Content="@TTS" Tag="@TTS " Click="Chip_Click"/>
+                <Button Content="@Local" Tag="@Local " Click="Chip_Click"/>
+              </WrapPanel>
+              <StackPanel DockPanel.Dock="Bottom">
+                <TextBox x:Name="HallInput" AcceptsReturn="True" Height="70" PreviewKeyDown="HallInput_PreviewKeyDown" ToolTip="@trạm hoặc @tatca rồi nội dung. Enter gửi, Shift+Enter xuống dòng."/>
+                <WrapPanel><Button Content="Gửi vào sảnh" Click="SendHall_Click"/><Button Content="Xoá lịch sử sảnh tại máy" Click="ClearHall_Click"/></WrapPanel>
+                <TextBlock x:Name="HallStatus" Text=""/>
+              </StackPanel>
+              <ListBox x:Name="HallList" Background="{StaticResource Panel}" Foreground="{StaticResource TextMain}"/>
+            </DockPanel>
+          </TabItem>
+          <TabItem Header="Chat trạm">
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <StackPanel Grid.Column="0">
+                <TextBlock Text="Trạm riêng lẻ" FontWeight="SemiBold" Margin="8"/>
+                <Button Content="Quan" Tag="Quan" Click="ChatStation_Click"/>
+                <Button Content="Beacon" Tag="Beacon" Click="ChatStation_Click"/>
+                <Button Content="Ember" Tag="Ember" Click="ChatStation_Click"/>
+                <Button Content="Milo" Tag="Milo" Click="ChatStation_Click"/>
+                <Button Content="Rocky" Tag="Rocky" Click="ChatStation_Click"/>
+                <Button Content="TTS" Tag="TTS" Click="ChatStation_Click"/>
+                <Button Content="Local" Tag="Local" Click="ChatStation_Click"/>
+              </StackPanel>
+              <DockPanel Grid.Column="1">
+                <TextBlock DockPanel.Dock="Top" x:Name="ChatStationStatus" Text="Cửa sổ chat: Quan"/>
+                <StackPanel DockPanel.Dock="Bottom">
+                  <TextBox x:Name="ChatInput" AcceptsReturn="True" Height="70" PreviewKeyDown="ChatInput_PreviewKeyDown" ToolTip="Enter gửi đích danh trạm đang chọn qua sảnh Hub, Shift+Enter xuống dòng."/>
+                  <WrapPanel><Button Content="Gửi trạm này" Click="ChatSend_Click"/></WrapPanel>
+                  <TextBlock x:Name="ChatStatus" Text=""/>
+                </StackPanel>
+                <ListBox x:Name="ChatList" Background="{StaticResource Panel}" Foreground="{StaticResource TextMain}"/>
+              </DockPanel>
+            </Grid>
+          </TabItem>
+        </TabControl>
       </DockPanel>
 
       <!-- Mạng trạm: Muse Network -->
@@ -378,7 +378,7 @@
       <ScrollViewer x:Name="Page_cai_dat" Visibility="Collapsed" VerticalScrollBarVisibility="Visible">
         <StackPanel>
           <TextBlock Text="Cài đặt" FontSize="24" FontWeight="SemiBold"/>
-          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.1.13 — điện thoại: mở Tailscale rồi vào http://100.83.33.62:8765/phone"/>
+          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.1.20 — điện thoại: mở Tailscale rồi vào http://100.83.33.62:8765/phone"/>
           <WrapPanel>
             <Button Content="Kiểm bản mới ngay" Click="CheckUpdate_Click"/>
             <Button Content="Bật kênh Tailscale 8765" Click="ConnectTailnet_Click"/>
@@ -411,7 +411,7 @@
       <Button Content="Tailnet 8765: chưa kiểm" x:Name="RailTailnet" Tag="cai-dat" Click="Nav_Click"/>
       <Button Content="ShardBrowser: chưa kiểm" x:Name="RailShard" Tag="tai-khoan" Click="Nav_Click"/>
       <Button Content="Hermes/n8n: chưa kiểm" x:Name="RailAiLocal" Tag="ai-local" Click="Nav_Click"/>
-      <Button Content="Cập nhật: 1.1.13" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
+      <Button Content="Cập nhật: 1.1.20" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
       <TextBlock x:Name="RailLog" Text="" Margin="12"/>
     </StackPanel>
   </Grid>

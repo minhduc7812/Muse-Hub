@@ -28,22 +28,81 @@ public static class ShardBrowserRules
         : "Đang gắn proxy riêng cho trạm này.";
     public static bool IsLoopbackBase(string? url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var u) && u.IsLoopback;
-    /// <summary>Đường mở hồ sơ: luôn headless=false để có CDP thật
-    /// (headless không cấp CDP dùng được, lỗi thật 14:28 22/12/2026).
-    /// Gửi/đọc tự động thu nhỏ cửa sổ ngay bằng CDP sau khi mở.</summary>
+    /// <summary>Đường mở hồ sơ: tự động headless=true (API ShardBrowser
+    /// hỗ trợ start headless kèm CDP, không cửa sổ); mở tay headless=false
+    /// để Cậu thấy cửa sổ đăng nhập.</summary>
+    /// <summary>Hồ sơ đang mở + gửi tự động: không start lại, lệnh start
+    /// kéo cửa sổ ShardBrowser lên trước (lỗi thật 1.1.16). Mở tay
+    /// (automated=false) vẫn start để Cậu thấy cửa sổ đăng nhập.</summary>
+    public static bool ShouldStart(bool running, bool automated) =>
+        !running || !automated;
     public static string StartPath(string profileId, bool headless) =>
-        $"/profiles/{Uri.EscapeDataString(profileId)}/start?cdp=true&headless=false&minimized=true&background=true";
+        $"/profiles/{Uri.EscapeDataString(profileId)}/start?cdp=true&headless={(headless ? "true" : "false")}";
     /// <summary>Payload CDP thu nhỏ cửa sổ hồ sơ (Browser.setWindowBounds).</summary>
     public static string MinimizeWindowPayload(int id, int windowId) =>
         JsonSerializer.Serialize(new { id, method = "Browser.setWindowBounds",
             @params = new { windowId, bounds = new { windowState = "minimized" } } });
-    public static string GetWindowPayload(int id) =>
-        JsonSerializer.Serialize(new { id, method = "Browser.getWindowForTarget", @params = new { } });
+    public static string GetWindowPayload(int id, string targetId) =>
+        JsonSerializer.Serialize(new { id, method = "Browser.getWindowForTarget",
+            @params = new { targetId } });
     public static string CreateProfileJson(string station, string? proxy)
     {
         var body = new Dictionary<string, object?> { ["name"] = ProfileName(station) };
         if (!string.IsNullOrWhiteSpace(proxy)) body["proxy"] = proxy.Trim();
         return JsonSerializer.Serialize(body);
+    }
+    /// <summary>CDP trong một object API: cdp_url/cdpUrl/wsEndpoint chuỗi,
+    /// hoặc cdp chuỗi, hoặc cdp{web_socket_debugger_url,http_url}.</summary>
+    public static string? ExtractCdp(JsonElement e)
+    {
+        string? Get(string k) => e.TryGetProperty(k, out var v)
+            && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        var direct = Get("cdp_url") ?? Get("cdpUrl") ?? Get("wsEndpoint")
+            ?? Get("web_socket_debugger_url") ?? Get("cdp");
+        if (!string.IsNullOrWhiteSpace(direct)) return direct;
+        if (e.TryGetProperty("cdp", out var c) && c.ValueKind == JsonValueKind.Object)
+        {
+            string? CG(string k) => c.TryGetProperty(k, out var v)
+                && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            return CG("web_socket_debugger_url") ?? CG("http_url") ?? CG("cdp_url");
+        }
+        return null;
+    }
+    /// <summary>Response POST /profiles/{id}/start thật: {id,cdp_url,pid}
+    /// hoặc {pid,cdp:{...}} — không có name, parser hồ sơ cũ bỏ mất CDP.</summary>
+    public static string? ParseStartCdp(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                ? ExtractCdp(doc.RootElement) : null;
+        }
+        catch (JsonException) { return null; }
+    }
+    /// <summary>GET /running thật: [{pid,profile_id,cdp}] — không có name.</summary>
+    public static IReadOnlyList<ShardProfile> ParseRunning(string json)
+    {
+        var list = new List<ShardProfile>();
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            var arr = root.ValueKind == JsonValueKind.Array ? root
+                : root.TryGetProperty("running", out var r) ? r
+                : root.TryGetProperty("data", out var d) ? d : default;
+            if (arr.ValueKind != JsonValueKind.Array) return list;
+            foreach (var e in arr.EnumerateArray())
+            {
+                string? Get(string k) => e.TryGetProperty(k, out var v)
+                    && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+                var id = Get("profile_id") ?? Get("id") ?? Get("name");
+                if (string.IsNullOrWhiteSpace(id)) continue;
+                list.Add(new ShardProfile(id, Get("name") ?? id, null, true, ExtractCdp(e)));
+            }
+        }
+        catch (JsonException) { }
+        return list;
     }
     public static IReadOnlyList<ShardProfile> ParseProfiles(string json)
     {
@@ -63,11 +122,8 @@ public static class ShardBrowserRules
                 if (name.Length == 0) continue;
                 var running = (e.TryGetProperty("running", out var r) && r.ValueKind == JsonValueKind.True)
                     || Get("status")?.Equals("running", StringComparison.OrdinalIgnoreCase) == true;
-                string? cdp = Get("cdpUrl") ?? Get("cdp_url") ?? Get("wsEndpoint")
-                    ?? Get("web_socket_debugger_url");
-                if (cdp is null && e.TryGetProperty("cdp", out var c) && c.ValueKind == JsonValueKind.Object
-                    && c.TryGetProperty("web_socket_debugger_url", out var w)) cdp = w.GetString();
-                list.Add(new ShardProfile(Get("id") ?? name, name, Get("proxy") ?? Get("proxy_id"), running, cdp));
+                var cdp = ExtractCdp(e);
+                list.Add(new ShardProfile(Get("id") ?? Get("profile_id") ?? name, name, Get("proxy") ?? Get("proxy_id"), running, cdp));
             }
         }
         catch (JsonException) { }
@@ -117,12 +173,15 @@ public sealed class ShardBrowserClient(HttpMessageHandler? handler = null, strin
         var (rok, _, rbody) = await Send(HttpMethod.Get, "/running");
         if (rok)
         {
-            var runningIds = ShardBrowserRules.ParseProfiles(rbody)
-                .Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var runningNames = ShardBrowserRules.ParseProfiles(rbody)
-                .Select(x => x.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            profiles = profiles.Select(x => x with
-            { Running = x.Running || runningIds.Contains(x.Id) || runningNames.Contains(x.Name) }).ToList();
+            var running = ShardBrowserRules.ParseRunning(rbody);
+            profiles = profiles.Select(x =>
+            {
+                var hit = running.FirstOrDefault(r =>
+                    r.Id.Equals(x.Id, StringComparison.OrdinalIgnoreCase)
+                    || r.Name.Equals(x.Name, StringComparison.OrdinalIgnoreCase));
+                return hit is null ? x : x with
+                    { Running = true, CdpUrl = hit.CdpUrl ?? x.CdpUrl };
+            }).ToList();
         }
         return new ShardResult(true, $"ShardBrowser đang chạy: {profiles.Count} hồ sơ.", Profiles: profiles);
     }
@@ -147,12 +206,17 @@ public sealed class ShardBrowserClient(HttpMessageHandler? handler = null, strin
     {
         var ensured = await EnsureProfileAsync(station, proxy);
         if (!ensured.Ok || ensured.Profile is null) return ensured;
+        // headless=true ở đây nghĩa gửi/đọc tự động: hồ sơ đang mở thì
+        // không start lại dù chưa thấy CDP, tránh kéo cửa sổ lên trước.
+        if (!ShardBrowserRules.ShouldStart(ensured.Profile.Running, automated: headless))
+            return new ShardResult(true,
+                $"Hồ sơ {ensured.Profile.Name} đang mở, không start lại.", ensured.Profile);
         var (ok, status, body) = await Send(HttpMethod.Post,
             ShardBrowserRules.StartPath(ensured.Profile.Id, headless), "{}");
-        var cdp = ShardBrowserRules.ParseProfiles("[" + body + "]").FirstOrDefault()?.CdpUrl;
+        var cdp = ShardBrowserRules.ParseStartCdp(body);
         return ok
             ? new ShardResult(true, headless
-                ? $"Đã mở hồ sơ {ensured.Profile.Name} có CDP, sẽ thu nhỏ ngay."
+                ? $"Đã mở hồ sơ {ensured.Profile.Name} ẩn (headless) có CDP, không cửa sổ."
                 : $"Đã mở hồ sơ {ensured.Profile.Name}. Đăng nhập đúng mail trạm nếu chưa có phiên.",
                 ensured.Profile with { Running = true, CdpUrl = cdp ?? ensured.Profile.CdpUrl })
             : new ShardResult(false, $"Không mở được hồ sơ {ensured.Profile.Name}: {HttpErr(status, body)}");

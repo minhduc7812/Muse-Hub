@@ -11,7 +11,7 @@ public static class HubPages
 {
     public static readonly PageDef[] All =
     {
-        new("tong-quan", "Tổng quan"), new("dieu-phoi", "Điều phối"), new("duyet-quyen", "Duyệt quyền"), new("kiem-duyet-so", "Kiểm duyệt Sổ"), new("sanh", "Sảnh chung"), new("chat-tram", "Chat trạm"), new("mang-tram", "Mạng trạm"),
+        new("tong-quan", "Tổng quan"), new("dieu-phoi", "Điều phối"), new("duyet-quyen", "Duyệt quyền"), new("kiem-duyet-so", "Kiểm duyệt Sổ"), new("sanh-chat", "Sảnh & Chat trạm"), new("mang-tram", "Mạng trạm"),
         new("tai-khoan", "Tài khoản & Proxy"), new("thu-vien", "Thư viện"),
         new("bo-truyen", "Bộ truyện / Dự án Video"), new("xuong", "Xưởng"),
         new("ai-local", "AI Local"), new("kho-khoa", "Kho khóa"),
@@ -201,7 +201,7 @@ public static class ArchifyMap
     public static readonly (string From, string To, string Page)[] Links =
     {
         ("Trạm", "hồ sơ ShardBrowser + proxy mặc định tắt", "tai-khoan"),
-        ("Sảnh chung", "@trạm/@tatca → khung trạm → biên nhận", "sanh"),
+        ("Sảnh & Chat trạm", "@trạm/@tatca → bộ canh trạm → biên nhận", "sanh-chat"),
         ("Điện thoại/AI Local", "Tailnet 8765 khóa riêng → sảnh", "cai-dat"),
         ("Thư viện", "Vault/ZeroMem/Bộ não 1/2 → file trạm ⇄ thư viện", "thu-vien"),
         ("Bộ truyện", "hồ sơ nhân vật → Xưởng hàng đợi → Milo ký → Kệ", "bo-truyen"),
@@ -229,7 +229,7 @@ public static class HarnessGate
         return new[]
         {
             new HarnessItem("Phiên bản Hub", version == Updater.CurrentVersion ? "ĐẠT" : "LỖI", version),
-            new HarnessItem("12 trang điều hướng", HubPages.All.Length == 12 ? "ĐẠT" : "LỖI", "12 mục cột trái"),
+            new HarnessItem("13 trang điều hướng", HubPages.All.Length == 13 ? "ĐẠT" : "LỖI", "13 mục cột trái"),
             new HarnessItem("ShardBrowser cookie trạm", shardOk ? "ĐẠT" : "CẢNH BÁO",
                 shardOk ? "API cục bộ trả lời" : "chưa cài/chưa chạy, ghi rõ chưa kiểm"),
             Port("Kênh Tailscale 8765", tailnetRunning),
@@ -405,5 +405,27 @@ public sealed class TaskStore(string file)
             SaveLocked(all);
             return (t, null);
         }
+    }
+}
+
+/// <summary>Chat trạm riêng qua sảnh Hub: Cậu gửi đích danh trạm, bộ canh
+/// trạm nhận và trả target Quan/Cậu; không mở ShardBrowser/web.</summary>
+public static class ChatStationRoute
+{
+    public static readonly string[] Stations = { "Quan", "Beacon", "Ember", "Milo", "Rocky", "TTS", "Local" };
+    public static string TargetFor(string station) => Stations.Contains(station) ? station : "";
+    public static bool IsReplyFor(string station, string sender, string? target) =>
+        sender == station && (target is "Quan" or "Cậu" or "@tatca" or "tatca");
+    /// <summary>Tin có hiện trong cửa sổ chat của trạm này không:
+    /// trạm gửi về Quan/Cậu/@tatca, hoặc Cậu/Quan gửi đích danh trạm
+    /// (target có thể "@Beacon" hoặc danh sách "Beacon,Ember").</summary>
+    public static bool IsForStation(string station, string sender, string? target)
+    {
+        if (IsReplyFor(station, sender, target)) return true;
+        if (sender is not ("Cậu" or "Cau" or "Quan")) return false;
+        if (string.IsNullOrWhiteSpace(target)) return false;
+        return target.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => t.Trim().TrimStart('@'))
+            .Any(t => t == station || t is "tatca");
     }
 }

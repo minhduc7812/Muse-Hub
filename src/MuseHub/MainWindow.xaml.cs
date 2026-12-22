@@ -74,7 +74,10 @@ public partial class MainWindow : Window
         ArchifyList.ItemsSource = ArchifyMap.Links.Select(l => $"{l.From} → {l.To}").ToList();
         RefreshKeys(); RefreshQueueStatus();
         foreach (var m in new ChatStore(_paths.HallFile).Load())
+        {
             HallList.Items.Add(HallSources.Format(m.Sender, null, m.Text, m.Source, m.Kind));
+            SeedChatHistory(m.Sender, m.Text);
+        }
         StartChannel();
         _updateTimer.Tick += async (_, _) => await CheckUpdateAsync(silent: true);
         _statusTimer.Tick += async (_, _) => await RefreshStatusAsync();
@@ -105,8 +108,7 @@ public partial class MainWindow : Window
     {
         var pages = new Dictionary<string, FrameworkElement>
         {
-            ["tong-quan"] = Page_tong_quan, ["dieu-phoi"] = Page_dieu_phoi, ["duyet-quyen"] = Page_duyet_quyen, ["kiem-duyet-so"] = Page_kiem_duyet_so, ["sanh"] = Page_sanh,
-            ["chat-tram"] = Page_chat_tram, ["mang-tram"] = Page_mang_tram, ["tai-khoan"] = Page_tai_khoan, ["thu-vien"] = Page_thu_vien,
+            ["tong-quan"] = Page_tong_quan, ["dieu-phoi"] = Page_dieu_phoi, ["duyet-quyen"] = Page_duyet_quyen, ["kiem-duyet-so"] = Page_kiem_duyet_so, ["sanh-chat"] = Page_sanh_chat, ["mang-tram"] = Page_mang_tram, ["tai-khoan"] = Page_tai_khoan, ["thu-vien"] = Page_thu_vien,
             ["bo-truyen"] = Page_bo_truyen, ["xuong"] = Page_xuong,
             ["ai-local"] = Page_ai_local, ["kho-khoa"] = Page_kho_khoa,
             ["cai-dat"] = Page_cai_dat,
@@ -191,21 +193,37 @@ public partial class MainWindow : Window
         new ChatStore(_paths.HallFile).Append(m.Sender, m.Text, m.Kind, m.Source);
         Dispatcher.Invoke(() => HallList.Items.Add(
             HallSources.Format(m.Sender, m.Target, m.Text, m.Source, m.Kind)));
-        // Tin Cậu/điện thoại qua Tailscale @trạm: cầu sang khung ShardBrowser.
-        // Tin trạm/biên nhận thư viện không cầu lại, tránh vòng lặp.
-        if (m.Sender is "Điện thoại" or "Cậu")
-        {
-            var targets = m.Target == "@tatca"
-                ? _rows.Where(r => r.Enabled).Select(r => r.Station).ToList()
-                : new List<string> { m.Target };
-            _ = DispatchBridgeAsync(m.Sender, targets, m.Text);
-        }
+        RouteToChatWindows(m.Sender, m.Target, m.Text);
     }
-    private void OnBridgeReply(TailMessage m) => Dispatcher.Invoke(() =>
+    private void OnBridgeReply(TailMessage m)
     {
-        HallList.Items.Add(HallSources.Format(m.Sender, m.Target, m.Text, m.Source, m.Kind));
+        Dispatcher.Invoke(() =>
+            HallList.Items.Add(HallSources.Format(m.Sender, m.Target, m.Text, m.Source, m.Kind)));
         new ChatStore(_paths.HallFile).Append(m.Sender, m.Text, "tram", m.Source);
-    });
+        RouteToChatWindows(m.Sender, m.Target, m.Text);
+    }
+    /// <summary>Định tuyến một tin sảnh vào cửa sổ chat trạm tương ứng;
+    /// sảnh chung vẫn hiện tin như cũ (nơi gọi tự thêm HallList).</summary>
+    private void RouteToChatWindows(string sender, string? target, string text)
+    {
+        foreach (var st in ChatStationRoute.Stations)
+            if (ChatStationRoute.IsForStation(st, sender, target))
+            {
+                var line = sender == st ? $"{st}: {text}" : $"{sender} → {st}: {text}";
+                Dispatcher.Invoke(() => AppendChat(st, line));
+            }
+    }
+    /// <summary>Nạp lại lịch sử cửa sổ trạm từ file sảnh khi mở Hub:
+    /// tin trạm gửi vào cửa sổ trạm đó; tin Cậu mở đầu "@Trạm" vào cửa sổ trạm đích.</summary>
+    private void SeedChatHistory(string sender, string text)
+    {
+        if (ChatStationRoute.Stations.Contains(sender))
+        { AppendChat(sender, $"{sender}: {text}"); return; }
+        if (sender is "Cậu" or "Cau" or "Quan")
+            foreach (var st in ChatStationRoute.Stations)
+                if (text.StartsWith("@" + st + " ") || text.StartsWith("@" + st + ":"))
+                    AppendChat(st, $"{sender} → {st}: {text[(st.Length + 1)..].TrimStart(' ', ':')}");
+    }
     private async Task DispatchBridgeAsync(string sender, List<string> targets, string draft)
     {
         var report = await _bridge.DispatchAsync(sender, targets, draft);
@@ -262,7 +280,7 @@ public partial class MainWindow : Window
         if (!plan.CanDispatch)
         {
             HallStatus.Text = "Thiếu đích @trạm/@tatca hoặc thiếu nội dung.";
-            ShowPage("sanh"); return;
+            ShowPage("sanh-chat"); return;
         }
         var targets = plan.Targets.Where(t =>
             _rows.FirstOrDefault(r => r.Station == t)?.Enabled != false).ToList();
@@ -270,14 +288,12 @@ public partial class MainWindow : Window
             "cho-quan-chuyen", "local", Guid.NewGuid().ToString("N"));
         var touched = targets.Count(t => _registry.IsOnline(t));
         HallList.Items.Add(HallSources.Format("Cậu", string.Join(",", targets), plan.Draft, "local", "cho-quan-chuyen"));
+        if (added) RouteToChatWindows("Cậu", string.Join(",", targets), plan.Draft);
         new ChatStore(_paths.HallFile).Append("Cậu", text, "cho-quan-chuyen", "local");
         HallStatus.Text = added
-            ? $"Đã hiện trong sảnh, chờ Quan chuyển qua Muse Network. Trạm đang chạm kênh {touched}/{targets.Count}; " +
-              $"chưa chạm: {string.Join(", ", targets.Where(t => !_registry.IsOnline(t)))}. " +
-              "Đang cầu sang khung ShardBrowser từng trạm…"
+            ? $"Đã gửi vào sảnh đích danh {string.Join(", ", targets)}; bộ canh trạm tự nhận/trả trong Hub, không mở web. Trạm đang chạm kênh {touched}/{targets.Count}."
             : "Tin trùng, bỏ qua.";
-        HallInput.Clear(); ShowPage("sanh");
-        if (added) await DispatchBridgeAsync("Cậu", targets, plan.Draft);
+        HallInput.Clear(); ShowPage("sanh-chat");
     }
     // Lệnh Muse Network: ghi sảnh cờ chờ Quan chuyển; Quản gia đọc qua
     // 8765 (khóa Quan thấy tất cả) rồi phát qua Muse Network, biên nhận
@@ -299,11 +315,12 @@ public partial class MainWindow : Window
                 "cho-quan-chuyen", "local");
             HallList.Items.Add(HallSources.Format("Cậu", target, plan.Draft,
                 "local", "cho-quan-chuyen"));
+            RouteToChatWindows("Cậu", target, plan.Draft);
         }
         NetworkCommandStatus.Text =
             $"Đã ghi sảnh chờ Quan chuyển tới {string.Join(", ", plan.Targets)} qua Muse Network.";
         NetworkCommandInput.Clear();
-        ShowPage("sanh");
+        ShowPage("sanh-chat");
     }
     private void ClearHall_Click(object sender, RoutedEventArgs e)
     {
@@ -329,7 +346,7 @@ public partial class MainWindow : Window
     }
     private void RenderChat()
     {
-        ChatStationStatus.Text = $"Trạm đang chọn: {_chatStation} · hồ sơ {ShardBrowserRules.ProfileName(_chatStation)}";
+        ChatStationStatus.Text = $"Cửa sổ chat: {_chatStation} · qua sảnh Hub/bộ canh, không mở web";
         ChatList.Items.Clear();
         if (_chatHistory.TryGetValue(_chatStation, out var lines))
             foreach (var l in lines) ChatList.Items.Add(l);
@@ -347,121 +364,23 @@ public partial class MainWindow : Window
         lines[index] = line;
         if (station == _chatStation) { RenderChat(); ChatList.ScrollIntoView(line); }
     }
-    private async void ChatOpenProfile_Click(object sender, RoutedEventArgs e)
-    {
-        // Mở tay: cửa sổ hồ sơ hiện để Cậu đăng nhập/kiểm tra.
-        ChatStatus.Text = $"Đang mở hồ sơ {_chatStation}…";
-        try
-        {
-            var r = await _shard.StartAsync(_chatStation,
-                _rows.FirstOrDefault(x => x.Station == _chatStation)?.Proxy);
-            ChatStatus.Text = r.Ok
-                ? $"Đã mở hồ sơ {_chatStation}. Đăng nhập đúng mail trạm một lần nếu muse.ai hỏi."
-                : $"Lỗi mở hồ sơ {_chatStation}: {r.Message}";
-            if (!r.Ok) AppendChat(_chatStation, $"Lỗi mở hồ sơ {_chatStation}: {r.Message}");
-        }
-        catch (Exception ex)
-        {
-            ChatStatus.Text = $"Lỗi mở hồ sơ {_chatStation}: {ex.Message}";
-            AppendChat(_chatStation, $"Lỗi mở hồ sơ {_chatStation}: {ex.Message}");
-        }
-    }
-    private async void ChatReadReply_Click(object sender, RoutedEventArgs e)
-    {
-        var station = _chatStation;
-        ChatStatus.Text = $"Đang mở hồ sơ {station} có CDP, thu nhỏ cửa sổ và đọc trả lời gần nhất…";
-        try
-        {
-            var reply = await _chatDriver.ReadReplyAsync(station);
-            if (string.IsNullOrWhiteSpace(reply))
-            {
-                ChatStatus.Text = $"Chưa đọc được trả lời của {station}: hồ sơ chưa có khối trả lời; bấm Mở hồ sơ trạm kiểm đăng nhập rồi thử lại.";
-                AppendChat(station, $"Chưa đọc được trả lời của {station} (hồ sơ chưa có khối trả lời).");
-            }
-            else
-            {
-                AppendChat(station, $"{station}: {reply.Trim()}");
-                ChatStatus.Text = $"Đã nhận trả lời gần nhất của {station}. {_chatDriver.LastMinimizeNote}.";
-            }
-        }
-        catch (Exception ex)
-        {
-            ChatStatus.Text = $"Lỗi đọc trả lời {station}: {ex.Message}";
-            AppendChat(station, $"Lỗi đọc trả lời {station}: {ex.Message}");
-        }
-    }
     private void ChatInput_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key == System.Windows.Input.Key.Enter &&
             (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift) == 0)
         { e.Handled = true; ChatSend_Click(sender, e); }
     }
-    private async void ChatSend_Click(object sender, RoutedEventArgs e)
+    private void ChatSend_Click(object sender, RoutedEventArgs e)
     {
         var text = ChatInput.Text.Trim(); if (text.Length == 0) return;
         var station = _chatStation; ChatInput.Clear();
-        AppendChat(station, $"Cậu → {station}: {text}");
-        // Gửi/đọc tự động mở hồ sơ có CDP rồi thu nhỏ ngay, Hub ở mặt trước.
-        ChatStatus.Text = $"Đang mở hồ sơ {station} có CDP và thu nhỏ cửa sổ…";
-        string? baseline = null;
-        try { baseline = await _chatDriver.ReadReplyAsync(station); }
-        catch (Exception ex)
-        {
-            ChatStatus.Text = $"Lỗi đọc trả lời cũ của {station}: {ex.Message} — vẫn thử gửi.";
-            AppendChat(station, $"Lỗi đọc trả lời cũ của {station}: {ex.Message}");
-        }
-        ChatStatus.Text = $"Đang gửi vào cửa sổ chat {station} (cửa sổ hồ sơ đã thu nhỏ)…";
-        BridgeSendResult r;
-        try { r = await _chatDriver.SendAsync(station, text); }
-        catch (Exception ex)
-        {
-            ChatStatus.Text = $"Lỗi gửi tới {station}: {ex.Message}";
-            AppendChat(station, $"Lỗi gửi tới {station}: {ex.Message}");
-            return;
-        }
-        if (!r.Received)
-        {
-            ChatStatus.Text = $"Lỗi gửi tới {station}: {r.Detail}";
-            AppendChat(station, $"Lỗi gửi tới {station}: {r.Detail}");
-            return;
-        }
-        ChatStatus.Text = $"Đã gửi tới {station}, đang chờ trả lời… {_chatDriver.LastMinimizeNote}.";
-        var preview = new ReplyPreview(text, baseline);
-        var deadline = DateTime.UtcNow + TimeSpan.FromMinutes(5);
-        var replyIndex = -1; string? lastReadError = null;
-        while (DateTime.UtcNow < deadline)
-        {
-            await Task.Delay(3000);
-            string? reply = null;
-            try { reply = await _chatDriver.ReadReplyAsync(station); }
-            catch (Exception ex)
-            {
-                if (ex.Message != lastReadError)
-                {
-                    lastReadError = ex.Message;
-                    AppendChat(station, $"Lỗi đọc trả lời {station}: {ex.Message}");
-                }
-                ChatStatus.Text = $"Lỗi đọc trả lời {station}: {ex.Message} — vẫn đang chờ, thử lại sau 3 giây.";
-                continue;
-            }
-            var (shown, stable) = preview.Observe(reply);
-            if (shown is not null)
-            {
-                if (replyIndex < 0) replyIndex = AppendChat(station, $"{station}: {shown}");
-                else UpdateChat(station, replyIndex, $"{station}: {shown}");
-                ChatStatus.Text = $"{station} đang trả lời…";
-            }
-            if (stable)
-            {
-                ChatStatus.Text = $"Đã nhận trả lời của {station}.";
-                return;
-            }
-        }
-        ChatStatus.Text = replyIndex >= 0
-            ? $"Đã hiện phần trả lời đọc được của {station} nhưng chưa ổn định sau 5 phút; bấm Đọc trả lời gần nhất để đọc lại."
-            : $"Đã gửi tới {station} nhưng chưa đọc được trả lời sau 5 phút; bấm Đọc trả lời gần nhất, hoặc Mở hồ sơ trạm kiểm đăng nhập.";
-        if (replyIndex < 0)
-            AppendChat(station, $"Chưa đọc được trả lời của {station} sau 5 phút chờ.");
+        var (_, added) = _hallStore.Add("Cậu", station, text, "chat-tram", "local", Guid.NewGuid().ToString("N"));
+        if (added) RouteToChatWindows("Cậu", station, text);
+        HallList.Items.Add(HallSources.Format("Cậu", station, text, "local", "chat-tram"));
+        new ChatStore(_paths.HallFile).Append("Cậu", $"@{station} {text}", "chat-tram", "local");
+        ChatStatus.Text = added
+            ? $"Đã gửi đích danh {station} qua sảnh Hub; bộ canh {station} tự nhận và trả tại cửa sổ này, không mở web."
+            : "Tin trùng, bỏ qua.";
     }
 
     // ---- Tài khoản & Proxy / ShardBrowser ----

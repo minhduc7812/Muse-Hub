@@ -126,6 +126,7 @@ public sealed class CdpStationChatDriver(ShardBrowserClient shard,
     Action? bringHubToFront = null) : IStationChatDriver
 {
     private readonly Dictionary<string, string> _cdpByStation = new();
+    private readonly HashSet<string> _readyStations = new();
     /// <summary>Ghi chú thu nhỏ cửa sổ lần mở gần nhất, hiện ở dòng trạng thái.</summary>
     public string LastMinimizeNote { get; private set; } = "";
 
@@ -133,28 +134,78 @@ public sealed class CdpStationChatDriver(ShardBrowserClient shard,
     {
         if (station == "Local")
             return new(false, "Local đi Hermes/n8n, không qua ShardBrowser");
-        var ws = await ResolveCdpAsync(station, ct);
-        if (ws is null)
-            return new(false, "chưa nối ShardBrowser/hồ sơ chưa mở có CDP; bấm Mở hồ sơ trạm kiểm đăng nhập rồi thử lại");
-        await KeepProfileBehindAsync(ws, ct);
-        var js = ComposerScript.FillAndSend(text);
-        var result = await CdpEvalAsync(ws, js, ct);
-        await KeepProfileBehindAsync(ws, ct);
-        return result is "sent"
-            ? new(true, $"đã tự điền + tự gửi vào khung muse.ai; {LastMinimizeNote}")
-            : new(false, $"khung muse.ai chưa nhận (kết quả: {result ?? "không đọc được"}; kiểm đăng nhập đúng mail trạm)");
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var (ws, state) = await WaitReadyAsync(station, TimeSpan.FromSeconds(30), ct);
+            if (ws is null)
+                return new(false, "chưa nối ShardBrowser/hồ sơ chưa mở có CDP; bấm Mở hồ sơ trạm kiểm đăng nhập rồi thử lại");
+            if (state == "login")
+                return new(false, $"hồ sơ {station} chưa đăng nhập muse.ai hoặc phiên hết hạn; bấm Mở hồ sơ trạm đăng nhập đúng mail trạm rồi gửi lại");
+            if (state != "ready")
+            {
+                if (attempt == 0) { _cdpByStation.Remove(station); _readyStations.Remove(station); continue; }
+                return new(false, $"trang muse.ai trong hồ sơ {station} chưa tải xong khung soạn sau 30 giây (trạng thái: {state}); kiểm mạng/proxy hồ sơ rồi thử lại");
+            }
+            _readyStations.Add(station);
+            await KeepProfileBehindAsync(ws, ct);
+            var result = await SendViaCdpAsync(ws, text, ct);
+            await KeepProfileBehindAsync(ws, ct);
+            if (result is null && attempt == 0) { _cdpByStation.Remove(station); _readyStations.Remove(station); continue; }
+            return result switch
+            {
+                "sent" => new(true, $"đã tự điền + tự gửi vào khung muse.ai; {LastMinimizeNote}"),
+                "login" => new(false, $"hồ sơ {station} chưa đăng nhập muse.ai hoặc phiên hết hạn; bấm Mở hồ sơ trạm đăng nhập đúng mail trạm rồi gửi lại"),
+                "notfound" => new(false, $"không thấy khung soạn muse.ai trong hồ sơ {station}; trang có thể chưa tải xong hoặc giao diện đổi, bấm Mở hồ sơ trạm kiểm tra"),
+                "notsent" => new(false, $"đã điền nhưng muse.ai chưa nhận tin trong hồ sơ {station}; bấm Mở hồ sơ trạm kiểm tra rồi gửi lại"),
+                _ => new(false, $"không đọc được kết quả gửi tới {station} qua CDP (kết quả: {result ?? "không đọc được"}); hồ sơ có thể vừa đóng, thử gửi lại"),
+            };
+        }
+        return new(false, $"không gửi được tới {station} sau 2 lượt thử CDP");
+    }
+
+    /// <summary>Chờ trang muse.ai trong hồ sơ tải tới khung soạn sẵn sàng.
+    /// Hồ sơ mới mở thường ở about:blank/trang chủ: Probe tự điều hướng
+    /// sang muse.ai rồi poll mỗi 1 giây. CDP cũ chết (eval null) thì xoá
+    /// cache, mở lại hồ sơ một lần.</summary>
+    private async Task<(string? Ws, string State)> WaitReadyAsync(
+        string station, TimeSpan timeout, CancellationToken ct)
+    {
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var ws = await ResolveCdpAsync(station, ct);
+            if (ws is null) return (null, "nocdp");
+            var deadline = DateTime.UtcNow + timeout;
+            var stale = false;
+            while (DateTime.UtcNow < deadline && !ct.IsCancellationRequested)
+            {
+                var state = await CdpEvalAsync(ws, ComposerScript.Probe, ct);
+                if (state is null) { stale = true; break; }
+                if (state is "ready" or "login") return (ws, state);
+                try { await Task.Delay(1000, ct); } catch { return (ws, state); }
+            }
+            if (!stale) return (ws, "loading");
+            _cdpByStation.Remove(station); _readyStations.Remove(station);
+        }
+        return (null, "nocdp");
     }
 
     public async Task<string?> ReadReplyAsync(string station, CancellationToken ct = default)
     {
         if (station == "Local") return null;
-        // Chưa có CDP thì mở hồ sơ có CDP rồi thu nhỏ ngay.
-        if (!_cdpByStation.TryGetValue(station, out var ws))
-            ws = await ResolveCdpAsync(station, ct);
-        if (ws is null) return null;
-        await KeepProfileBehindAsync(ws, ct);
+        // Đọc lặp 3 giây: đã ready thì 1 eval duy nhất, không probe,
+        // không thu nhỏ/Hub-front lặp lại (gọi web liên tục 1.1.17).
+        if (_readyStations.Contains(station)
+            && _cdpByStation.TryGetValue(station, out var cached))
+        {
+            var fast = await CdpEvalAsync(cached, ComposerScript.ReadLastReply, ct);
+            if (fast is not null) return fast;
+            _readyStations.Remove(station); _cdpByStation.Remove(station);
+        }
+        var (ws, state) = await WaitReadyAsync(station, TimeSpan.FromSeconds(10), ct);
+        if (ws is null || state != "ready") return null;
+        _readyStations.Add(station);
         var reply = await CdpEvalAsync(ws, ComposerScript.ReadLastReply, ct);
-        await KeepProfileBehindAsync(ws, ct);
+        if (reply is null) { _cdpByStation.Remove(station); _readyStations.Remove(station); }
         return reply;
     }
 
@@ -162,12 +213,8 @@ public sealed class CdpStationChatDriver(ShardBrowserClient shard,
     {
         // Đã có CDP thì không gọi mở hồ sơ lại: lệnh start kéo cửa sổ
         // ShardBrowser nhảy ra mặt trước (lỗi thật 14:50 22/12/2026).
-        if (_cdpByStation.TryGetValue(station, out var cached))
-        {
-            await KeepProfileBehindAsync(cached, ct);
-            return cached;
-        }
-        var started = await shard.StartAsync(station, proxyOf?.Invoke(station), headless: false);
+        if (_cdpByStation.TryGetValue(station, out var cached)) return cached;
+        var started = await shard.StartAsync(station, proxyOf?.Invoke(station), headless: true);
         bringHubToFront?.Invoke();
         if (!started.Ok || started.Profile is null) return null;
         var cdp = started.Profile.CdpUrl;
@@ -179,11 +226,7 @@ public sealed class CdpStationChatDriver(ShardBrowserClient shard,
         }
         if (string.IsNullOrWhiteSpace(cdp)) return null;
         var ws = await ToWebSocketUrlAsync(cdp, ct);
-        if (ws is not null)
-        {
-            _cdpByStation[station] = ws;
-            await KeepProfileBehindAsync(ws, ct);
-        }
+        if (ws is not null) _cdpByStation[station] = ws;
         return ws;
     }
 
@@ -217,10 +260,90 @@ public sealed class CdpStationChatDriver(ShardBrowserClient shard,
                     && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
                 var ws = Get("webSocketDebuggerUrl");
                 if (ws is null) continue;
+                var type = Get("type");
+                if (type is not null && type != "page") continue;
                 if ((Get("url") ?? "").Contains("muse.ai")) return ws;
                 fallback ??= ws;
             }
             return fallback;
+        }
+        catch { return null; }
+    }
+
+    // Khung soạn muse.ai là contenteditable React: execCommand +
+    // KeyboardEvent/click tổng hợp (isTrusted=false) bị editor bỏ qua
+    // -> điền thấy chữ mà muse.ai chưa nhận (lỗi thật 1.1.15).
+    // Phải dùng Input CDP tin cậy: insertText + Enter/chuột thật.
+    public static string InputInsertTextPayload(int id, string text, string? sessionId = null)
+    {
+        var o = new Dictionary<string, object?> { ["id"] = id,
+            ["method"] = "Input.insertText", ["params"] = new { text } };
+        if (sessionId is not null) o["sessionId"] = sessionId;
+        return JsonSerializer.Serialize(o);
+    }
+    public static string EnterKeyPayload(int id, bool down, string? sessionId = null)
+    {
+        var o = new Dictionary<string, object?> { ["id"] = id,
+            ["method"] = "Input.dispatchKeyEvent",
+            ["params"] = new { type = down ? "keyDown" : "keyUp", key = "Enter",
+                code = "Enter", windowsVirtualKeyCode = 13, nativeVirtualKeyCode = 13 } };
+        if (sessionId is not null) o["sessionId"] = sessionId;
+        return JsonSerializer.Serialize(o);
+    }
+    /// <summary>Focus giả lập CDP: khung soạn nhận focus/input mà cửa sổ
+    /// hồ sơ đã thu nhỏ không bị Chrome kéo lên trước (lỗi thật 1.1.16:
+    /// box.focus() + chuột CDP bật cửa sổ ShardBrowser).</summary>
+    public static string FocusEmulationPayload(int id, string? sessionId = null)
+    {
+        var o = new Dictionary<string, object?> { ["id"] = id,
+            ["method"] = "Emulation.setFocusEmulationEnabled",
+            ["params"] = new { enabled = true } };
+        if (sessionId is not null) o["sessionId"] = sessionId;
+        return JsonSerializer.Serialize(o);
+    }
+    public static string CreateTargetPayload(int id) =>
+        JsonSerializer.Serialize(new { id, method = "Target.createTarget",
+            @params = new { url = "about:blank", background = true } });
+    private static async Task<string?> EvalInSessionAsync(CdpSession session, string expression)
+    {
+        using var doc = await session.CallAsync("Runtime.evaluate",
+            new { expression, returnByValue = true, awaitPromise = true }, inSession: true);
+        if (doc is null || !doc.RootElement.TryGetProperty("result", out var res)
+            || !res.TryGetProperty("result", out var value)) return null;
+        return value.TryGetProperty("value", out var v)
+            && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+    }
+
+    /// <summary>Gửi một phiên CDP duy nhất: focus+chọn hết -> Input.insertText
+    /// -> bấm nút gửi bằng chuột CDP (không có nút thì Enter CDP) ->
+    /// xác minh khung trống; chưa trống thử Enter một lần nữa.</summary>
+    private static async Task<string?> SendViaCdpAsync(string wsUrl, string text, CancellationToken ct)
+    {
+        try
+        {
+            using var session = await ConnectTargetAsync(wsUrl, ct);
+            if (session is null) return null;
+            var fid = 400;
+            using (await session.SendAsync(
+                FocusEmulationPayload(++fid, session.SessionId), fid)) { }
+            var focus = await EvalInSessionAsync(session, ComposerScript.FocusComposer);
+            if (focus is null) return null;
+            if (focus != "ready") return focus;
+            var id = 500;
+            using (await session.SendAsync(
+                InputInsertTextPayload(++id, text, session.SessionId), id)) { }
+            await Task.Delay(400, ct);
+            for (var press = 0; press < 2; press++)
+            {
+                var state = await EvalInSessionAsync(session, ComposerScript.SendState(text));
+                if (state is null) return null;
+                if (state == "empty") return "sent";
+                using (await session.SendAsync(EnterKeyPayload(++id, true, session.SessionId), id)) { }
+                using (await session.SendAsync(EnterKeyPayload(++id, false, session.SessionId), id)) { }
+                await Task.Delay(900, ct);
+            }
+            var last = await EvalInSessionAsync(session, ComposerScript.SendState(text));
+            return last == "empty" ? "sent" : "notsent";
         }
         catch { return null; }
     }
@@ -236,49 +359,125 @@ public sealed class CdpStationChatDriver(ShardBrowserClient shard,
             : "chưa thu nhỏ được cửa sổ hồ sơ; cửa sổ trạm có thể đang hiện";
     }
 
+    public static string AttachPayload(int id, string targetId) =>
+        JsonSerializer.Serialize(new { id, method = "Target.attachToTarget",
+            @params = new { targetId, flatten = true } });
+    public static string EvalPayload(int id, string expression, string sessionId) =>
+        JsonSerializer.Serialize(new { id, sessionId, method = "Runtime.evaluate",
+            @params = new { expression, returnByValue = true, awaitPromise = true } });
+
+    /// <summary>CDP ShardBrowser trả ws cấp browser: Runtime.evaluate
+    /// trực tiếp bị từ chối. Phải Target.getTargets → attachToTarget
+    /// (flatten) lấy sessionId rồi mới evaluate trong session trang.</summary>
+    private sealed class CdpSession(ClientWebSocket ws, string sessionId,
+        string targetId, CancellationToken token) : IDisposable
+    {
+        private int _id;
+        public string TargetId => targetId;
+        public string SessionId => sessionId;
+        public async Task<JsonDocument?> SendAsync(string payload, int id)
+        {
+            await ws.SendAsync(Encoding.UTF8.GetBytes(payload),
+                WebSocketMessageType.Text, true, token);
+            var buf = new byte[65536]; var data = new List<byte>();
+            while (true)
+            {
+                var r = await ws.ReceiveAsync(buf, token);
+                data.AddRange(buf.Take(r.Count));
+                if (!r.EndOfMessage) continue;
+                var doc = JsonDocument.Parse(Encoding.UTF8.GetString(data.ToArray()));
+                data.Clear();
+                if (doc.RootElement.TryGetProperty("id", out var rid)
+                    && rid.ValueKind == JsonValueKind.Number && rid.GetInt32() == id)
+                    return doc;
+                doc.Dispose();
+            }
+        }
+        public async Task<JsonDocument?> CallAsync(string method, object? @params = null,
+            bool inSession = false)
+        {
+            var id = ++_id;
+            var payload = inSession
+                ? JsonSerializer.Serialize(new { id, sessionId, method, @params = @params ?? new { } })
+                : JsonSerializer.Serialize(new { id, method, @params = @params ?? new { } });
+            return await SendAsync(payload, id);
+        }
+        public void Dispose() => ws.Dispose();
+    }
+
+    private static async Task<CdpSession?> ConnectTargetAsync(string wsUrl, CancellationToken ct)
+    {
+        var ws = new ClientWebSocket();
+        var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        try
+        {
+            await ws.ConnectAsync(new Uri(wsUrl), timeout.Token);
+            var probe = new CdpSession(ws, "", "", timeout.Token);
+            string? targetId = null;
+            using (var targets = await probe.CallAsync("Target.getTargets"))
+            {
+                if (targets is not null
+                    && targets.RootElement.TryGetProperty("result", out var res)
+                    && res.TryGetProperty("targetInfos", out var infos))
+                {
+                    string? fallback = null;
+                    foreach (var t in infos.EnumerateArray())
+                    {
+                        string? G(string k) => t.TryGetProperty(k, out var v)
+                            && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+                        if (G("type") != "page") continue;
+                        if ((G("url") ?? "").Contains("muse.ai")) { targetId = G("targetId"); break; }
+                        fallback ??= G("targetId");
+                    }
+                    targetId ??= fallback;
+                }
+            }
+            if (targetId is null)
+            {
+                using var created = await probe.SendAsync(CreateTargetPayload(901), 901);
+                if (created is not null
+                    && created.RootElement.TryGetProperty("result", out var cres)
+                    && cres.TryGetProperty("targetId", out var tid))
+                    targetId = tid.GetString();
+            }
+            if (targetId is null) { ws.Dispose(); return null; }
+            var attachId = 900;
+            using var attach = await probe.SendAsync(AttachPayload(attachId, targetId), attachId);
+            var sessionId = attach is not null
+                && attach.RootElement.TryGetProperty("result", out var ares)
+                && ares.TryGetProperty("sessionId", out var sid) ? sid.GetString() : null;
+            if (sessionId is null) { ws.Dispose(); return null; }
+            return new CdpSession(ws, sessionId, targetId, timeout.Token);
+        }
+        catch { ws.Dispose(); return null; }
+    }
+
     /// <summary>Thu nhỏ cửa sổ hồ sơ qua CDP Browser.getWindowForTarget
-    /// + Browser.setWindowBounds minimized. Thất bại trả false, không ném.</summary>
+    /// (kèm targetId) + Browser.setWindowBounds minimized.</summary>
     public static async Task<bool> MinimizeWindowAsync(string wsUrl, CancellationToken ct = default)
     {
         try
         {
-            using var ws = new ClientWebSocket();
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(10));
-            await ws.ConnectAsync(new Uri(wsUrl), timeout.Token);
-            async Task<JsonDocument?> RoundTrip(string payload, int id)
-            {
-                await ws.SendAsync(Encoding.UTF8.GetBytes(payload),
-                    WebSocketMessageType.Text, true, timeout.Token);
-                var buf = new byte[65536]; var data = new List<byte>();
-                while (true)
-                {
-                    var r = await ws.ReceiveAsync(buf, timeout.Token);
-                    data.AddRange(buf.Take(r.Count));
-                    if (!r.EndOfMessage) continue;
-                    var doc = JsonDocument.Parse(Encoding.UTF8.GetString(data.ToArray()));
-                    data.Clear();
-                    if (doc.RootElement.TryGetProperty("id", out var rid) && rid.GetInt32() == id)
-                        return doc;
-                    doc.Dispose();
-                }
-            }
+            using var session = await ConnectTargetAsync(wsUrl, ct);
+            if (session is null) return false;
             for (var attempt = 0; attempt < 3; attempt++)
             {
-                using var win = await RoundTrip(ShardBrowserRules.GetWindowPayload(1 + attempt * 2), 1 + attempt * 2);
+                using var win = await session.SendAsync(
+                    ShardBrowserRules.GetWindowPayload(100 + attempt * 2, session.TargetId),
+                    100 + attempt * 2);
                 if (win is null || !win.RootElement.TryGetProperty("result", out var res)
                     || !res.TryGetProperty("windowId", out var wid)) return false;
                 if (res.TryGetProperty("bounds", out var b)
                     && b.TryGetProperty("windowState", out var state)
                     && state.GetString() == "minimized") return true;
-                using var done = await RoundTrip(
-                    ShardBrowserRules.MinimizeWindowPayload(2 + attempt * 2, wid.GetInt32()), 2 + attempt * 2);
-                if (done is null || done.RootElement.TryGetProperty("error", out _))
-                    await Task.Delay(300, timeout.Token);
-                else
-                    await Task.Delay(300, timeout.Token);
+                using var done = await session.SendAsync(
+                    ShardBrowserRules.MinimizeWindowPayload(101 + attempt * 2, wid.GetInt32()),
+                    101 + attempt * 2);
+                await Task.Delay(300, ct);
             }
-            using var check = await RoundTrip(ShardBrowserRules.GetWindowPayload(99), 99);
+            using var check = await session.SendAsync(
+                ShardBrowserRules.GetWindowPayload(199, session.TargetId), 199);
             return check is not null
                 && check.RootElement.TryGetProperty("result", out var cres)
                 && cres.TryGetProperty("bounds", out var cb)
@@ -292,30 +491,14 @@ public sealed class CdpStationChatDriver(ShardBrowserClient shard,
     {
         try
         {
-            using var ws = new ClientWebSocket();
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(15));
-            await ws.ConnectAsync(new Uri(wsUrl), timeout.Token);
-            var payload = JsonSerializer.Serialize(new
-            {
-                id = 1, method = "Runtime.evaluate",
-                @params = new { expression, returnByValue = true, awaitPromise = true },
-            });
-            await ws.SendAsync(Encoding.UTF8.GetBytes(payload),
-                WebSocketMessageType.Text, true, timeout.Token);
-            var buf = new byte[65536]; var data = new List<byte>();
-            while (true)
-            {
-                var r = await ws.ReceiveAsync(buf, timeout.Token);
-                data.AddRange(buf.Take(r.Count));
-                if (!r.EndOfMessage) continue;
-                var text = Encoding.UTF8.GetString(data.ToArray()); data.Clear();
-                using var doc = JsonDocument.Parse(text);
-                if (!doc.RootElement.TryGetProperty("id", out var id) || id.GetInt32() != 1) continue;
-                var value = doc.RootElement.GetProperty("result").GetProperty("result");
-                return value.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.String
-                    ? v.GetString() : null;
-            }
+            using var session = await ConnectTargetAsync(wsUrl, ct);
+            if (session is null) return null;
+            using var doc = await session.CallAsync("Runtime.evaluate",
+                new { expression, returnByValue = true, awaitPromise = true }, inSession: true);
+            if (doc is null || !doc.RootElement.TryGetProperty("result", out var res)
+                || !res.TryGetProperty("result", out var value)) return null;
+            return value.TryGetProperty("value", out var v)
+                && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         }
         catch { return null; }
     }
@@ -325,26 +508,84 @@ public sealed class CdpStationChatDriver(ShardBrowserClient shard,
 /// trả lời cuối. Trả "sent"/"notfound"/"notsent" để báo nhận thật.</summary>
 public static class ComposerScript
 {
+    private const string VisibleComposer = """
+        [...document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"]')]
+          .find(e => { const r = e.getBoundingClientRect();
+            return r.width > 80 && r.height > 10 && getComputedStyle(e).visibility !== 'hidden'; })
+        """;
+
+    /// <summary>Trạng thái trang trong hồ sơ: ready/login/loading/navigate.
+    /// Chưa ở muse.ai thì tự điều hướng sang muse.ai.</summary>
+    public const string Probe = $$"""
+        (() => {
+          if (!/(^|\.)muse\.ai$/.test(location.hostname)) {
+            location.assign('https://muse.ai/'); return 'navigate';
+          }
+          const box = {{VisibleComposer}};
+          if (box) return 'ready';
+          if (document.querySelector('input[type="password"]')
+            || /sign in|log in|đăng nhập/i.test(document.body?.innerText || '')) return 'login';
+          return 'loading';
+        })()
+        """;
+
     public static string FillAndSend(string text)
     {
         var literal = JsonSerializer.Serialize(text);
         return $$"""
-        (() => {
+        (async () => {
           const text = {{literal}};
-          const box = document.querySelector('textarea, div[contenteditable="true"], [role="textbox"]');
-          if (!box) return 'notfound';
+          const box = {{VisibleComposer}};
+          if (!box) return document.querySelector('input[type="password"]') ? 'login' : 'notfound';
           box.focus();
           if (box.tagName === 'TEXTAREA') {
             const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
             setter.call(box, text);
           } else { document.execCommand('selectAll', false, null); document.execCommand('insertText', false, text); }
           box.dispatchEvent(new InputEvent('input', {bubbles: true}));
-          const btn = [...document.querySelectorAll('button')].find(b =>
-            /send|gửi/i.test(b.getAttribute('aria-label') || b.textContent || ''));
-          if (btn && !btn.disabled) btn.click();
-          else box.dispatchEvent(new KeyboardEvent('keydown',
-            {key: 'Enter', code: 'Enter', bubbles: true}));
-          return 'sent';
+          const boxText = () => (box.value ?? box.innerText ?? '').trim();
+          const trySend = () => {
+            const btn = [...document.querySelectorAll('button')].find(b =>
+              /send|gửi/i.test(b.getAttribute('aria-label') || b.textContent || ''));
+            if (btn && !btn.disabled) btn.click();
+            else box.dispatchEvent(new KeyboardEvent('keydown',
+              {key: 'Enter', code: 'Enter', bubbles: true}));
+          };
+          trySend();
+          await new Promise(r => setTimeout(r, 900));
+          if (!boxText().includes(text.trim())) return 'sent';
+          trySend();
+          await new Promise(r => setTimeout(r, 900));
+          return boxText().includes(text.trim()) ? 'notsent' : 'sent';
+        })()
+        """;
+    }
+
+    /// <summary>Focus khung soạn đang hiện + chọn hết nội dung cũ,
+    /// sẵn sàng cho Input.insertText (CDP tin cậy).</summary>
+    public const string FocusComposer = $$"""
+        (() => {
+          const box = {{VisibleComposer}};
+          if (!box) return document.querySelector('input[type="password"]') ? 'login' : 'notfound';
+          box.focus();
+          if (box.tagName === 'TEXTAREA') box.select();
+          else document.execCommand('selectAll', false, null);
+          return 'ready';
+        })()
+        """;
+
+    /// <summary>Sau insertText/Enter: 'empty' = muse.ai đã nhận;
+    /// 'filled' = còn tin. Không tìm nút, không chuột.</summary>
+    public static string SendState(string text)
+    {
+        var literal = JsonSerializer.Serialize(text);
+        return $$"""
+        (() => {
+          const text = {{literal}};
+          const box = {{VisibleComposer}};
+          if (!box) return 'notfound';
+          const boxText = (box.value ?? box.innerText ?? '').trim();
+          return boxText.includes(text.trim()) ? 'filled' : 'empty';
         })()
         """;
     }
