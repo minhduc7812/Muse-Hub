@@ -2021,6 +2021,9 @@ public partial class MainWindow : Window
             "Xem task" => "Xem task: phiên + scheduled tasks từng trạm ở khung phải (số thật từ hồ sơ + data).",
             "Skill" => "Skill: danh sách kỹ năng nhà ở khung phải, bấm Dạy tất cả skill để gửi vào chat từng trạm.",
             "Quản lí các Muse" => "Quản lí các Muse: danh sách trạm + mail khung phải; form Thêm trạm đã mở khung trái, xoá cookie/cập nhật ở khung phải/dưới danh sách.",
+            "Tài khoản Proxy" => "Tài khoản Proxy: mỗi trạm hồ sơ cookie riêng, proxy mặc định tắt/chưa gắn nên hiện cảnh báo rò IP ở khung phải.",
+            "Sơ đồ Archify" => "Sơ đồ Archify: mạch liên kết trạm/thư viện/Tailscale-AI Local/dự án video ở khung phải.",
+            "Harness" => "Harness: cổng kiểm lỗi trước khi giao bản ở khung phải; chưa chạy trên Windows thật, số mẫu không phải số thật.",
             _ => $"Chế độ: Tự động {(_autoMode ? "bật" : "tắt")} — bấm nút Tự động thanh trên để đổi, Tự giao gửi tin sảnh tới trạm.",
         };
         if (tab == "Quản lí các Muse") { AddStationForm.Visibility = Visibility.Visible; NewStationName.Focus(); }

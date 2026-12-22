@@ -193,12 +193,15 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
                 <StackPanel Grid.Row="0">
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                        <Button Content="Xem task" Tag="Xem task" Click="RightTab_Click" Margin="0,0,4,0" Padding="8,5"/>
-                        <Button Content="Skill" Tag="Skill" Click="RightTab_Click" Background="{StaticResource Accent}" Margin="0,0,4,0" Padding="8,5"/>
-                        <Button Content="Quản lí các Muse" Tag="Quản lí các Muse" Click="RightTab_Click" Margin="0,0,4,0" Padding="8,5"/>
-                        <Button Content="Chế độ" Tag="Chế độ" Click="RightTab_Click" Margin="0" Padding="8,5"/>
-                    </StackPanel>
+                    <WrapPanel Margin="0,0,0,10">
+                        <Button Content="Xem task" Tag="Xem task" Click="RightTab_Click" Margin="0,0,4,4" Padding="8,5"/>
+                        <Button Content="Skill" Tag="Skill" Click="RightTab_Click" Background="{StaticResource Accent}" Margin="0,0,4,4" Padding="8,5"/>
+                        <Button Content="Quản lí các Muse" Tag="Quản lí các Muse" Click="RightTab_Click" Margin="0,0,4,4" Padding="8,5"/>
+                        <Button Content="Chế độ" Tag="Chế độ" Click="RightTab_Click" Margin="0,0,4,4" Padding="8,5"/>
+                        <Button Content="Tài khoản Proxy" Tag="Tài khoản Proxy" Click="RightTab_Click" Margin="0,0,4,4" Padding="8,5"/>
+                        <Button Content="Sơ đồ Archify" Tag="Sơ đồ Archify" Click="RightTab_Click" Margin="0,0,4,4" Padding="8,5"/>
+                        <Button Content="Harness" Tag="Harness" Click="RightTab_Click" Margin="0,0,0,4" Padding="8,5"/>
+                    </WrapPanel>
                     <Border x:Name="RightTabPanel" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,12">
                         <StackPanel>
                             <TextBlock x:Name="RightTabTitle" Text="Skill" FontSize="15" FontWeight="SemiBold"/>
