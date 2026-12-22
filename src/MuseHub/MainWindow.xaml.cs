@@ -23,6 +23,9 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<QueueJob> _jobs = new();
     private readonly ObservableCollection<TaskItem> _tasks = new();
     private readonly TaskStore _taskStore;
+    private readonly ObservableCollection<ApprovalItem> _approvals = new();
+    private readonly ApprovalStore _approvalStore;
+    private string _approvalSignature = "";
     private readonly ObservableCollection<SeriesItem> _series = new();
     private readonly ShardBrowserClient _shard = new();
     private readonly TailscaleHallStore _hallStore = new();
@@ -44,6 +47,7 @@ public partial class MainWindow : Window
         if (File.Exists(shardTokenFile)) _shard.SetToken(File.ReadAllText(shardTokenFile));
         _taskStore = new TaskStore(Path.Combine(_paths.DataDir, "dieu-phoi.json"));
         foreach (var t in _taskStore.Load()) _tasks.Add(t);
+        _approvalStore = new ApprovalStore(Path.Combine(_paths.DataDir, "duyet-quyen.json"));
         Stations.SetCustom(CustomStationStore.Load(_paths.CustomStationsFile));
         _registry = StationTailnetRegistry.LoadOrCreate(_paths.DataDir,
             Stations.All.Select(s => s.Name));
@@ -57,7 +61,7 @@ public partial class MainWindow : Window
         foreach (var j in new QueueStore(QueueFile).Load()) _jobs.Add(j);
         foreach (var s in new SeriesStore(SeriesFile).Load()) _series.Add(s);
         OverviewGrid.ItemsSource = _rows; AccountGrid.ItemsSource = _rows; NetworkGrid.ItemsSource = _rows; TaskGrid.ItemsSource = _tasks; TaskSummary.Text = TaskBoard.Summary(_tasks);
-        QueueGrid.ItemsSource = _jobs; SeriesGrid.ItemsSource = _series;
+        QueueGrid.ItemsSource = _jobs; SeriesGrid.ItemsSource = _series; ApprovalGrid.ItemsSource = _approvals; ReloadApprovals(force: true);
         ArchifyList.ItemsSource = ArchifyMap.Links.Select(l => $"{l.From} → {l.To}").ToList();
         RefreshKeys(); RefreshQueueStatus();
         foreach (var m in new ChatStore(_paths.HallFile).Load())
@@ -92,7 +96,7 @@ public partial class MainWindow : Window
     {
         var pages = new Dictionary<string, FrameworkElement>
         {
-            ["tong-quan"] = Page_tong_quan, ["dieu-phoi"] = Page_dieu_phoi, ["sanh"] = Page_sanh,
+            ["tong-quan"] = Page_tong_quan, ["dieu-phoi"] = Page_dieu_phoi, ["duyet-quyen"] = Page_duyet_quyen, ["sanh"] = Page_sanh,
             ["mang-tram"] = Page_mang_tram, ["tai-khoan"] = Page_tai_khoan, ["thu-vien"] = Page_thu_vien,
             ["bo-truyen"] = Page_bo_truyen, ["xuong"] = Page_xuong,
             ["ai-local"] = Page_ai_local, ["kho-khoa"] = Page_kho_khoa,
@@ -104,6 +108,7 @@ public partial class MainWindow : Window
     // ---- Trạng thái thật ----
     private async Task RefreshStatusAsync()
     {
+        ReloadApprovals();
         _hermesOpen = await PortChecker.IsOpenAsync("127.0.0.1", AiLocalLauncher.HermesPort);
         _n8nOpen = await PortChecker.IsOpenAsync("127.0.0.1", AiLocalLauncher.N8nPort);
         var probe = await _shard.ProbeAsync();
@@ -154,7 +159,12 @@ public partial class MainWindow : Window
                 new LibraryGate(() => LibraryRoot, _hallStore), _pairing,
                 st => Dispatcher.Invoke(() => Log($"Trạm {st} xin ghép vào Hub qua Tailnet. Vào Kho khóa bấm Duyệt ghép trạm đang chờ.")),
                 _taskStore,
-                (t, kind) => Dispatcher.Invoke(() => { ReloadTasks(); Log($"{kind} [{t.Id}] {t.Station}: {t.Title} → {t.State}."); }));
+                (t, kind) => Dispatcher.Invoke(() => { ReloadTasks(); Log($"{kind} [{t.Id}] {t.Station}: {t.Title} → {t.State}."); }),
+                _approvalStore,
+                (a, kind) => Dispatcher.Invoke(() => { ReloadApprovals(force: true);
+                    Log(kind == "XIN-DUYET"
+                        ? $"XIN-DUYET [{a.Id}] {a.Station}: {a.Title} — vào trang Duyệt quyền bấm quyết."
+                        : $"DUYET-QUYEN [{a.Id}] {a.Station}: {a.StateLabel} — {a.Title}."); }));
             _server.Start(bind);
             Log(TailscaleHall.Describe(bind.ToString(), true));
         }
@@ -491,7 +501,7 @@ public partial class MainWindow : Window
         AiLocalStatus.Text = AiLocalLauncher.StatusLine(_hermesOpen, _n8nOpen) +
             " · AI Local chạm kênh 8765 bằng khóa riêng trạm Local.\n" + _portCheckNote;
         RailAiLocal.Content = AiLocalLauncher.StatusLine(_hermesOpen, _n8nOpen);
-        AiLocalNote(prefix + _portCheckNote);
+        if (prefix.Length > 0) AiLocalNote(prefix + _portCheckNote);
         return _hermesOpen;
     }
     private async void StartAiLocal_Click(object sender, RoutedEventArgs e)
@@ -508,8 +518,11 @@ public partial class MainWindow : Window
             AiLocalLauncher.EnsureFiles(_paths.DataDir);
             AiLocalNote("[AI Local] Đã ghi API_SERVER_* vào %LOCALAPPDATA%\\hermes\\.env và " +
                 "%USERPROFILE%\\.hermes\\.env (sao lưu .bak trước sửa), khóa đồng bộ settings Hub tại máy.");
-            var hermesOut = await RunPowerShellAsync(AiLocalLauncher.HermesRestartCommand());
-            AiLocalNote("[AI Local] Hermes: " + hermesOut.Replace("\r", " ").Replace("\n", " · "));
+            var hermesOut = AiLocalLauncher.MaskSecrets(
+                await RunPowerShellAsync(AiLocalLauncher.HermesDiagnoseCommand()), key);
+            foreach (var line in hermesOut.Split('\n'))
+                if (line.Trim().Length > 0) AiLocalNote("[Hermes] " + line.Trim());
+            AiLocalLauncher.AppendLog(_paths.DataDir, hermesOut);
             if (hermesOut.Contains("HERMES_NOT_FOUND"))
             {
                 AiLocalNote("[AI Local] Không thấy lệnh hermes trong PATH — mở Hermes một lần tại máy rồi bấm Bật lại.");
@@ -520,7 +533,8 @@ public partial class MainWindow : Window
             AiLocalNote("[AI Local] n8n: " + n8nOut.Replace("\r", " ").Replace("\n", " · "));
             for (var waited = 0; waited <= AiLocalLauncher.WaitSeconds; waited += AiLocalLauncher.PollSeconds)
             {
-                if (await CheckPortsAsync($"[AI Local] Sau {waited} giây: ")) break;
+                var note = waited is 0 or 30 or 60 ? $"[AI Local] Sau {waited} giây: " : "";
+                if (await CheckPortsAsync(note)) { AiLocalNote("[AI Local] Hermes 8642 MỞ."); break; }
                 if (waited < AiLocalLauncher.WaitSeconds)
                 {
                     AiLocalStatus.Text = $"Đang chờ Hermes mở cổng 8642… đã chờ {waited} giây (tối đa 60).";
@@ -528,8 +542,9 @@ public partial class MainWindow : Window
                 }
             }
             if (!_hermesOpen)
-                AiLocalNote("[AI Local] Hermes vẫn ĐÓNG sau 60 giây: gateway chưa nhận .env hoặc hermes lỗi. " +
-                    "Chụp trang AI Local này gửi Quản gia, đừng bấm Bật dồn dập.");
+                AiLocalNote("[AI Local] Hermes vẫn ĐÓNG sau 60 giây. Log đầy đủ: " +
+                    AiLocalLauncher.LogPath(_paths.DataDir) +
+                    " — chụp trang AI Local này gửi Quản gia, đừng bấm Bật dồn dập.");
             _ = RefreshStatusAsync();
         }
         catch (Exception ex) { AiLocalNote("[AI Local] Bật Hermes/n8n lỗi: " + ex.Message); }
@@ -684,6 +699,46 @@ public partial class MainWindow : Window
         Log("Đã mở muse.ai: Thêm kết nối → Sao chép liên kết → mở bằng hồ sơ trạm đích.");
     }
 
+
+    // ---- Duyệt quyền ----
+    private void ReloadApprovals(bool force = false)
+    {
+        var items = _approvalStore.VisibleFor("Quan");
+        var signature = string.Join("|", items.Select(a => a.Id + a.State + a.Note));
+        if (!force && signature == _approvalSignature) return;
+        _approvalSignature = signature;
+        _approvals.Clear();
+        foreach (var a in items) _approvals.Add(a);
+        ApprovalGrid.Items.Refresh();
+        var pending = items.Count(a => a.State == "pending");
+        ApprovalSummary.Text =
+            $"Hàng duyệt: {pending} chờ duyệt · {items.Count(a => a.State == "approved")} đã duyệt · " +
+            $"{items.Count(a => a.State == "rejected")} đã từ chối (lưu data/duyet-quyen.json tại máy).";
+        NavApprovals.Content = pending > 0 ? $"Duyệt quyền ({pending} chờ)" : "Duyệt quyền";
+        RailApprovals.Content = $"Duyệt quyền: {pending} chờ";
+    }
+    private void RefreshApprovals_Click(object sender, RoutedEventArgs e)
+    { ReloadApprovals(force: true); ApprovalStatus.Text = "Đã đọc lại hàng duyệt từ duyet-quyen.json tại máy."; }
+    private void ApproveApproval_Click(object sender, RoutedEventArgs e) => DecideApproval(true);
+    private void RejectApproval_Click(object sender, RoutedEventArgs e) => DecideApproval(false);
+    private void DecideApproval(bool approve)
+    {
+        if (ApprovalGrid.SelectedItem is not ApprovalItem sel)
+        { ApprovalStatus.Text = "Chọn một yêu cầu CHỜ DUYỆT trong bảng trước."; return; }
+        var (item, error) = _approvalStore.Decide(sel.Id, approve, ApprovalNote.Text, "Cậu");
+        if (item is null) { ApprovalStatus.Text = error ?? "Không quyết được."; ReloadApprovals(force: true); return; }
+        var text = $"DUYET-QUYEN [{item.Id}] {item.StateLabel}: {item.Title}" +
+            (item.Note.Length > 0 ? ". Ghi chú: " + item.Note : "") +
+            ". Trạm thi hành theo quyết định này.";
+        _hallStore.Add("Cậu", item.Station, text, "duyet-quyen", "local", Guid.NewGuid().ToString("N"));
+        new ChatStore(_paths.HallFile).Append("Cậu", text, "duyet-quyen", "local");
+        HallList.Items.Add(HallSources.Format("Cậu", item.Station, text, "local", "duyet-quyen"));
+        ApprovalNote.Clear();
+        ReloadApprovals(force: true);
+        ApprovalStatus.Text = $"Đã {item.StateLabel.ToLowerInvariant()} [{item.Id}] của {item.Station}, " +
+            "kết quả đã ghi sảnh gọi đúng trạm đó.";
+        Log(ApprovalStatus.Text);
+    }
     private void ReloadTasks()
     {
         _tasks.Clear();

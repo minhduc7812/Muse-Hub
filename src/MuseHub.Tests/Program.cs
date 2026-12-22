@@ -11,7 +11,7 @@ void Check(string name, bool ok)
 }
 
 // Trang + bảng trạm
-Check("11 trang", HubPages.All.Length == 11 && HubPages.IsValid("dieu-phoi") && HubPages.IsValid("ai-local") && !HubPages.IsValid("x"));
+Check("12 trang", HubPages.All.Length == 12 && HubPages.IsValid("dieu-phoi") && HubPages.IsValid("duyet-quyen") && HubPages.IsValid("ai-local") && !HubPages.IsValid("x"));
 var rows = Stations.All.Select(s => StationRow.From(s.Name)).ToList();
 Check("trạm mặc định có Quan/Milo/Local", rows.Any(r => r.Station == "Quan")
     && rows.Any(r => r.Station == "Milo") && rows.Any(r => r.Station == "Local"));
@@ -105,9 +105,17 @@ Check("restart hermes qua gateway stop + mốc kết quả",
     && AiLocalLauncher.HermesRestartCommand().Contains("HERMES_RESTART_SENT")
     && AiLocalLauncher.HermesRestartCommand().Contains("HERMES_NOT_FOUND")
     && AiLocalLauncher.N8nStartCommand().Contains("N8N_START_SENT"));
+Check("chan doan hermes status-restart-status + che khoa",
+    AiLocalLauncher.HermesDiagnoseCommand().Contains("gateway status")
+    && AiLocalLauncher.HermesDiagnoseCommand().Contains("gateway restart")
+    && AiLocalLauncher.HermesDiagnoseCommand().Contains("HERMES_HOME=")
+    && AiLocalLauncher.HermesDiagnoseCommand().Contains("KEY_LEN=")
+    && !AiLocalLauncher.HermesDiagnoseCommand().Contains("Write-Output $env:API_SERVER_KEY")
+    && AiLocalLauncher.MaskSecrets("key=abc123 ok","abc123") == "key=*** ok"
+    && AiLocalLauncher.LogPath("/tmp/x").EndsWith("ai-local.log"));
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
-Check("version 1.1.1", Updater.CurrentVersion == "1.1.1" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.4", Updater.CurrentVersion == "1.1.4" && Updater.AutoCheckIntervalMinutes == 15);
 Check("bang dieu phoi", TaskBoard.Seed().Count == 3 && TaskBoard.Summary(TaskBoard.Seed()).Contains("đạt 1")
     && TaskBoard.Seed().Any(t => t.Station == "Ember" && t.State == "chờ CLAIM"));
 Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
@@ -117,8 +125,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.2") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.1"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.2") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.5") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.4"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.5") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 var sha = Updater.Sha256Hex(Encoding.UTF8.GetBytes("hub"));
 Check("verify sha", Updater.VerifySha256(Encoding.UTF8.GetBytes("hub"), sha)
     && !Updater.VerifySha256(Encoding.UTF8.GetBytes("khac"), sha));
@@ -167,6 +175,23 @@ gate.ExitWrite("Ember");
 Check("file quá dài bị chặn", gate.Route("POST", "/library/file", noQuery,
     "{\"group\":\"Vault\",\"path\":\"x.md\",\"content\":\"" + new string('a', LibraryGate.MaxContentChars + 1) + "\"}",
     "Milo").Status.StartsWith("413"));
+Check("nhóm truyện/video", LibraryGate.CanonicalGroup("bo-truyen") == "Bộ truyện"
+    && LibraryGate.CanonicalGroup("du-an-video") == "Dự án Video");
+var epubBytes = new byte[] { 0x50, 0x4B, 0x03, 0x04, 1, 2, 3, 4 };
+var epubSha = LibraryGate.Sha256Bytes(epubBytes);
+var epubBody = "{\"group\":\"bo-truyen\",\"path\":\"mau.epub\",\"contentBase64\":\""
+    + Convert.ToBase64String(epubBytes) + "\",\"sha256\":\"" + epubSha + "\",\"clientId\":\"epub1\"}";
+var epubWritten = gate.Route("POST", "/library/file", noQuery, epubBody, "Milo");
+Check("ghi EPUB + hash thật", epubWritten.Status.StartsWith("200")
+    && epubWritten.Payload.Contains(epubSha)
+    && File.ReadAllBytes(Path.Combine(libRoot, "Bộ truyện", "mau.epub")).SequenceEqual(epubBytes));
+Check("EPUB không ghi đè", gate.Route("POST", "/library/file", noQuery, epubBody, "Milo")
+    .Status.StartsWith("409"));
+Check("đọc EPUB base64", gate.Route("GET", "/library/file",
+    new Dictionary<string, string> { ["group"] = "bo-truyen", ["path"] = "mau.epub" }, "", "Ember")
+    .Payload.Contains(Convert.ToBase64String(epubBytes)));
+Check("EPUB traversal bị chặn", gate.Route("POST", "/library/file", noQuery,
+    epubBody.Replace("mau.epub", "../mau.epub"), "Milo").Status.StartsWith("403"));
 // Định tuyến 8765 thật: khóa riêng trạm vào được thư viện, khóa sai 401
 var miloToken = registry.ForStation("Milo")!.Token;
 var routed = TailscaleHallServer.RouteRequest(libHall, "khoa-chung", "GET", "/library",
@@ -319,6 +344,70 @@ Check("phone status 5 tram", phoneStatus.Status.StartsWith("200") &&
 var libPhone = TailscaleHallServer.RouteRequest(libHall, "khoa-chung", "GET", "/library",
     new Dictionary<string, string> { ["X-Hub-Token"] = "khoa-chung" }, "", null, registry, gate);
 Check("phone khoa kenh doc thu vien", libPhone.Status.StartsWith("200"));
+
+// Hàng duyệt quyền 1.1.4: tạo/xem chéo bị chặn/duyệt/từ chối/lưu bền/tin sảnh
+var approvalFile = Path.Combine(tmp, "duyet-quyen.json");
+var approvalStore = new ApprovalStore(approvalFile);
+var approvalHall = new TailscaleHallStore();
+ApprovalItem? approvalEvent = null;
+var xinDuyet = TailscaleHallServer.RouteRequest(approvalHall, "khoa-chung", "POST", "/approvals",
+    new Dictionary<string, string> { ["X-Hub-Token"] = miloToken },
+    "{\"title\":\"Gửi EPUB vào Bộ truyện\",\"detail\":\"Điểu Nhân 359/359\",\"kind\":\"thư viện\"}",
+    null, registry, gate, null, null, taskStore, null, approvalStore, (a, k) => approvalEvent = a);
+Check("duyet quyen tram dang yeu cau", xinDuyet.Status.StartsWith("200")
+    && xinDuyet.Payload.Contains("\"state\":\"pending\"") && approvalEvent?.Station == "Milo"
+    && approvalHall.Since(0, "Quan").Any(m => m.Text.Contains("XIN-DUYET")));
+var approvalId = approvalEvent!.Id;
+var xinThieuTitle = TailscaleHallServer.RouteRequest(approvalHall, "khoa-chung", "POST", "/approvals",
+    new Dictionary<string, string> { ["X-Hub-Token"] = miloToken }, "{\"detail\":\"x\"}",
+    null, registry, gate, null, null, taskStore, null, approvalStore);
+Check("duyet quyen thieu title 400", xinThieuTitle.Status.StartsWith("400"));
+var xinKhoaChung = TailscaleHallServer.RouteRequest(approvalHall, "khoa-chung", "POST", "/approvals",
+    new Dictionary<string, string> { ["X-Hub-Token"] = "khoa-chung" },
+    "{\"title\":\"gia danh\"}", null, registry, gate, null, null, taskStore, null, approvalStore);
+Check("duyet quyen khoa chung dang thay 403", xinKhoaChung.Status.StartsWith("403"));
+var xemCheo = TailscaleHallServer.RouteRequest(approvalHall, "khoa-chung", "GET", "/approvals",
+    new Dictionary<string, string> { ["X-Hub-Token"] = emberToken }, "",
+    null, registry, gate, null, null, taskStore, null, approvalStore);
+Check("duyet quyen tram khac khong thay", xemCheo.Status.StartsWith("200")
+    && !xemCheo.Payload.Contains(approvalId));
+var xemQuan = TailscaleHallServer.RouteRequest(approvalHall, "khoa-chung", "GET", "/approvals",
+    new Dictionary<string, string> { ["X-Hub-Token"] = quanToken }, "",
+    null, registry, gate, null, null, taskStore, null, approvalStore);
+Check("duyet quyen quan thay tat ca + pending", xemQuan.Payload.Contains(approvalId)
+    && xemQuan.Payload.Contains("\"pending\":1"));
+var tuDuyet = TailscaleHallServer.RouteRequest(approvalHall, "khoa-chung", "POST", "/approvals/decide",
+    new Dictionary<string, string> { ["X-Hub-Token"] = miloToken },
+    "{\"id\":\"" + approvalId + "\",\"decision\":\"approve\"}",
+    null, registry, gate, null, null, taskStore, null, approvalStore);
+Check("duyet quyen tram tu duyet 403", tuDuyet.Status.StartsWith("403")
+    && approvalStore.PendingCount == 1);
+var duyet = TailscaleHallServer.RouteRequest(approvalHall, "khoa-chung", "POST", "/approvals/decide",
+    new Dictionary<string, string> { ["X-Hub-Token"] = quanToken },
+    "{\"id\":\"" + approvalId + "\",\"decision\":\"approve\",\"note\":\"gửi kèm mã băm\"}",
+    null, registry, gate, null, null, taskStore, null, approvalStore);
+Check("duyet quyen quan duyet + tin sanh dung tram", duyet.Status.StartsWith("200")
+    && duyet.Payload.Contains("\"state\":\"approved\"")
+    && approvalHall.Since(0, "Milo").Any(m => m.Sender == "Quan" && m.Target == "Milo"
+        && m.Text.Contains("DUYET-QUYEN") && m.Text.Contains("ĐÃ DUYỆT")));
+Check("duyet quyen luu ben doc lai", new ApprovalStore(approvalFile).Load()
+    is [{ State: "approved", Note: "gửi kèm mã băm", DecidedBy: "Quan" }]);
+var duyetLai = TailscaleHallServer.RouteRequest(approvalHall, "khoa-chung", "POST", "/approvals/decide",
+    new Dictionary<string, string> { ["X-Hub-Token"] = quanToken },
+    "{\"id\":\"" + approvalId + "\",\"decision\":\"reject\"}",
+    null, registry, gate, null, null, taskStore, null, approvalStore);
+Check("duyet quyen da quyet khong doi lai 409", duyetLai.Status.StartsWith("409"));
+var (item2, _) = approvalStore.Create("Ember", "Mở lô dịch mới", "RAM còn thấp", "hàng dịch");
+Check("duyet quyen pending len dau", approvalStore.VisibleFor("Quan")[0].Id == item2!.Id
+    && approvalStore.VisibleFor("Milo").All(a => a.Station == "Milo"));
+var tuChoi = TailscaleHallServer.RouteRequest(approvalHall, "khoa-chung", "POST", "/approvals/decide",
+    new Dictionary<string, string> { ["X-Hub-Token"] = quanToken },
+    "{\"id\":\"" + item2.Id + "\",\"approved\":false,\"note\":\"chờ RAM hồi\"}",
+    null, registry, gate, null, null, taskStore, null, approvalStore);
+Check("duyet quyen tu choi + tin sanh", tuChoi.Status.StartsWith("200")
+    && tuChoi.Payload.Contains("\"state\":\"rejected\"")
+    && approvalHall.Since(0, "Ember").Any(m => m.Target == "Ember" && m.Text.Contains("ĐÃ TỪ CHỐI"))
+    && approvalStore.PendingCount == 0);
 Console.WriteLine($"TONG: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 

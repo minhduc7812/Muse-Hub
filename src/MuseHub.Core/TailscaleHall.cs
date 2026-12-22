@@ -258,6 +258,8 @@ public sealed class TailscaleHallServer : IDisposable
     private readonly Action<string>? _onPairRequest;
     private readonly TaskStore? _tasks;
     private readonly Action<TaskItem, string>? _onTask;
+    private readonly ApprovalStore? _approvals;
+    private readonly Action<ApprovalItem, string>? _onApproval;
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
 
@@ -268,8 +270,9 @@ public sealed class TailscaleHallServer : IDisposable
     public TailscaleHallServer(TailscaleHallStore store, string token = "",
         Action<TailMessage>? onMessage = null, StationTailnetRegistry? stations = null,
         LibraryGate? library = null, PairingGate? pairing = null, Action<string>? onPairRequest = null,
-        TaskStore? tasks = null, Action<TaskItem, string>? onTask = null)
-    { _store = store; _token = token ?? ""; _onMessage = onMessage; _stations = stations; _library = library; _pairing = pairing; _onPairRequest = onPairRequest; _tasks = tasks; _onTask = onTask; }
+        TaskStore? tasks = null, Action<TaskItem, string>? onTask = null,
+        ApprovalStore? approvals = null, Action<ApprovalItem, string>? onApproval = null)
+    { _store = store; _token = token ?? ""; _onMessage = onMessage; _stations = stations; _library = library; _pairing = pairing; _onPairRequest = onPairRequest; _tasks = tasks; _onTask = onTask; _approvals = approvals; _onApproval = onApproval; }
 
     public void Start(IPAddress bindIp, int port = TailscaleHall.Port)
     {
@@ -350,7 +353,7 @@ public sealed class TailscaleHallServer : IDisposable
             if (i > 0) headers[line[..i].Trim()] = line[(i + 1)..].Trim();
         }
         var length = headers.TryGetValue("Content-Length", out var cl)
-            && int.TryParse(cl, out var parsed) ? Math.Clamp(parsed, 0, 1048576) : 0;
+            && int.TryParse(cl, out var parsed) ? Math.Clamp(parsed, 0, 48 * 1024 * 1024) : 0;
         var bodyBytes = data.Skip(headerEnd + 4).ToList();
         while (bodyBytes.Count < length)
         {
@@ -372,7 +375,7 @@ public sealed class TailscaleHallServer : IDisposable
 
     private (string Status, string ContentType, string Payload) Route(
         string method, string rawPath, Dictionary<string, string> headers, string body)
-        => RouteRequest(_store, _token, method, rawPath, headers, body, _onMessage, _stations, _library, _pairing, _onPairRequest, _tasks, _onTask);
+        => RouteRequest(_store, _token, method, rawPath, headers, body, _onMessage, _stations, _library, _pairing, _onPairRequest, _tasks, _onTask, _approvals, _onApproval);
 
     /// <summary>Định tuyến HTTP kênh chung (tách khỏi socket để test thật
     /// routing/auth/store/callback ngay cả khi máy build chặn TCP).</summary>
@@ -380,7 +383,8 @@ public sealed class TailscaleHallServer : IDisposable
         TailscaleHallStore store, string token, string method, string rawPath,
         Dictionary<string, string> headers, string body, Action<TailMessage>? onMessage = null,
         StationTailnetRegistry? stations = null, LibraryGate? library = null, PairingGate? pairing = null, Action<string>? onPairRequest = null,
-        TaskStore? tasks = null, Action<TaskItem, string>? onTask = null)
+        TaskStore? tasks = null, Action<TaskItem, string>? onTask = null,
+        ApprovalStore? approvals = null, Action<ApprovalItem, string>? onApproval = null)
     {
         headers.TryGetValue("X-Hub-Token", out var presented);
         // V43: khóa riêng trạm -> danh tính trạm; khóa chung -> Cậu/điện thoại.
@@ -406,11 +410,13 @@ public sealed class TailscaleHallServer : IDisposable
                 version = Updater.CurrentVersion, latestSeq = store.LatestSeq,
                 stations = MuseNetwork.Stations.Select(s => new
                     { station = s.Station, role = s.Role, receipt = s.Receipt }).ToList(),
-                tasks = tasks?.VisibleFor(identityStation).Count ?? 0 }));
+                tasks = tasks?.VisibleFor(identityStation).Count ?? 0,
+                pendingApprovals = approvals?.PendingCount ?? 0 }));
         }
         if (method == "GET" && path == "/health")
             return ("200 OK", "application/json", Json(new
-            { ok = true, service = "muse-hub-tailscale-hall", version = Updater.CurrentVersion, latestSeq = store.LatestSeq }));
+            { ok = true, service = "muse-hub-tailscale-hall", version = Updater.CurrentVersion, latestSeq = store.LatestSeq,
+              pendingApprovals = approvals?.PendingCount ?? 0 }));
         if (method == "POST" && path == "/pair/request")
         {
             string station = "", nonce = "";
@@ -480,6 +486,76 @@ public sealed class TailscaleHallServer : IDisposable
                 if (added) { try { onMessage?.Invoke(msg); } catch { } }
                 try { onTask?.Invoke(task, kind); } catch { }
                 return ("200 OK", "application/json", Json(new { ok = true, task = TaskJson(task) }));
+            }
+            return ("404 Not Found", "application/json", Json(new { ok = false, error = "không có đường này" }));
+        }
+
+        if (path.StartsWith("/approvals"))
+        {
+            if (!Authorized())
+                return ("401 Unauthorized", "application/json", Json(new { ok = false, error = "thiếu/sai X-Hub-Token" }));
+            if (approvals is null)
+                return ("503 Service Unavailable", "application/json", Json(new { ok = false, error = "hàng duyệt quyền chưa nối tại Hub" }));
+            if (identityStation is null)
+                return ("403 Forbidden", "application/json", Json(new { ok = false, error = "hàng duyệt quyền cần khóa riêng của trạm" }));
+            stations!.Touch(identityStation);
+            object ApprovalJson(ApprovalItem a) => new { id = a.Id, station = a.Station,
+                title = a.Title, detail = a.Detail, kind = a.Kind, state = a.State,
+                createdAt = a.CreatedAt, decidedAt = a.DecidedAt,
+                decidedBy = a.DecidedBy, note = a.Note };
+            if (method == "GET" && path == "/approvals")
+            {
+                var list = approvals.VisibleFor(identityStation).Select(ApprovalJson).ToList();
+                return ("200 OK", "application/json", Json(new { ok = true, approvals = list,
+                    pending = approvals.VisibleFor(identityStation).Count(a => a.State == "pending") }));
+            }
+            if (method == "POST" && path == "/approvals")
+            {
+                string title = "", detail = "", kind = "";
+                try { using var doc = JsonDocument.Parse(body ?? "");
+                    string Get(string n) => doc.RootElement.TryGetProperty(n, out var v)
+                        && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+                    title = Get("title"); detail = Get("detail"); kind = Get("kind");
+                } catch { }
+                var (item, error) = approvals.Create(identityStation, title, detail, kind);
+                if (item is null)
+                    return ("400 Bad Request", "application/json", Json(new { ok = false, error }));
+                var (msg, added) = store.Add(identityStation, "Quan",
+                    $"XIN-DUYET [{item.Id}] ({item.Kind}) {item.Title}" +
+                    (item.Detail.Length > 0 ? " — " + item.Detail : "") +
+                    ". Cậu duyệt trong Hub trang Duyệt quyền.", "duyet-quyen", "tailscale");
+                if (added) { try { onMessage?.Invoke(msg); } catch { } }
+                try { onApproval?.Invoke(item, "XIN-DUYET"); } catch { }
+                return ("200 OK", "application/json", Json(new { ok = true, approval = ApprovalJson(item) }));
+            }
+            if (method == "POST" && path == "/approvals/decide")
+            {
+                if (identityStation != "Quan")
+                    return ("403 Forbidden", "application/json", Json(new { ok = false, error = "quyết duyệt chỉ khóa Quan hoặc Cậu bấm trong Hub; trạm không tự duyệt" }));
+                string id = "", decision = "", note = ""; bool? approved = null;
+                try { using var doc = JsonDocument.Parse(body ?? "");
+                    string Get(string n) => doc.RootElement.TryGetProperty(n, out var v)
+                        && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+                    id = Get("id"); decision = Get("decision"); note = Get("note");
+                    if (doc.RootElement.TryGetProperty("approved", out var av)
+                        && av.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                        approved = av.GetBoolean();
+                } catch { }
+                var flat = decision.Trim().ToLowerInvariant();
+                bool? verdict = approved ?? (flat is "approve" or "approved" or "duyet" or "đã duyệt" ? true
+                    : flat is "reject" or "rejected" or "tu-choi" or "từ chối" ? false : null);
+                if (verdict is null)
+                    return ("400 Bad Request", "application/json", Json(new { ok = false, error = "decision phải là approve/reject" }));
+                var (item, error) = approvals.Decide(id, verdict.Value, note, "Quan");
+                if (item is null)
+                    return ("409 Conflict", "application/json", Json(new { ok = false, error }));
+                var (msg, added) = store.Add("Quan", item.Station,
+                    $"DUYET-QUYEN [{item.Id}] {item.StateLabel}: {item.Title}" +
+                    (item.Note.Length > 0 ? ". Ghi chú: " + item.Note : "") +
+                    ". Trạm thi hành theo quyết định này.", "duyet-quyen", "tailscale");
+                if (added) { try { onMessage?.Invoke(msg); } catch { } }
+                try { onApproval?.Invoke(item, item.StateLabel); } catch { }
+                return ("200 OK", "application/json", Json(new { ok = true, approval = ApprovalJson(item) }));
             }
             return ("404 Not Found", "application/json", Json(new { ok = false, error = "không có đường này" }));
         }

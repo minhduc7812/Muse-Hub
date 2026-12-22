@@ -11,7 +11,7 @@ public static class HubPages
 {
     public static readonly PageDef[] All =
     {
-        new("tong-quan", "Tổng quan"), new("dieu-phoi", "Điều phối"), new("sanh", "Sảnh chung"), new("mang-tram", "Mạng trạm"),
+        new("tong-quan", "Tổng quan"), new("dieu-phoi", "Điều phối"), new("duyet-quyen", "Duyệt quyền"), new("sanh", "Sảnh chung"), new("mang-tram", "Mạng trạm"),
         new("tai-khoan", "Tài khoản & Proxy"), new("thu-vien", "Thư viện"),
         new("bo-truyen", "Bộ truyện / Dự án Video"), new("xuong", "Xưởng"),
         new("ai-local", "AI Local"), new("kho-khoa", "Kho khóa"),
@@ -229,7 +229,7 @@ public static class HarnessGate
         return new[]
         {
             new HarnessItem("Phiên bản Hub", version == Updater.CurrentVersion ? "ĐẠT" : "LỖI", version),
-            new HarnessItem("11 trang điều hướng", HubPages.All.Length == 11 ? "ĐẠT" : "LỖI", "11 mục cột trái"),
+            new HarnessItem("12 trang điều hướng", HubPages.All.Length == 12 ? "ĐẠT" : "LỖI", "12 mục cột trái"),
             new HarnessItem("ShardBrowser cookie trạm", shardOk ? "ĐẠT" : "CẢNH BÁO",
                 shardOk ? "API cục bộ trả lời" : "chưa cài/chưa chạy, ghi rõ chưa kiểm"),
             Port("Kênh Tailscale 8765", tailnetRunning),

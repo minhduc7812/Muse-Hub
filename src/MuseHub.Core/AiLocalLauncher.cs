@@ -134,6 +134,52 @@ public static class AiLocalLauncher
         return key;
     }
 
+
+    // 1.1.2: chẩn đoán thật — status -> restart -> status, thu stdout/stderr,
+    // hiện đường hermes/HERMES_HOME/.env (khóa chỉ độ dài, không in giá trị).
+    public static string HermesDiagnoseCommand() =>
+        "$ErrorActionPreference='Continue';" +
+        "Write-Output ('HERMES_HOME=' + $env:HERMES_HOME);" +
+        "foreach($f in @((Join-Path $env:LOCALAPPDATA 'hermes\\.env'),(Join-Path $env:USERPROFILE '.hermes\\.env')))" +
+        "{ if(Test-Path $f){ $k=(Select-String -Path $f -Pattern '^API_SERVER_KEY=(.*)$').Matches.Groups[1].Value;" +
+        " $e=(Select-String -Path $f -Pattern '^API_SERVER_ENABLED=(.*)$').Matches.Groups[1].Value;" +
+        " Write-Output ('ENV ' + $f + ' ENABLED=' + $e + ' KEY_LEN=' + $k.Length) }" +
+        " else { Write-Output ('ENV_THIEU ' + $f) } };" +
+        "$h=Get-Command hermes -ErrorAction SilentlyContinue;" +
+        "if(-not $h){ foreach($p in @((Join-Path $env:LOCALAPPDATA 'hermes\\hermes.exe')," +
+        "(Join-Path $env:USERPROFILE '.hermes\\hermes.exe')," +
+        "(Join-Path $env:LOCALAPPDATA 'Programs\\hermes\\hermes.exe')))" +
+        "{ if(Test-Path $p){ $h=[pscustomobject]@{Source=$p}; break } } };" +
+        "if(-not $h){ Write-Output 'HERMES_NOT_FOUND'; exit 2 };" +
+        "Write-Output ('HERMES_EXE=' + $h.Source);" +
+        "Write-Output '--- gateway status (truoc) ---';" +
+        "& $h.Source gateway status 2>&1 | ForEach-Object { Write-Output $_ };" +
+        "Write-Output ('STATUS_TRUOC_EXIT=' + $LASTEXITCODE);" +
+        "Write-Output '--- gateway restart ---';" +
+        "& $h.Source gateway restart 2>&1 | ForEach-Object { Write-Output $_ };" +
+        "Write-Output ('RESTART_EXIT=' + $LASTEXITCODE);" +
+        "Start-Sleep 3;" +
+        "Write-Output '--- gateway status (sau) ---';" +
+        "& $h.Source gateway status 2>&1 | ForEach-Object { Write-Output $_ };" +
+        "Write-Output ('STATUS_SAU_EXIT=' + $LASTEXITCODE);" +
+        "foreach($lg in @((Join-Path $env:LOCALAPPDATA 'hermes\\logs\\gateway.log')," +
+        "(Join-Path $env:USERPROFILE '.hermes\\logs\\gateway.log')))" +
+        "{ if(Test-Path $lg){ Write-Output ('LOG ' + $lg);" +
+        " Get-Content $lg -Tail 15 | ForEach-Object { Write-Output $_ } } };" +
+        "Write-Output 'HERMES_DIAGNOSE_DONE'";
+
+    public static string MaskSecrets(string text, string? key) =>
+        string.IsNullOrEmpty(key) ? text : text.Replace(key, "***");
+
+    public static string LogPath(string dataDir) => Path.Combine(Dir(dataDir), "ai-local.log");
+    public static void AppendLog(string dataDir, string text)
+    {
+        try { Directory.CreateDirectory(Dir(dataDir));
+              File.AppendAllText(LogPath(dataDir),
+                  DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + text + "\n"); }
+        catch { }
+    }
+
     // Lệnh PowerShell bật Docker Desktop + container n8n nếu cổng 5678 chưa nghe.
     public static string N8nStartCommand() =>
         "$ErrorActionPreference='Continue';" +

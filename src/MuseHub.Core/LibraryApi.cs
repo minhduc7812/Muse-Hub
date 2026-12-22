@@ -13,7 +13,8 @@ public sealed record LibraryApiResult(string Status, string Payload, TailMessage
 public sealed class LibraryGate(Func<string> rootOf, TailscaleHallStore? hall = null)
 {
     public const int MaxContentChars = 512 * 1024;
-    private static readonly string[] Exts = { ".md", ".txt", ".json" };
+    public const int MaxBinaryBytes = 32 * 1024 * 1024;
+    private static readonly string[] Exts = { ".md", ".txt", ".json", ".epub" };
     private readonly object _writeLock = new();
     private string? _writer;
 
@@ -49,6 +50,8 @@ public sealed class LibraryGate(Func<string> rootOf, TailscaleHallStore? hall = 
             "zeromem" or "zero-mem" => "ZeroMem",
             "bo-nao-1" or "memory" => "Bộ não 1",
             "bo-nao-2" => "Bộ não 2",
+            "bo-truyen" or "truyen" or "sach" => "Bộ truyện",
+            "du-an-video" or "video" => "Dự án Video",
             _ => null,
         };
     }
@@ -127,14 +130,14 @@ public sealed class LibraryGate(Func<string> rootOf, TailscaleHallStore? hall = 
             if (q.Length == 0) return Err("400 Bad Request", "thiếu q tra cứu");
             var only = query.TryGetValue("group", out var gv) ? CanonicalGroup(gv) : null;
             if (query.ContainsKey("group") && only is null)
-                return Err("400 Bad Request", "nhóm không phải Vault/Bộ não 1/Bộ não 2/ZeroMem");
+                return Err("400 Bad Request", "nhóm không phải Vault/Bộ não 1/Bộ não 2/ZeroMem/Bộ truyện/Dự án Video");
             var hits = new List<object>();
             foreach (var g in LibraryScanner.GroupDefs.Where(g => only is null || g.Name == only))
                 foreach (var (rel, full) in Files(g.Name))
                 {
                     if (hits.Count >= 100) break;
                     var nameHit = rel.Contains(q, StringComparison.OrdinalIgnoreCase);
-                    var contentHit = !nameHit && SafeRead(full).Contains(q, StringComparison.OrdinalIgnoreCase);
+                    var contentHit = !nameHit && !full.EndsWith(".epub", StringComparison.OrdinalIgnoreCase) && SafeRead(full).Contains(q, StringComparison.OrdinalIgnoreCase);
                     if (nameHit || contentHit) hits.Add(FileJson(g.Name, rel, full));
                 }
             return new("200 OK", Json(new { ok = true, q, hits }));
@@ -147,6 +150,16 @@ public sealed class LibraryGate(Func<string> rootOf, TailscaleHallStore? hall = 
             var full = ResolvePath(group, rel);
             if (full is null) return Err("403 Forbidden", "đường dẫn bị chặn (thoát thư mục/loại file)");
             if (!File.Exists(full)) return Err("404 Not Found", "không có file này trong thư viện");
+            if (full.EndsWith(".epub", StringComparison.OrdinalIgnoreCase))
+            {
+                var data = File.ReadAllBytes(full);
+                return new("200 OK", Json(new
+                {
+                    ok = true, group, path = rel!.Replace('\\', '/'),
+                    contentBase64 = Convert.ToBase64String(data),
+                    bytes = data.Length, sha256 = Sha256Bytes(data),
+                }));
+            }
             var content = SafeRead(full);
             return new("200 OK", Json(new
             {
@@ -160,33 +173,54 @@ public sealed class LibraryGate(Func<string> rootOf, TailscaleHallStore? hall = 
 
     private LibraryApiResult Write(string body, string station)
     {
-        string groupRaw = "", rel = "", content = "", clientId = "";
+        string groupRaw = "", rel = "", content = "", contentBase64 = "", expectedSha = "", clientId = "";
         try
         {
             using var doc = JsonDocument.Parse(body ?? "");
             var r = doc.RootElement;
             string Get(string k) => r.TryGetProperty(k, out var v)
                 && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
-            groupRaw = Get("group"); rel = Get("path"); content = Get("content"); clientId = Get("clientId");
+            groupRaw = Get("group"); rel = Get("path"); content = Get("content"); contentBase64 = Get("contentBase64"); expectedSha = Get("sha256"); clientId = Get("clientId");
         }
         catch { return Err("400 Bad Request", "JSON không đọc được"); }
         var group = CanonicalGroup(groupRaw);
         if (group is null) return Err("400 Bad Request", "nhóm không hợp lệ");
-        if (content.Length == 0) return Err("400 Bad Request", "thiếu content");
-        if (content.Length > MaxContentChars)
-            return Err("413 Payload Too Large", $"file chữ tối đa {MaxContentChars} ký tự");
+        var isEpub = rel.EndsWith(".epub", StringComparison.OrdinalIgnoreCase);
+        byte[]? binary = null;
+        if (isEpub)
+        {
+            if (contentBase64.Length == 0) return Err("400 Bad Request", "EPUB cần contentBase64");
+            try { binary = Convert.FromBase64String(contentBase64); }
+            catch { return Err("400 Bad Request", "contentBase64 không hợp lệ"); }
+            if (binary.Length == 0 || binary.Length > MaxBinaryBytes)
+                return Err("413 Payload Too Large", $"EPUB tối đa {MaxBinaryBytes} byte");
+            if (binary.Length < 4 || binary[0] != 0x50 || binary[1] != 0x4B)
+                return Err("400 Bad Request", "file .epub không đúng định dạng ZIP/EPUB");
+            if (expectedSha.Length > 0 && !string.Equals(expectedSha, Sha256Bytes(binary), StringComparison.OrdinalIgnoreCase))
+                return Err("400 Bad Request", "SHA-256 gửi kèm không khớp nội dung EPUB");
+        }
+        else
+        {
+            if (content.Length == 0) return Err("400 Bad Request", "thiếu content");
+            if (content.Length > MaxContentChars)
+                return Err("413 Payload Too Large", $"file chữ tối đa {MaxContentChars} ký tự");
+        }
         if (!TryEnterWrite(station))
             return Err("409 Conflict", $"thư viện đang được {CurrentWriter} ghi, thử lại sau");
         try
         {
             var full = ResolvePath(group, rel, createDir: true);
             if (full is null) return Err("403 Forbidden", "đường dẫn bị chặn (thoát thư mục/loại file)");
+            if (File.Exists(full))
+                return Err("409 Conflict", "file đã tồn tại trong thư viện, không ghi đè im lặng");
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
             var tmp = full + ".tmp-" + Guid.NewGuid().ToString("N")[..8];
-            File.WriteAllText(tmp, content, new UTF8Encoding(false));
-            File.Move(tmp, full, overwrite: true);
-            var sha = Sha256(content);
-            var bytes = Encoding.UTF8.GetByteCount(content);
+            if (binary is not null) File.WriteAllBytes(tmp, binary);
+            else File.WriteAllText(tmp, content, new UTF8Encoding(false));
+            File.Move(tmp, full, overwrite: false);
+            var writtenBytes = File.ReadAllBytes(full);
+            var sha = Sha256Bytes(writtenBytes);
+            var bytes = writtenBytes.Length;
             var cleanRel = rel.Replace('\\', '/');
             TailMessage? receipt = null;
             if (hall is not null)
@@ -212,6 +246,7 @@ public sealed class LibraryGate(Func<string> rootOf, TailscaleHallStore? hall = 
         }
         catch { return ""; }
     }
-    public static string Sha256(string content) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content))).ToLowerInvariant();
+    public static string Sha256(string content) => Sha256Bytes(Encoding.UTF8.GetBytes(content));
+    public static string Sha256Bytes(byte[] data) =>
+        Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
 }

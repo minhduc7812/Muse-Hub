@@ -229,8 +229,10 @@ public static class LibraryScanner
         ("ZeroMem", new[] { "ZeroMem", "zeromem", "zero-mem" }),
         ("Bộ não 1", new[] { "Bộ não 1", "bo-nao-1", "memory", "Memory" }),
         ("Bộ não 2", new[] { "Bộ não 2", "bo-nao-2", "bo-nao-thu-2" }),
+        ("Bộ truyện", new[] { "Bộ truyện", "bo-truyen", "truyen", "sach" }),
+        ("Dự án Video", new[] { "Dự án Video", "du-an-video", "video" }),
     };
-    private static readonly string[] Exts = { ".md", ".txt", ".json" };
+    private static readonly string[] Exts = { ".md", ".txt", ".json", ".epub" };
 
     // Quét chỉ đọc: không sửa/xoá file thư viện.
     public static LibraryScan Scan(string root)
@@ -341,7 +343,7 @@ public static class HallQueue
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "1.1.1";
+    public const string CurrentVersion = "1.1.4";
     public const int AutoCheckIntervalMinutes = 15;
     public static int[] ParseVersion(string? v) =>
         (v ?? "").Trim().TrimStart('v', 'V').Split('.')
