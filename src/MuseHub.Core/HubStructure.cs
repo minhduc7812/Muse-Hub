@@ -58,7 +58,7 @@ public static class HubStructure
         var lines = new List<string>
         {
             "Cổng Harness: kiểm lỗi trước khi giao bản (nút/ID/nhãn/vùng chạm/tràn ngang/tương phản/số mẫu/khôi phục).",
-            "chưa chạy trên Windows thật: kết quả dưới đây là danh sách kiểm, chưa phải số đo thật; số mẫu không phải số thật.",
+            "Ghi rõ: chưa chạy trên Windows thật; kết quả dưới đây là danh sách kiểm, chưa phải số đo thật; số mẫu không phải số thật.",
         };
         lines.AddRange(HarnessChecks.Select((c, i) => $"{i + 1}. {c}: chưa chạy trên Windows thật"));
         lines.Add("Kết luận cổng: ĐẠT / ĐẠT CÓ ĐIỀU KIỆN / DỪNG theo pass/warn/fail của lượt kiểm thật.");
