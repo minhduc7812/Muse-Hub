@@ -33,6 +33,22 @@ public sealed class ReplyStability(string sentDraft, string? baseline = null)
     }
 }
 
+/// <summary>Hiện trả lời đang viết dở trong Chat trạm: khác baseline/tin
+/// đã gửi là hiện ngay lần đầu, nội dung đổi thì cập nhật tại chỗ,
+/// 2 lượt giống nhau liên tiếp là ổn định (đã nhận xong).</summary>
+public sealed class ReplyPreview(string sentDraft, string? baseline = null)
+{
+    private string? _shown;
+    public (string? Text, bool Stable) Observe(string? text)
+    {
+        var t = (text ?? "").Trim();
+        if (t.Length == 0 || t == sentDraft.Trim() || t == (baseline ?? "").Trim())
+            return (null, false);
+        if (t == _shown) return (null, true);
+        _shown = t; return (t, false);
+    }
+}
+
 public sealed class HallBridgeCoordinator(IStationChatDriver driver,
     TailscaleHallStore hall, Action<TailMessage>? onReply = null)
 {
@@ -116,7 +132,7 @@ public sealed class CdpStationChatDriver(ShardBrowserClient shard,
             return new(false, "Local đi Hermes/n8n, không qua ShardBrowser");
         var ws = await ResolveCdpAsync(station, ct);
         if (ws is null)
-            return new(false, "chưa nối ShardBrowser/hồ sơ chưa mở có CDP");
+            return new(false, "chưa nối ShardBrowser/hồ sơ chưa mở ẩn (headless) có CDP; bấm Mở hồ sơ trạm kiểm đăng nhập rồi thử lại");
         var js = ComposerScript.FillAndSend(text);
         var result = await CdpEvalAsync(ws, js, ct);
         return result is "sent"
@@ -126,13 +142,17 @@ public sealed class CdpStationChatDriver(ShardBrowserClient shard,
 
     public async Task<string?> ReadReplyAsync(string station, CancellationToken ct = default)
     {
-        if (!_cdpByStation.TryGetValue(station, out var ws)) return null;
+        if (station == "Local") return null;
+        // Chưa có CDP thì mở hồ sơ ẩn để đọc, không bật cửa sổ lên trước.
+        if (!_cdpByStation.TryGetValue(station, out var ws))
+            ws = await ResolveCdpAsync(station, ct);
+        if (ws is null) return null;
         return await CdpEvalAsync(ws, ComposerScript.ReadLastReply, ct);
     }
 
     private async Task<string?> ResolveCdpAsync(string station, CancellationToken ct)
     {
-        var started = await shard.StartAsync(station, proxyOf?.Invoke(station));
+        var started = await shard.StartAsync(station, proxyOf?.Invoke(station), headless: true);
         if (!started.Ok || started.Profile is null) return null;
         var cdp = started.Profile.CdpUrl;
         if (string.IsNullOrWhiteSpace(cdp))

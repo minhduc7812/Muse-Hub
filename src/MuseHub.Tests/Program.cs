@@ -115,7 +115,7 @@ Check("chan doan hermes status-restart-status + che khoa",
     && AiLocalLauncher.LogPath("/tmp/x").EndsWith("ai-local.log"));
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
-Check("version 1.1.8", Updater.CurrentVersion == "1.1.8" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.9", Updater.CurrentVersion == "1.1.9" && Updater.AutoCheckIntervalMinutes == 15);
 Check("bang dieu phoi", TaskBoard.Seed().Count == 3 && TaskBoard.Summary(TaskBoard.Seed()).Contains("đạt 1")
     && TaskBoard.Seed().Any(t => t.Station == "Ember" && t.State == "chờ CLAIM"));
 Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
@@ -125,8 +125,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.9") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.8"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.9") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.10") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.9"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.10") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 var sha = Updater.Sha256Hex(Encoding.UTF8.GetBytes("hub"));
 Check("verify sha", Updater.VerifySha256(Encoding.UTF8.GetBytes("hub"), sha)
     && !Updater.VerifySha256(Encoding.UTF8.GetBytes("khac"), sha));
@@ -219,6 +219,18 @@ var stability = new ReplyStability("alo");
 Check("trả lời cũ baseline bị bỏ", new ReplyStability("alo", "cũ").Observe("cũ") is null);
 Check("ổn định cần 2 lượt giống nhau", stability.Observe("đáp") is null
     && stability.Observe("đáp") == "đáp" && new ReplyStability("alo").Observe("alo") is null);
+var preview = new ReplyPreview("alo", "cũ");
+Check("preview bỏ baseline và tin đã gửi", preview.Observe("cũ").Text is null
+    && preview.Observe("alo").Text is null && preview.Observe("").Text is null);
+var p1 = preview.Observe("đang viết");
+Check("preview hiện ngay lần đầu khác baseline", p1.Text == "đang viết" && !p1.Stable);
+var p2 = preview.Observe("đang viết tiếp");
+Check("preview cập nhật phần viết dở", p2.Text == "đang viết tiếp" && !p2.Stable);
+var p3 = preview.Observe("đang viết tiếp");
+Check("preview ổn định khi 2 lượt giống nhau", p3.Text is null && p3.Stable);
+Check("mở hồ sơ tự động headless, mở tay hiện cửa sổ",
+    ShardBrowserRules.StartPath("p1", true).Contains("headless=true")
+    && ShardBrowserRules.StartPath("p1", false).Contains("headless=false"));
 Check("script điền+gửi khung soạn", ComposerScript.FillAndSend("alo").Contains("contenteditable")
     && ComposerScript.ReadLastReply.Contains("innerText"));
 Check("CDP devtools parse muse.ai", CdpStationChatDriver.ParseDevToolsList(

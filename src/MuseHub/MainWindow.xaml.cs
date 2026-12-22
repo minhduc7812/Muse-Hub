@@ -326,27 +326,61 @@ public partial class MainWindow : Window
         if (_chatHistory.TryGetValue(_chatStation, out var lines))
             foreach (var l in lines) ChatList.Items.Add(l);
     }
-    private void AppendChat(string station, string line)
+    private int AppendChat(string station, string line)
     {
         if (!_chatHistory.TryGetValue(station, out var lines)) _chatHistory[station] = lines = new();
         lines.Add(line);
-        if (station == _chatStation) RenderChat();
+        if (station == _chatStation) { RenderChat(); ChatList.ScrollIntoView(line); }
+        return lines.Count - 1;
+    }
+    private void UpdateChat(string station, int index, string line)
+    {
+        if (!_chatHistory.TryGetValue(station, out var lines) || index < 0 || index >= lines.Count) return;
+        lines[index] = line;
+        if (station == _chatStation) { RenderChat(); ChatList.ScrollIntoView(line); }
     }
     private async void ChatOpenProfile_Click(object sender, RoutedEventArgs e)
     {
+        // Mở tay: cửa sổ hồ sơ hiện để Cậu đăng nhập/kiểm tra.
         ChatStatus.Text = $"Đang mở hồ sơ {_chatStation}…";
-        var r = await _shard.StartAsync(_chatStation,
-            _rows.FirstOrDefault(x => x.Station == _chatStation)?.Proxy);
-        ChatStatus.Text = r.Ok
-            ? $"Đã mở hồ sơ {_chatStation}. Đăng nhập đúng mail trạm một lần nếu muse.ai hỏi."
-            : $"Chưa mở được hồ sơ {_chatStation}: {r.Message}";
+        try
+        {
+            var r = await _shard.StartAsync(_chatStation,
+                _rows.FirstOrDefault(x => x.Station == _chatStation)?.Proxy);
+            ChatStatus.Text = r.Ok
+                ? $"Đã mở hồ sơ {_chatStation}. Đăng nhập đúng mail trạm một lần nếu muse.ai hỏi."
+                : $"Lỗi mở hồ sơ {_chatStation}: {r.Message}";
+            if (!r.Ok) AppendChat(_chatStation, $"Lỗi mở hồ sơ {_chatStation}: {r.Message}");
+        }
+        catch (Exception ex)
+        {
+            ChatStatus.Text = $"Lỗi mở hồ sơ {_chatStation}: {ex.Message}";
+            AppendChat(_chatStation, $"Lỗi mở hồ sơ {_chatStation}: {ex.Message}");
+        }
     }
     private async void ChatReadReply_Click(object sender, RoutedEventArgs e)
     {
-        var reply = await _chatDriver.ReadReplyAsync(_chatStation);
-        if (string.IsNullOrWhiteSpace(reply))
-            ChatStatus.Text = "Chưa đọc được trả lời: mở hồ sơ trạm và gửi một tin trước.";
-        else AppendChat(_chatStation, $"{_chatStation}: {reply}");
+        var station = _chatStation;
+        ChatStatus.Text = $"Đang mở hồ sơ {station} ở chế độ ẩn và đọc trả lời gần nhất…";
+        try
+        {
+            var reply = await _chatDriver.ReadReplyAsync(station);
+            if (string.IsNullOrWhiteSpace(reply))
+            {
+                ChatStatus.Text = $"Chưa đọc được trả lời của {station}: hồ sơ ẩn chưa có khối trả lời; bấm Mở hồ sơ trạm kiểm đăng nhập rồi thử lại.";
+                AppendChat(station, $"Chưa đọc được trả lời của {station} (hồ sơ ẩn chưa có khối trả lời).");
+            }
+            else
+            {
+                AppendChat(station, $"{station}: {reply.Trim()}");
+                ChatStatus.Text = $"Đã nhận trả lời gần nhất của {station}.";
+            }
+        }
+        catch (Exception ex)
+        {
+            ChatStatus.Text = $"Lỗi đọc trả lời {station}: {ex.Message}";
+            AppendChat(station, $"Lỗi đọc trả lời {station}: {ex.Message}");
+        }
     }
     private void ChatInput_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
@@ -359,27 +393,67 @@ public partial class MainWindow : Window
         var text = ChatInput.Text.Trim(); if (text.Length == 0) return;
         var station = _chatStation; ChatInput.Clear();
         AppendChat(station, $"Cậu → {station}: {text}");
-        ChatStatus.Text = $"Đang gửi thẳng vào cửa sổ chat {station} qua ShardBrowser…";
+        // Gửi/đọc tự động chạy hồ sơ ẩn (headless), Hub ở mặt trước.
+        ChatStatus.Text = $"Đang mở hồ sơ {station} ở chế độ ẩn…";
         string? baseline = null;
-        try { baseline = await _chatDriver.ReadReplyAsync(station); } catch { }
-        var r = await _chatDriver.SendAsync(station, text);
-        if (!r.Received) { ChatStatus.Text = $"Chưa gửi được tới {station}: {r.Detail}"; return; }
-        ChatStatus.Text = $"Đã gửi vào cửa sổ chat {station}, đang chờ trả lời…";
-        var stability = new ReplyStability(text, baseline);
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(180);
+        try { baseline = await _chatDriver.ReadReplyAsync(station); }
+        catch (Exception ex)
+        {
+            ChatStatus.Text = $"Lỗi đọc trả lời cũ của {station}: {ex.Message} — vẫn thử gửi.";
+            AppendChat(station, $"Lỗi đọc trả lời cũ của {station}: {ex.Message}");
+        }
+        ChatStatus.Text = $"Đang gửi vào cửa sổ chat {station} (hồ sơ ẩn)…";
+        BridgeSendResult r;
+        try { r = await _chatDriver.SendAsync(station, text); }
+        catch (Exception ex)
+        {
+            ChatStatus.Text = $"Lỗi gửi tới {station}: {ex.Message}";
+            AppendChat(station, $"Lỗi gửi tới {station}: {ex.Message}");
+            return;
+        }
+        if (!r.Received)
+        {
+            ChatStatus.Text = $"Lỗi gửi tới {station}: {r.Detail}";
+            AppendChat(station, $"Lỗi gửi tới {station}: {r.Detail}");
+            return;
+        }
+        ChatStatus.Text = $"Đã gửi tới {station}, đang chờ trả lời…";
+        var preview = new ReplyPreview(text, baseline);
+        var deadline = DateTime.UtcNow + TimeSpan.FromMinutes(5);
+        var replyIndex = -1; string? lastReadError = null;
         while (DateTime.UtcNow < deadline)
         {
-            await Task.Delay(5000);
+            await Task.Delay(3000);
             string? reply = null;
-            try { reply = await _chatDriver.ReadReplyAsync(station); } catch { }
-            if (stability.Observe(reply) is { } stable)
+            try { reply = await _chatDriver.ReadReplyAsync(station); }
+            catch (Exception ex)
             {
-                AppendChat(station, $"{station}: {stable}");
-                ChatStatus.Text = $"{station} đã trả lời.";
+                if (ex.Message != lastReadError)
+                {
+                    lastReadError = ex.Message;
+                    AppendChat(station, $"Lỗi đọc trả lời {station}: {ex.Message}");
+                }
+                ChatStatus.Text = $"Lỗi đọc trả lời {station}: {ex.Message} — vẫn đang chờ, thử lại sau 3 giây.";
+                continue;
+            }
+            var (shown, stable) = preview.Observe(reply);
+            if (shown is not null)
+            {
+                if (replyIndex < 0) replyIndex = AppendChat(station, $"{station}: {shown}");
+                else UpdateChat(station, replyIndex, $"{station}: {shown}");
+                ChatStatus.Text = $"{station} đang trả lời…";
+            }
+            if (stable)
+            {
+                ChatStatus.Text = $"Đã nhận trả lời của {station}.";
                 return;
             }
         }
-        ChatStatus.Text = $"Đã gửi tới {station} nhưng chưa đọc được trả lời ổn định sau 180 giây; bấm Đọc trả lời gần nhất.";
+        ChatStatus.Text = replyIndex >= 0
+            ? $"Đã hiện phần trả lời đọc được của {station} nhưng chưa ổn định sau 5 phút; bấm Đọc trả lời gần nhất để đọc lại."
+            : $"Đã gửi tới {station} nhưng chưa đọc được trả lời sau 5 phút; bấm Đọc trả lời gần nhất, hoặc Mở hồ sơ trạm kiểm đăng nhập.";
+        if (replyIndex < 0)
+            AppendChat(station, $"Chưa đọc được trả lời của {station} sau 5 phút chờ.");
     }
 
     // ---- Tài khoản & Proxy / ShardBrowser ----
