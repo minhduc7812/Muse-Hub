@@ -49,7 +49,7 @@ public partial class MainWindow : Window
         ReloadRows();
         foreach (var j in new QueueStore(QueueFile).Load()) _jobs.Add(j);
         foreach (var s in new SeriesStore(SeriesFile).Load()) _series.Add(s);
-        OverviewGrid.ItemsSource = _rows; AccountGrid.ItemsSource = _rows;
+        OverviewGrid.ItemsSource = _rows; AccountGrid.ItemsSource = _rows; NetworkGrid.ItemsSource = _rows;
         QueueGrid.ItemsSource = _jobs; SeriesGrid.ItemsSource = _series;
         ArchifyList.ItemsSource = ArchifyMap.Links.Select(l => $"{l.From} → {l.To}").ToList();
         RefreshKeys(); RefreshQueueStatus();
@@ -86,7 +86,7 @@ public partial class MainWindow : Window
         var pages = new Dictionary<string, FrameworkElement>
         {
             ["tong-quan"] = Page_tong_quan, ["sanh"] = Page_sanh,
-            ["tai-khoan"] = Page_tai_khoan, ["thu-vien"] = Page_thu_vien,
+            ["mang-tram"] = Page_mang_tram, ["tai-khoan"] = Page_tai_khoan, ["thu-vien"] = Page_thu_vien,
             ["bo-truyen"] = Page_bo_truyen, ["xuong"] = Page_xuong,
             ["ai-local"] = Page_ai_local, ["kho-khoa"] = Page_kho_khoa,
             ["cai-dat"] = Page_cai_dat,
@@ -111,7 +111,9 @@ public partial class MainWindow : Window
         var presence = _registry.DescribePresence();
         foreach (var row in _rows)
             row.Channel = _registry.IsOnline(row.Station) ? "đang chạm kênh" : "chưa chạm kênh";
-        OverviewGrid.Items.Refresh(); AccountGrid.Items.Refresh();
+        OverviewGrid.Items.Refresh(); AccountGrid.Items.Refresh(); NetworkGrid.Items.Refresh();
+        NetworkStatus.Text = MuseNetwork.Summary() + " · " + MuseNetwork.StatusOf("Beacon");
+        RailNetwork.Content = MuseNetwork.Summary();
         var withProfile = _rows.Count(r => r.Session != "chưa kiểm" && r.Session != "chưa có hồ sơ");
         NavStationSummary.Text = _shardOk
             ? $"Trạm có hồ sơ ShardBrowser: {withProfile}/{_rows.Count}"
@@ -547,5 +549,11 @@ public partial class MainWindow : Window
         HarnessList.ItemsSource = items.Select(i => $"{i.State} · {i.Name} — {i.Detail}").ToList();
         HarnessVerdict.Text = "Harness: " + HarnessGate.Verdict(items) +
             " (kiểm tại máy này; chưa chạy Windows thật thì chưa khép)";
+    }
+    private void OpenNetwork_Click(object sender, RoutedEventArgs e)
+    {
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        { FileName = "https://muse.ai", UseShellExecute = true });
+        Log("Đã mở muse.ai: Thêm kết nối → Sao chép liên kết → mở bằng hồ sơ trạm đích.");
     }
 }

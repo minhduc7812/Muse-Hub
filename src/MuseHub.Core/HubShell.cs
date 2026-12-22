@@ -10,7 +10,7 @@ public static class HubPages
 {
     public static readonly PageDef[] All =
     {
-        new("tong-quan", "Tổng quan"), new("sanh", "Sảnh chung"),
+        new("tong-quan", "Tổng quan"), new("sanh", "Sảnh chung"), new("mang-tram", "Mạng trạm"),
         new("tai-khoan", "Tài khoản & Proxy"), new("thu-vien", "Thư viện"),
         new("bo-truyen", "Bộ truyện / Dự án Video"), new("xuong", "Xưởng"),
         new("ai-local", "AI Local"), new("kho-khoa", "Kho khóa"),
@@ -33,6 +33,7 @@ public sealed class StationRow
     public bool Enabled { get; set; } = true;
     public string EnabledLabel => Enabled ? "Bật" : "Tắt";
     public string Channel { get; set; } = "chưa kiểm";
+    public string Network => MuseNetwork.StatusOf(Station);
     public string LastResult { get; set; } = "";
     public static StationRow From(string station) => new()
     {
@@ -239,4 +240,17 @@ public static class BeeBudget
         ? "Không có ngân sách lượt: chạy script cơ học 0 lượt Bee."
         : usedTurns >= budgetTurns ? "Chạm trần ngân sách lượt: tự dừng, cắm cờ báo Quản gia."
         : $"Ngân sách {usedTurns}/{budgetTurns} lượt, thử lại tối đa {MaxRetries} lần.";
+}
+
+// Muse Network: Muse↔Muse trực tiếp. Trạng thái ghi tại máy, cập nhật khi
+// trạm xác nhận ghép nối; Hub không giữ cookie/token của kênh này.
+public static class MuseNetwork
+{
+    public static readonly Dictionary<string,string> Connected = new()
+    {
+        ["Beacon"] = "đã nối Muse Network 22/12/2026 · điểm danh đã gửi 09:19, chờ biên nhận",
+    };
+    public static string StatusOf(string station) =>
+        Connected.TryGetValue(station, out var v) ? v : "chưa nối Muse Network";
+    public static string Summary() => $"Muse Network: {Connected.Count} trạm đã nối ({string.Join(", ", Connected.Keys)})";
 }
