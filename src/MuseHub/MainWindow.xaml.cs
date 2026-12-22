@@ -841,7 +841,17 @@ public partial class MainWindow : Window
             var newExe = exe + ".new";
             File.WriteAllBytes(newExe, bytes);
             File.Copy(exe, exe + ".old", overwrite: true);
-            RunCmd(Updater.BuildReplaceScript(exe, newExe));
+            // Ghi script thay exe ra file .bat rồi chạy file tách rời; truyền script
+            // nhiều dòng vào cmd.exe /c chỉ chạy dòng đầu, app đóng không mở lại.
+            Directory.CreateDirectory(_paths.DataDir);
+            var batPath = Updater.ReplaceScriptPath(_paths.DataDir);
+            File.WriteAllText(batPath,
+                Updater.BuildReplaceScript(exe, newExe, Updater.UpdateLogPath(_paths.DataDir)),
+                new System.Text.UTF8Encoding(false));
+            var (cmdFile, cmdArgs) = Updater.ReplaceCommand(batPath);
+            Process.Start(new ProcessStartInfo(cmdFile, cmdArgs)
+            { UseShellExecute = false, CreateNoWindow = true,
+              WindowStyle = ProcessWindowStyle.Hidden });
             Application.Current.Shutdown();
         }
         catch (Exception ex)

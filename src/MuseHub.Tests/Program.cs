@@ -115,7 +115,7 @@ Check("chan doan hermes status-restart-status + che khoa",
     && AiLocalLauncher.LogPath("/tmp/x").EndsWith("ai-local.log"));
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
-Check("version 1.1.11", Updater.CurrentVersion == "1.1.11" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.12", Updater.CurrentVersion == "1.1.12" && Updater.AutoCheckIntervalMinutes == 15);
 Check("bang dieu phoi", TaskBoard.Seed().Count == 3 && TaskBoard.Summary(TaskBoard.Seed()).Contains("đạt 1")
     && TaskBoard.Seed().Any(t => t.Station == "Ember" && t.State == "chờ CLAIM"));
 Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
@@ -125,8 +125,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.12") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.11"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.12") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.13") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.12"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.13") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -141,6 +141,21 @@ Check("sao chep khoa kenh chung khong hien gia tri",
     && !TailscaleHall.ChannelKeyCopy("").Ok
     && TailscaleHall.ChannelKeyCopy("  ").Text is null
     && TailscaleHall.ChannelKeyCopy(null).Message.Contains("Chưa có khóa"));
+Check("cap nhat ghi bat ra file chay tach roi mo lai",
+    Updater.ReplaceScriptPath("/tmp/data").EndsWith("cap-nhat-thay-exe.bat")
+    && Updater.UpdateLogPath("/tmp/data").EndsWith("cap-nhat.log")
+    && Updater.ReplaceCommand(@"C:\Hub\data\cap-nhat-thay-exe.bat").FileName == "cmd.exe"
+    && Updater.ReplaceCommand(@"C:\Hub\data\cap-nhat-thay-exe.bat").Arguments
+        == "/c \"C:\\Hub\\data\\cap-nhat-thay-exe.bat\""
+    && !Updater.ReplaceCommand(@"C:\Hub\data\cap-nhat-thay-exe.bat").Arguments.Contains("@echo")
+    && Updater.BuildReplaceScript(@"C:\Hub\MuseHub.exe", @"C:\Hub\MuseHub.exe.new", @"C:\Hub\data\cap-nhat.log")
+        .Contains("move /y \"C:\\Hub\\MuseHub.exe.new\" \"C:\\Hub\\MuseHub.exe\"")
+    && Updater.BuildReplaceScript(@"C:\Hub\MuseHub.exe", @"C:\Hub\MuseHub.exe.new", @"C:\Hub\data\cap-nhat.log")
+        .Contains("start \"\" \"C:\\Hub\\MuseHub.exe\"")
+    && Updater.BuildReplaceScript(@"C:\Hub\MuseHub.exe", @"C:\Hub\MuseHub.exe.new", @"C:\Hub\data\cap-nhat.log")
+        .Contains("cap-nhat.log")
+    && Updater.BuildReplaceScript(@"C:\Hub\MuseHub.exe", @"C:\Hub\MuseHub.exe.new", @"C:\Hub\data\cap-nhat.log")
+        .Contains("GEQ 60"));
 Check("404 fallback mac dinh dung 1 lan",
     Updater.ShouldFallbackToDefault("https://github.com/minhduc7812/Muse-Hub/releases/download/v48.0.0/latest.json", 404)
     && !Updater.ShouldFallbackToDefault(Updater.DefaultLatestUrl, 404)

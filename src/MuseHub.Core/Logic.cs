@@ -343,7 +343,7 @@ public static class HallQueue
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "1.1.11";
+    public const string CurrentVersion = "1.1.12";
     public const string DefaultLatestUrl =
         "https://github.com/minhduc7812/Muse-Hub/releases/latest/download/latest.json";
     // Chỉ tin đường latest.json của đúng repo nhà; URL đã lưu cũ/lạ bị bỏ, dùng mặc định.
@@ -410,16 +410,41 @@ public static class Updater
         try { return File.Exists(file) && VerifySha256(File.ReadAllBytes(file), expected); }
         catch { return false; }
     }
-    /// <summary>Script .bat chờ app tắt, sao lưu .old, thay exe mới, mở lại. Không xoá dữ liệu/hồ sơ.</summary>
-    public static string BuildReplaceScript(string currentExe, string newExe)
+    /// <summary>Đường file .bat thay exe trong thư mục dữ liệu. Phải ghi ra file rồi chạy file:
+    /// truyền script nhiều dòng thẳng vào cmd.exe /c thì cmd chỉ chạy dòng đầu (@echo off),
+    /// app đóng mà không thay exe, không mở lại bản mới (lỗi thật 14:40 22/12/2026).</summary>
+    public static string ReplaceScriptPath(string dataDir) =>
+        Path.Combine(dataDir, "cap-nhat-thay-exe.bat");
+    public static string UpdateLogPath(string dataDir) =>
+        Path.Combine(dataDir, "cap-nhat.log");
+    /// <summary>Lệnh chạy file .bat tách rời: cmd.exe /c "&lt;file.bat&gt;", một dòng duy nhất.</summary>
+    public static (string FileName, string Arguments) ReplaceCommand(string batPath) =>
+        ("cmd.exe", "/c \"" + batPath + "\"");
+    /// <summary>Script .bat chờ app cũ thoát (thử thay tối đa 60 lần, mỗi lần cách 1 giây),
+    /// thay exe mới, mở lại exe; thay không được thì mở lại bản cũ. Ghi log, không chứa khóa.
+    /// Bản sao lưu .old do app chép trước khi chạy script. Không xoá dữ liệu/hồ sơ.</summary>
+    public static string BuildReplaceScript(string currentExe, string newExe, string logPath)
     {
-        var old = currentExe + ".old";
         return "@echo off\r\n"
+            + "chcp 65001 >nul\r\n"
+            + $"echo %date% %time% bat dau thay exe cap nhat >> \"{logPath}\"\r\n"
             + "timeout /t 2 /nobreak >nul\r\n"
-            + $":lap\r\ncopy /y \"{currentExe}\" \"{old}\" >nul 2>&1\r\n"
-            + $"move /y \"{newExe}\" \"{currentExe}\" >nul 2>&1\r\n"
-            + $"if exist \"{newExe}\" (timeout /t 1 /nobreak >nul & goto lap)\r\n"
-            + $"start \"\" \"{currentExe}\"\r\n";
+            + "set /a LAN=0\r\n"
+            + ":lap\r\n"
+            + "set /a LAN+=1\r\n"
+            + $"move /y \"{newExe}\" \"{currentExe}\" >> \"{logPath}\" 2>&1\r\n"
+            + $"if not exist \"{newExe}\" goto xong\r\n"
+            + "if %LAN% GEQ 60 goto loi\r\n"
+            + "timeout /t 1 /nobreak >nul\r\n"
+            + "goto lap\r\n"
+            + ":xong\r\n"
+            + $"echo %date% %time% thay exe xong, mo lai ban moi >> \"{logPath}\"\r\n"
+            + $"start \"\" \"{currentExe}\"\r\n"
+            + "exit /b 0\r\n"
+            + ":loi\r\n"
+            + $"echo %date% %time% thay exe khong duoc sau 60 lan, mo lai ban cu >> \"{logPath}\"\r\n"
+            + $"start \"\" \"{currentExe}\"\r\n"
+            + "exit /b 1\r\n";
     }
     public static string LatestJson(string version, string exeUrl, string sha256, string? notes = null) =>
         JsonSerializer.Serialize(new { version, exeUrl, sha256, notes },
