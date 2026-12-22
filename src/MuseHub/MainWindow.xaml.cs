@@ -32,6 +32,9 @@ public partial class MainWindow : Window
     private StationTailnetRegistry _registry = null!;
     private TailscaleHallServer? _server;
     private HallBridgeCoordinator _bridge = null!;
+    private CdpStationChatDriver _chatDriver = null!;
+    private string _chatStation = "Quan";
+    private readonly Dictionary<string, List<string>> _chatHistory = new();
     private string _channelToken = "";
     private readonly PairingGate _pairing = new();
     private bool _shardOk, _hermesOpen, _n8nOpen;
@@ -53,10 +56,9 @@ public partial class MainWindow : Window
             Stations.All.Select(s => s.Name));
         _channelToken = TailscaleHall.LoadOrCreateToken(
             Path.Combine(_paths.DataDir, "tailscale-hall-token.txt"));
-        _bridge = new HallBridgeCoordinator(
-            new CdpStationChatDriver(_shard,
-                st => _rows.FirstOrDefault(r => r.Station == st)?.Proxy),
-            _hallStore, OnBridgeReply);
+        _chatDriver = new CdpStationChatDriver(_shard,
+            st => _rows.FirstOrDefault(r => r.Station == st)?.Proxy);
+        _bridge = new HallBridgeCoordinator(_chatDriver, _hallStore, OnBridgeReply);
         ReloadRows();
         foreach (var j in new QueueStore(QueueFile).Load()) _jobs.Add(j);
         foreach (var s in new SeriesStore(SeriesFile).Load()) _series.Add(s);
@@ -97,7 +99,7 @@ public partial class MainWindow : Window
         var pages = new Dictionary<string, FrameworkElement>
         {
             ["tong-quan"] = Page_tong_quan, ["dieu-phoi"] = Page_dieu_phoi, ["duyet-quyen"] = Page_duyet_quyen, ["sanh"] = Page_sanh,
-            ["mang-tram"] = Page_mang_tram, ["tai-khoan"] = Page_tai_khoan, ["thu-vien"] = Page_thu_vien,
+            ["chat-tram"] = Page_chat_tram, ["mang-tram"] = Page_mang_tram, ["tai-khoan"] = Page_tai_khoan, ["thu-vien"] = Page_thu_vien,
             ["bo-truyen"] = Page_bo_truyen, ["xuong"] = Page_xuong,
             ["ai-local"] = Page_ai_local, ["kho-khoa"] = Page_kho_khoa,
             ["cai-dat"] = Page_cai_dat,
@@ -297,6 +299,75 @@ public partial class MainWindow : Window
         var f = _paths.HallFile;
         if (File.Exists(f)) File.Delete(f);
         HallList.Items.Clear(); HallStatus.Text = "Đã xoá lịch sử sảnh tại máy.";
+    }
+
+
+    // ---- Chat trạm qua ShardBrowser (1.1.5) ----
+    private void ChatStation_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button b && b.Tag is string st) { _chatStation = st; RenderChat(); }
+    }
+    private void RenderChat()
+    {
+        ChatStationStatus.Text = $"Trạm đang chọn: {_chatStation} · hồ sơ {ShardBrowserRules.ProfileName(_chatStation)}";
+        ChatList.Items.Clear();
+        if (_chatHistory.TryGetValue(_chatStation, out var lines))
+            foreach (var l in lines) ChatList.Items.Add(l);
+    }
+    private void AppendChat(string station, string line)
+    {
+        if (!_chatHistory.TryGetValue(station, out var lines)) _chatHistory[station] = lines = new();
+        lines.Add(line);
+        if (station == _chatStation) RenderChat();
+    }
+    private async void ChatOpenProfile_Click(object sender, RoutedEventArgs e)
+    {
+        ChatStatus.Text = $"Đang mở hồ sơ {_chatStation}…";
+        var r = await _shard.StartAsync(_chatStation,
+            _rows.FirstOrDefault(x => x.Station == _chatStation)?.Proxy);
+        ChatStatus.Text = r.Ok
+            ? $"Đã mở hồ sơ {_chatStation}. Đăng nhập đúng mail trạm một lần nếu muse.ai hỏi."
+            : $"Chưa mở được hồ sơ {_chatStation}: {r.Message}";
+    }
+    private async void ChatReadReply_Click(object sender, RoutedEventArgs e)
+    {
+        var reply = await _chatDriver.ReadReplyAsync(_chatStation);
+        if (string.IsNullOrWhiteSpace(reply))
+            ChatStatus.Text = "Chưa đọc được trả lời: mở hồ sơ trạm và gửi một tin trước.";
+        else AppendChat(_chatStation, $"{_chatStation}: {reply}");
+    }
+    private void ChatInput_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter &&
+            (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift) == 0)
+        { e.Handled = true; ChatSend_Click(sender, e); }
+    }
+    private async void ChatSend_Click(object sender, RoutedEventArgs e)
+    {
+        var text = ChatInput.Text.Trim(); if (text.Length == 0) return;
+        var station = _chatStation; ChatInput.Clear();
+        AppendChat(station, $"Cậu → {station}: {text}");
+        ChatStatus.Text = $"Đang gửi thẳng vào cửa sổ chat {station} qua ShardBrowser…";
+        string? baseline = null;
+        try { baseline = await _chatDriver.ReadReplyAsync(station); } catch { }
+        var r = await _chatDriver.SendAsync(station, text);
+        if (!r.Received) { ChatStatus.Text = $"Chưa gửi được tới {station}: {r.Detail}"; return; }
+        ChatStatus.Text = $"Đã gửi vào cửa sổ chat {station}, đang chờ trả lời…";
+        var stability = new ReplyStability(text, baseline);
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(180);
+        while (DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(5000);
+            string? reply = null;
+            try { reply = await _chatDriver.ReadReplyAsync(station); } catch { }
+            if (stability.Observe(reply) is { } stable)
+            {
+                AppendChat(station, $"{station}: {stable}");
+                ChatStatus.Text = $"{station} đã trả lời.";
+                return;
+            }
+        }
+        ChatStatus.Text = $"Đã gửi tới {station} nhưng chưa đọc được trả lời ổn định sau 180 giây; bấm Đọc trả lời gần nhất.";
     }
 
     // ---- Tài khoản & Proxy / ShardBrowser ----

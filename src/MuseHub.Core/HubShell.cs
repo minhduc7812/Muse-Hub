@@ -11,7 +11,7 @@ public static class HubPages
 {
     public static readonly PageDef[] All =
     {
-        new("tong-quan", "Tổng quan"), new("dieu-phoi", "Điều phối"), new("duyet-quyen", "Duyệt quyền"), new("sanh", "Sảnh chung"), new("mang-tram", "Mạng trạm"),
+        new("tong-quan", "Tổng quan"), new("dieu-phoi", "Điều phối"), new("duyet-quyen", "Duyệt quyền"), new("sanh", "Sảnh chung"), new("chat-tram", "Chat trạm"), new("mang-tram", "Mạng trạm"),
         new("tai-khoan", "Tài khoản & Proxy"), new("thu-vien", "Thư viện"),
         new("bo-truyen", "Bộ truyện / Dự án Video"), new("xuong", "Xưởng"),
         new("ai-local", "AI Local"), new("kho-khoa", "Kho khóa"),
