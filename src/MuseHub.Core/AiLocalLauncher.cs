@@ -81,18 +81,33 @@ public static class AiLocalLauncher
     // Trả khóa dùng chung .env + settings để Hub chat thẳng được ngay.
     public static string EnsureHermesEnv(string userProfile, string? settingsKey)
     {
-        var dir = Path.Combine(userProfile, ".hermes");
-        Directory.CreateDirectory(dir);
-        var envFile = Path.Combine(dir, ".env");
-        var existing = File.Exists(envFile) ? File.ReadAllText(envFile) : null;
+        // Hermes Windows thật đọc %LOCALAPPDATA%\hermes\.env (doctor 22/12/2026);
+        // bản cũ ghi %USERPROFILE%\.hermes\.env nên cổng 8642 không mở.
+        var dirs = new[]
+        {
+            Path.Combine(userProfile, "AppData", "Local", "hermes"),
+            Path.Combine(userProfile, ".hermes"),
+        };
+        string? existing = null;
+        foreach (var d in dirs)
+        {
+            var f = Path.Combine(d, ".env");
+            if (File.Exists(f)) { existing = File.ReadAllText(f); break; }
+        }
         var key = ParseEnvKey(existing)
                   ?? (string.IsNullOrWhiteSpace(settingsKey) ? GenerateKey() : settingsKey.Trim());
-        var merged = MergeEnv(existing, key);
-        if (!string.Equals(existing, merged, StringComparison.Ordinal))
+        foreach (var dir in dirs)
         {
-            if (existing is not null)
-                File.Copy(envFile, envFile + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), overwrite: true);
-            File.WriteAllText(envFile, merged);
+            Directory.CreateDirectory(dir);
+            var envFile = Path.Combine(dir, ".env");
+            var cur = File.Exists(envFile) ? File.ReadAllText(envFile) : null;
+            var merged = MergeEnv(cur, key);
+            if (!string.Equals(cur, merged, StringComparison.Ordinal))
+            {
+                if (cur is not null)
+                    File.Copy(envFile, envFile + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), overwrite: true);
+                File.WriteAllText(envFile, merged);
+            }
         }
         return key;
     }

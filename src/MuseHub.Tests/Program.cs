@@ -88,7 +88,7 @@ Check("archify đủ mạch", ArchifyMap.Links.Length == 8
     && ArchifyMap.Links.All(l => HubPages.IsValid(l.Page)));
 Check("harness verdict dừng khi lỗi", HarnessGate.Verdict(new[]
     { new HarnessItem("x", "LỖI", "") }) == "DỪNG");
-Check("harness chạy thật theo cổng", HarnessGate.Run(false, true, false, true, "1.0.1")
+Check("harness chạy thật theo cổng", HarnessGate.Run(false, true, false, true, "1.0.2")
     .Any(i => i.Name.Contains("ShardBrowser") && i.State == "CẢNH BÁO"));
 Check("bee 0 ngân sách không gọi mô hình", !BeeBudget.CanCallModel(0, 0));
 Check("bee chạm trần dừng", BeeBudget.Describe(5, 5).Contains("tự dừng"));
@@ -98,9 +98,9 @@ Check("cổng Hermes/n8n", AiLocalLauncher.HermesPort == 8642 && AiLocalLauncher
 Check("status line cổng", AiLocalLauncher.StatusLine(true, false).Contains("8642"));
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
-Check("version 1.0.1", Updater.CurrentVersion == "1.0.1" && Updater.AutoCheckIntervalMinutes == 15);
-Check("so version", Updater.IsNewer("1.0.2") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.0.1"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.0.2") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("version 1.0.2", Updater.CurrentVersion == "1.0.2" && Updater.AutoCheckIntervalMinutes == 15);
+Check("so version", Updater.IsNewer("1.0.3") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.0.2"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.0.3") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 var sha = Updater.Sha256Hex(Encoding.UTF8.GetBytes("hub"));
 Check("verify sha", Updater.VerifySha256(Encoding.UTF8.GetBytes("hub"), sha)
     && !Updater.VerifySha256(Encoding.UTF8.GetBytes("khac"), sha));

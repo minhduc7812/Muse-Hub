@@ -1,7 +1,7 @@
 <Window x:Class="MuseHub.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Muse Hub 1.0.1" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
+        Title="Muse Hub 1.0.2" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
         Background="{StaticResource Bg}">
   <Grid>
     <Grid.ColumnDefinitions>
@@ -12,7 +12,7 @@
 
     <!-- Cột trái: 9 mục cố định -->
     <StackPanel Grid.Column="0" Background="{StaticResource Panel}">
-      <TextBlock Text="MUSE HUB 1.0.1" FontSize="20" FontWeight="Bold" Margin="12"/>
+      <TextBlock Text="MUSE HUB 1.0.2" FontSize="20" FontWeight="Bold" Margin="12"/>
       <Button Content="Tổng quan" Tag="tong-quan" Click="Nav_Click"/>
       <Button Content="Sảnh chung" Tag="sanh" Click="Nav_Click"/>
       <Button Content="Tài khoản &amp; Proxy" Tag="tai-khoan" Click="Nav_Click"/>
@@ -230,7 +230,7 @@
       <ScrollViewer x:Name="Page_cai_dat" Visibility="Collapsed" VerticalScrollBarVisibility="Visible">
         <StackPanel>
           <TextBlock Text="Cài đặt" FontSize="22" FontWeight="Bold"/>
-          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.0.1 — tự cập nhật kiểm mỗi 15 phút"/>
+          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.0.2 — tự cập nhật kiểm mỗi 15 phút"/>
           <WrapPanel>
             <Button Content="Kiểm bản mới ngay" Click="CheckUpdate_Click"/>
             <Button Content="Bật kênh Tailscale 8765" Click="ConnectTailnet_Click"/>
@@ -261,7 +261,7 @@
       <Button Content="Tailnet 8765: chưa kiểm" x:Name="RailTailnet" Tag="cai-dat" Click="Nav_Click"/>
       <Button Content="ShardBrowser: chưa kiểm" x:Name="RailShard" Tag="tai-khoan" Click="Nav_Click"/>
       <Button Content="Hermes/n8n: chưa kiểm" x:Name="RailAiLocal" Tag="ai-local" Click="Nav_Click"/>
-      <Button Content="Cập nhật: 1.0.1" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
+      <Button Content="Cập nhật: 1.0.2" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
       <TextBlock x:Name="RailLog" Text="" Margin="12"/>
     </StackPanel>
   </Grid>
