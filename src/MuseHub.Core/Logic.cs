@@ -298,10 +298,12 @@ public static class BrowserLauncher
     };
     public static string? Find(string localAppData, Func<string, bool>? exists = null)
         => CandidatePaths(localAppData).FirstOrDefault(exists ?? File.Exists);
-    public static string[] BuildArgs(string profileDir, string url = "https://muse.ai") => new[]
-    {
-        $"--user-data-dir={profileDir}", "--no-proxy-server", "--no-first-run", url,
-    };
+    public static string[] BuildArgs(string profileDir, string url = "https://muse.ai", string? proxy = null)
+        => string.IsNullOrWhiteSpace(proxy)
+            ? new[] { $"--user-data-dir={profileDir}", "--no-proxy-server", "--no-first-run", url }
+            : new[] { $"--user-data-dir={profileDir}", $"--proxy-server={proxy}", "--no-first-run", url };
+    public static string ProxyWarning(string? proxy)
+        => string.IsNullOrWhiteSpace(proxy) ? "Cảnh báo rò IP thật: hồ sơ chưa gắn proxy" : "Proxy đã gắn cho hồ sơ";
 }
 
 /// <summary>Kind: "cau" (Cậu gửi), "claim" (CLAIM/biên nhận), "mau" (tin trạm mẫu).</summary>
@@ -874,7 +876,7 @@ public static class StationStatus
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "47.0.0";
+    public const string CurrentVersion = "48.0.0";
     /// <summary>V47: tự kiểm latest.json khi mở app và mỗi 15 phút, có bản mới tự cài không chờ bấm.</summary>
     public const int AutoCheckIntervalMinutes = 15;
     public const string PlaceholderUrl = "https://github.com/CHUA-DIEN-TEN/muse-hub/releases/latest/download/latest.json";

@@ -4,7 +4,7 @@ namespace MuseHub.Core;
 public static class ControlLayout
 {
     public static readonly string[] TopTabs = { "Dự án", "Kịch bản", "Tham chiếu", "Keyframe", "Video", "QC", "Final video" };
-    public static readonly string[] RightTabs = { "Xem task", "Skill", "Quản lí các Muse", "Chế độ" };
+    public static readonly string[] RightTabs = { "Xem task", "Skill", "Quản lí các Muse", "Chế độ", "Tài khoản Proxy", "Sơ đồ Archify", "Harness" };
     public static string NormalizeTop(string? tab) => TopTabs.Contains(tab) ? tab! : "Dự án";
     public static string NormalizeRight(string? tab) => RightTabs.Contains(tab) ? tab! : "Skill";
     public static string TopTabNote(string? tab) => NormalizeTop(tab) switch
@@ -56,6 +56,12 @@ public static class ControlLayout
         "Xem task" => stations.Select(n => $"{n}: {(sessions.TryGetValue(n, out var h) && h ? "có phiên" : "chưa đăng nhập")}").ToList(),
         "Skill" => SkillPack.HouseSkills.Select((x, i) => $"{i + 1}. {x}").ToList(),
         "Quản lí các Muse" => stations.Select(n => $"{n} · {Stations.MailFor(n)}").ToList(),
+        // V48 Muvio/ShardBrowser: hồ sơ cookie riêng từng trạm, proxy mặc định tắt.
+        "Tài khoản Proxy" => HubStructure.StationProfileLines(stations, sessions).ToList(),
+        // V48 Archify: sơ đồ liên kết Hub (trạm/thư viện/Tailscale/dự án video).
+        "Sơ đồ Archify" => HubStructure.ArchifyLines.ToList(),
+        // V48 Harness: cổng kiểm lỗi, ghi rõ chưa chạy Windows thật/số mẫu.
+        "Harness" => HubStructure.HarnessLines().ToList(),
         _ => new List<string> { $"Tự động đọc trả lời sảnh: {(autoMode ? "BẬT (10 giây/lượt)" : "TẮT")}",
             $"Tiến độ phiên: {ProgressLine(sessions, stations)}",
             "Tự giao: gửi tin ô soạn vào chat muse.ai trạm được gọi @tên/@tatca." },
