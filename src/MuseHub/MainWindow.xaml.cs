@@ -26,6 +26,10 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<ApprovalItem> _approvals = new();
     private readonly ApprovalStore _approvalStore;
     private string _approvalSignature = "";
+    private readonly ObservableCollection<SoProposalItem> _soProposals = new();
+    private readonly SoProposalStore _soStore;
+    private readonly SoLocalStore _soLocal;
+    private string _soSignature = "";
     private readonly ObservableCollection<SeriesItem> _series = new();
     private readonly ShardBrowserClient _shard = new();
     private readonly TailscaleHallStore _hallStore = new();
@@ -51,6 +55,8 @@ public partial class MainWindow : Window
         _taskStore = new TaskStore(Path.Combine(_paths.DataDir, "dieu-phoi.json"));
         foreach (var t in _taskStore.Load()) _tasks.Add(t);
         _approvalStore = new ApprovalStore(Path.Combine(_paths.DataDir, "duyet-quyen.json"));
+        _soStore = new SoProposalStore(Path.Combine(_paths.DataDir, "so-de-xuat.json"));
+        _soLocal = new SoLocalStore(Path.Combine(_paths.DataDir, "so"));
         Stations.SetCustom(CustomStationStore.Load(_paths.CustomStationsFile));
         _registry = StationTailnetRegistry.LoadOrCreate(_paths.DataDir,
             Stations.All.Select(s => s.Name));
@@ -63,7 +69,7 @@ public partial class MainWindow : Window
         foreach (var j in new QueueStore(QueueFile).Load()) _jobs.Add(j);
         foreach (var s in new SeriesStore(SeriesFile).Load()) _series.Add(s);
         OverviewGrid.ItemsSource = _rows; AccountGrid.ItemsSource = _rows; NetworkGrid.ItemsSource = _rows; TaskGrid.ItemsSource = _tasks; TaskSummary.Text = TaskBoard.Summary(_tasks);
-        QueueGrid.ItemsSource = _jobs; SeriesGrid.ItemsSource = _series; ApprovalGrid.ItemsSource = _approvals; ReloadApprovals(force: true);
+        QueueGrid.ItemsSource = _jobs; SeriesGrid.ItemsSource = _series; ApprovalGrid.ItemsSource = _approvals; ReloadApprovals(force: true); SoGrid.ItemsSource = _soProposals; ReloadSo(force: true);
         ArchifyList.ItemsSource = ArchifyMap.Links.Select(l => $"{l.From} → {l.To}").ToList();
         RefreshKeys(); RefreshQueueStatus();
         foreach (var m in new ChatStore(_paths.HallFile).Load())
@@ -98,7 +104,7 @@ public partial class MainWindow : Window
     {
         var pages = new Dictionary<string, FrameworkElement>
         {
-            ["tong-quan"] = Page_tong_quan, ["dieu-phoi"] = Page_dieu_phoi, ["duyet-quyen"] = Page_duyet_quyen, ["sanh"] = Page_sanh,
+            ["tong-quan"] = Page_tong_quan, ["dieu-phoi"] = Page_dieu_phoi, ["duyet-quyen"] = Page_duyet_quyen, ["kiem-duyet-so"] = Page_kiem_duyet_so, ["sanh"] = Page_sanh,
             ["chat-tram"] = Page_chat_tram, ["mang-tram"] = Page_mang_tram, ["tai-khoan"] = Page_tai_khoan, ["thu-vien"] = Page_thu_vien,
             ["bo-truyen"] = Page_bo_truyen, ["xuong"] = Page_xuong,
             ["ai-local"] = Page_ai_local, ["kho-khoa"] = Page_kho_khoa,
@@ -110,7 +116,7 @@ public partial class MainWindow : Window
     // ---- Trạng thái thật ----
     private async Task RefreshStatusAsync()
     {
-        ReloadApprovals();
+        ReloadApprovals(); ReloadSo();
         _hermesOpen = await PortChecker.IsOpenAsync("127.0.0.1", AiLocalLauncher.HermesPort);
         _n8nOpen = await PortChecker.IsOpenAsync("127.0.0.1", AiLocalLauncher.N8nPort);
         var probe = await _shard.ProbeAsync();
@@ -166,7 +172,13 @@ public partial class MainWindow : Window
                 (a, kind) => Dispatcher.Invoke(() => { ReloadApprovals(force: true);
                     Log(kind == "XIN-DUYET"
                         ? $"XIN-DUYET [{a.Id}] {a.Station}: {a.Title} — vào trang Duyệt quyền bấm quyết."
-                        : $"DUYET-QUYEN [{a.Id}] {a.Station}: {a.StateLabel} — {a.Title}."); }));
+                        : $"DUYET-QUYEN [{a.Id}] {a.Station}: {a.StateLabel} — {a.Title}."); }),
+                _soStore,
+                (a, kind) => Dispatcher.Invoke(() => { ReloadSo(force: true);
+                    Log(kind == "SO-DE-XUAT"
+                        ? $"SO-DE-XUAT [{a.Id}] {a.Station}: tab {a.Tab} ô {a.Range} — AI Local vào trang Kiểm duyệt Sổ quyết."
+                        : $"SO-KIEM-DUYET [{a.Id}] {a.Station}: {a.StateLabel} — tab {a.Tab} ô {a.Range}."); }),
+                _soLocal);
             _server.Start(bind);
             Log(TailscaleHall.Describe(bind.ToString(), true));
         }
@@ -820,6 +832,58 @@ public partial class MainWindow : Window
         ApprovalStatus.Text = $"Đã {item.StateLabel.ToLowerInvariant()} [{item.Id}] của {item.Station}, " +
             "kết quả đã ghi sảnh gọi đúng trạm đó.";
         Log(ApprovalStatus.Text);
+    }
+
+    // ---- Kiểm duyệt Sổ ----
+    private void ReloadSo(bool force = false)
+    {
+        var items = _soStore.VisibleFor("Quan");
+        var local = _soLocal.Status();
+        var signature = string.Join("|", items.Select(a => a.Id + a.State + a.Note))
+            + "#" + local.Sha256 + local.Bytes;
+        if (!force && signature == _soSignature) return;
+        _soSignature = signature;
+        _soProposals.Clear();
+        foreach (var a in items) _soProposals.Add(a);
+        SoGrid.Items.Refresh();
+        var pending = items.Count(a => a.State == "pending");
+        SoSummary.Text =
+            $"Đề xuất sửa Sổ: {pending} chờ kiểm duyệt · {items.Count(a => a.State == "approved")} đã duyệt · " +
+            $"{items.Count(a => a.State == "rejected")} đã từ chối (lưu data/so-de-xuat.json tại máy).";
+        NavSo.Content = pending > 0 ? $"Kiểm duyệt Sổ ({pending} chờ)" : "Kiểm duyệt Sổ";
+        SoLocalStatus.Text = local.Exists
+            ? $"Kho Sổ local: data/so/so-goc.xlsx · {local.Bytes} byte · SHA-256 {local.Sha256} · sửa {local.ModifiedAt}. Trạm thường không tải file này."
+            : "Kho Sổ local: chưa có data/so/so-goc.xlsx — AI Local nạp bản sao lưu đã kiểm qua POST /so-local/file bằng khóa Local.";
+    }
+    private void RefreshSo_Click(object sender, RoutedEventArgs e)
+    { ReloadSo(force: true); SoStatus.Text = "Đã đọc lại đề xuất sửa Sổ và kho Sổ local tại máy."; }
+    private void ApproveSo_Click(object sender, RoutedEventArgs e) => DecideSo(true);
+    private void RejectSo_Click(object sender, RoutedEventArgs e) => DecideSo(false);
+    private void DecideSo(bool approve)
+    {
+        if (SoGrid.SelectedItem is not SoProposalItem sel)
+        { SoStatus.Text = "Chọn một đề xuất CHỜ KIỂM DUYỆT trong bảng trước."; return; }
+        var (item, error) = _soStore.Decide(sel.Id, approve, SoNote.Text, "Cậu");
+        if (item is null) { SoStatus.Text = error ?? "Không quyết được."; ReloadSo(force: true); return; }
+        var text = $"SO-KIEM-DUYET [{item.Id}] {item.StateLabel}: tab {item.Tab} ô {item.Range}: {item.OldValue} → {item.NewValue}" +
+            (item.Note.Length > 0 ? ". Ghi chú: " + item.Note : "") +
+            (item.State == "approved"
+                ? ". AI Local ghi Google Sổ kèm sao lưu/mã băm/nhật ký rồi biên nhận."
+                : ". Không ghi Sổ.");
+        _hallStore.Add("Cậu", item.Station, text, "so-de-xuat", "local", Guid.NewGuid().ToString("N"));
+        new ChatStore(_paths.HallFile).Append("Cậu", text, "so-de-xuat", "local");
+        HallList.Items.Add(HallSources.Format("Cậu", item.Station, text, "local", "so-de-xuat"));
+        SoNote.Clear();
+        ReloadSo(force: true);
+        SoStatus.Text = $"Đã {item.StateLabel.ToLowerInvariant()} [{item.Id}] của {item.Station}, " +
+            "kết quả đã ghi sảnh gọi đúng trạm đó.";
+        Log(SoStatus.Text);
+    }
+    private void OpenSoFolder_Click(object sender, RoutedEventArgs e)
+    {
+        Directory.CreateDirectory(_soLocal.Dir);
+        Process.Start(new ProcessStartInfo(_soLocal.Dir) { UseShellExecute = true });
+        Log("Đã mở thư mục kho Sổ local: " + _soLocal.Dir);
     }
     private void ReloadTasks()
     {

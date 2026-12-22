@@ -260,6 +260,9 @@ public sealed class TailscaleHallServer : IDisposable
     private readonly Action<TaskItem, string>? _onTask;
     private readonly ApprovalStore? _approvals;
     private readonly Action<ApprovalItem, string>? _onApproval;
+    private readonly SoProposalStore? _soProposals;
+    private readonly Action<SoProposalItem, string>? _onSoProposal;
+    private readonly SoLocalStore? _soLocal;
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
 
@@ -271,8 +274,10 @@ public sealed class TailscaleHallServer : IDisposable
         Action<TailMessage>? onMessage = null, StationTailnetRegistry? stations = null,
         LibraryGate? library = null, PairingGate? pairing = null, Action<string>? onPairRequest = null,
         TaskStore? tasks = null, Action<TaskItem, string>? onTask = null,
-        ApprovalStore? approvals = null, Action<ApprovalItem, string>? onApproval = null)
-    { _store = store; _token = token ?? ""; _onMessage = onMessage; _stations = stations; _library = library; _pairing = pairing; _onPairRequest = onPairRequest; _tasks = tasks; _onTask = onTask; _approvals = approvals; _onApproval = onApproval; }
+        ApprovalStore? approvals = null, Action<ApprovalItem, string>? onApproval = null,
+        SoProposalStore? soProposals = null, Action<SoProposalItem, string>? onSoProposal = null,
+        SoLocalStore? soLocal = null)
+    { _store = store; _token = token ?? ""; _onMessage = onMessage; _stations = stations; _library = library; _pairing = pairing; _onPairRequest = onPairRequest; _tasks = tasks; _onTask = onTask; _approvals = approvals; _onApproval = onApproval; _soProposals = soProposals; _onSoProposal = onSoProposal; _soLocal = soLocal; }
 
     public void Start(IPAddress bindIp, int port = TailscaleHall.Port)
     {
@@ -375,7 +380,7 @@ public sealed class TailscaleHallServer : IDisposable
 
     private (string Status, string ContentType, string Payload) Route(
         string method, string rawPath, Dictionary<string, string> headers, string body)
-        => RouteRequest(_store, _token, method, rawPath, headers, body, _onMessage, _stations, _library, _pairing, _onPairRequest, _tasks, _onTask, _approvals, _onApproval);
+        => RouteRequest(_store, _token, method, rawPath, headers, body, _onMessage, _stations, _library, _pairing, _onPairRequest, _tasks, _onTask, _approvals, _onApproval, _soProposals, _onSoProposal, _soLocal);
 
     /// <summary>Định tuyến HTTP kênh chung (tách khỏi socket để test thật
     /// routing/auth/store/callback ngay cả khi máy build chặn TCP).</summary>
@@ -384,7 +389,9 @@ public sealed class TailscaleHallServer : IDisposable
         Dictionary<string, string> headers, string body, Action<TailMessage>? onMessage = null,
         StationTailnetRegistry? stations = null, LibraryGate? library = null, PairingGate? pairing = null, Action<string>? onPairRequest = null,
         TaskStore? tasks = null, Action<TaskItem, string>? onTask = null,
-        ApprovalStore? approvals = null, Action<ApprovalItem, string>? onApproval = null)
+        ApprovalStore? approvals = null, Action<ApprovalItem, string>? onApproval = null,
+        SoProposalStore? soProposals = null, Action<SoProposalItem, string>? onSoProposal = null,
+        SoLocalStore? soLocal = null)
     {
         headers.TryGetValue("X-Hub-Token", out var presented);
         // V43: khóa riêng trạm -> danh tính trạm; khóa chung -> Cậu/điện thoại.
@@ -411,12 +418,14 @@ public sealed class TailscaleHallServer : IDisposable
                 stations = MuseNetwork.Stations.Select(s => new
                     { station = s.Station, role = s.Role, receipt = s.Receipt }).ToList(),
                 tasks = tasks?.VisibleFor(identityStation).Count ?? 0,
-                pendingApprovals = approvals?.PendingCount ?? 0 }));
+                pendingApprovals = approvals?.PendingCount ?? 0,
+                pendingSo = soProposals?.PendingCount ?? 0 }));
         }
         if (method == "GET" && path == "/health")
             return ("200 OK", "application/json", Json(new
             { ok = true, service = "muse-hub-tailscale-hall", version = Updater.CurrentVersion, latestSeq = store.LatestSeq,
-              pendingApprovals = approvals?.PendingCount ?? 0 }));
+              pendingApprovals = approvals?.PendingCount ?? 0,
+              pendingSo = soProposals?.PendingCount ?? 0 }));
         if (method == "POST" && path == "/pair/request")
         {
             string station = "", nonce = "";
@@ -556,6 +565,120 @@ public sealed class TailscaleHallServer : IDisposable
                 if (added) { try { onMessage?.Invoke(msg); } catch { } }
                 try { onApproval?.Invoke(item, item.StateLabel); } catch { }
                 return ("200 OK", "application/json", Json(new { ok = true, approval = ApprovalJson(item) }));
+            }
+            return ("404 Not Found", "application/json", Json(new { ok = false, error = "không có đường này" }));
+        }
+
+        if (path.StartsWith("/so-de-xuat") || path.StartsWith("/so-local"))
+        {
+            if (!Authorized())
+                return ("401 Unauthorized", "application/json", Json(new { ok = false, error = "thiếu/sai X-Hub-Token" }));
+            if (identityStation is null)
+                return ("403 Forbidden", "application/json", Json(new { ok = false, error = "cổng Sổ cần khóa riêng của trạm" }));
+            stations!.Touch(identityStation);
+            bool gatekeeper = identityStation is "Local" or "Quan";
+            string Get(string bodyText, string n)
+            {
+                try { using var doc = JsonDocument.Parse(bodyText ?? "");
+                    return doc.RootElement.TryGetProperty(n, out var v)
+                        && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+                } catch { return ""; }
+            }
+            if (path.StartsWith("/so-local"))
+            {
+                if (soLocal is null)
+                    return ("503 Service Unavailable", "application/json", Json(new { ok = false, error = "kho Sổ local chưa nối tại Hub" }));
+                if (!gatekeeper)
+                    return ("403 Forbidden", "application/json", Json(new { ok = false, error = "kho Sổ local chỉ khóa Local/Quan; trạm gửi đề xuất sửa qua /so-de-xuat" }));
+                object StatusJson(SoLocalStatus st) => new { exists = st.Exists, bytes = st.Bytes,
+                    sha256 = st.Sha256, modifiedAt = st.ModifiedAt, path = "data/so/so-goc.xlsx" };
+                if (method == "GET" && path == "/so-local/status")
+                    return ("200 OK", "application/json", Json(new { ok = true, soLocal = StatusJson(soLocal.Status()) }));
+                if (method == "POST" && path == "/so-local/file")
+                {
+                    byte[] bytes;
+                    try { bytes = Convert.FromBase64String(Get(body, "contentBase64")); }
+                    catch { return ("400 Bad Request", "application/json", Json(new { ok = false, error = "contentBase64 không hợp lệ" })); }
+                    var expectedSha = Get(body, "sha256").Trim().ToLowerInvariant();
+                    if (expectedSha.Length > 0)
+                    {
+                        var actual = Convert.ToHexString(
+                            System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+                        if (actual != expectedSha)
+                            return ("400 Bad Request", "application/json", Json(new { ok = false, error = "SHA-256 file Sổ local không khớp" }));
+                    }
+                    var (st, backup, error) = soLocal.Save(bytes);
+                    if (st is null)
+                        return ("400 Bad Request", "application/json", Json(new { ok = false, error }));
+                    var (msg, added) = store.Add(identityStation, "Quan",
+                        $"SO-LOCAL đã nạp so-goc.xlsx {st.Bytes} byte SHA-256 {st.Sha256}" +
+                        (backup is null ? "." : $"; bản cũ sao lưu data/so/sao-luu/{backup}."),
+                        "so-local", "tailscale");
+                    if (added) { try { onMessage?.Invoke(msg); } catch { } }
+                    return ("200 OK", "application/json", Json(new { ok = true, soLocal = StatusJson(st), backup }));
+                }
+                return ("404 Not Found", "application/json", Json(new { ok = false, error = "không có đường này" }));
+            }
+            if (soProposals is null)
+                return ("503 Service Unavailable", "application/json", Json(new { ok = false, error = "cổng kiểm duyệt Sổ chưa nối tại Hub" }));
+            object ProposalJson(SoProposalItem a) => new { id = a.Id, station = a.Station,
+                tab = a.Tab, range = a.Range, oldValue = a.OldValue, newValue = a.NewValue,
+                source = a.Source, reason = a.Reason, state = a.State,
+                createdAt = a.CreatedAt, decidedAt = a.DecidedAt,
+                decidedBy = a.DecidedBy, note = a.Note };
+            if (method == "GET" && path == "/so-de-xuat")
+            {
+                var list = soProposals.VisibleFor(identityStation).Select(ProposalJson).ToList();
+                return ("200 OK", "application/json", Json(new { ok = true, proposals = list,
+                    pending = soProposals.VisibleFor(identityStation).Count(a => a.State == "pending") }));
+            }
+            if (method == "POST" && path == "/so-de-xuat")
+            {
+                var (item, error) = soProposals.Create(identityStation,
+                    Get(body, "tab"), Get(body, "range"), Get(body, "oldValue"),
+                    Get(body, "newValue"), Get(body, "source"), Get(body, "reason"));
+                if (item is null)
+                    return ("400 Bad Request", "application/json", Json(new { ok = false, error }));
+                var (msg, added) = store.Add(identityStation, "Local",
+                    $"SO-DE-XUAT [{item.Id}] tab {item.Tab} ô {item.Range}: {item.OldValue} → {item.NewValue}" +
+                    (item.Source.Length > 0 ? ". Nguồn: " + item.Source : "") +
+                    (item.Reason.Length > 0 ? ". Lý do: " + item.Reason : "") +
+                    ". AI Local kiểm duyệt trong Hub trang Kiểm duyệt Sổ; Hub không ghi thẳng Google Sổ.",
+                    "so-de-xuat", "tailscale");
+                if (added) { try { onMessage?.Invoke(msg); } catch { } }
+                try { onSoProposal?.Invoke(item, "SO-DE-XUAT"); } catch { }
+                return ("200 OK", "application/json", Json(new { ok = true, proposal = ProposalJson(item) }));
+            }
+            if (method == "POST" && path == "/so-de-xuat/decide")
+            {
+                if (!gatekeeper)
+                    return ("403 Forbidden", "application/json", Json(new { ok = false, error = "kiểm duyệt Sổ chỉ khóa Local hoặc Quan; trạm không tự duyệt" }));
+                var decision = Get(body, "decision");
+                bool? approved = null;
+                try { using var doc = JsonDocument.Parse(body ?? "");
+                    if (doc.RootElement.TryGetProperty("approved", out var av)
+                        && av.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                        approved = av.GetBoolean();
+                } catch { }
+                var flat = decision.Trim().ToLowerInvariant();
+                bool? verdict = approved ?? (flat is "approve" or "approved" or "duyet" or "đã duyệt" ? true
+                    : flat is "reject" or "rejected" or "tu-choi" or "từ chối" ? false : null);
+                if (verdict is null)
+                    return ("400 Bad Request", "application/json", Json(new { ok = false, error = "decision phải là approve/reject" }));
+                var (item, error) = soProposals.Decide(Get(body, "id"), verdict.Value,
+                    Get(body, "note"), identityStation);
+                if (item is null)
+                    return ("409 Conflict", "application/json", Json(new { ok = false, error }));
+                var (msg, added) = store.Add(identityStation, item.Station,
+                    $"SO-KIEM-DUYET [{item.Id}] {item.StateLabel}: tab {item.Tab} ô {item.Range}: {item.OldValue} → {item.NewValue}" +
+                    (item.Note.Length > 0 ? ". Ghi chú: " + item.Note : "") +
+                    (item.State == "approved"
+                        ? ". AI Local ghi Google Sổ kèm sao lưu/mã băm/nhật ký rồi biên nhận."
+                        : ". Không ghi Sổ."),
+                    "so-de-xuat", "tailscale");
+                if (added) { try { onMessage?.Invoke(msg); } catch { } }
+                try { onSoProposal?.Invoke(item, item.StateLabel); } catch { }
+                return ("200 OK", "application/json", Json(new { ok = true, proposal = ProposalJson(item) }));
             }
             return ("404 Not Found", "application/json", Json(new { ok = false, error = "không có đường này" }));
         }

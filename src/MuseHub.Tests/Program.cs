@@ -11,7 +11,7 @@ void Check(string name, bool ok)
 }
 
 // Trang + bảng trạm
-Check("13 trang", HubPages.All.Length == 13 && HubPages.IsValid("dieu-phoi") && HubPages.IsValid("duyet-quyen") && HubPages.IsValid("chat-tram") && HubPages.IsValid("ai-local") && !HubPages.IsValid("x"));
+Check("14 trang", HubPages.All.Length == 14 && HubPages.IsValid("dieu-phoi") && HubPages.IsValid("duyet-quyen") && HubPages.IsValid("kiem-duyet-so") && HubPages.IsValid("chat-tram") && HubPages.IsValid("ai-local") && !HubPages.IsValid("x"));
 var rows = Stations.All.Select(s => StationRow.From(s.Name)).ToList();
 Check("trạm mặc định có Quan/Milo/Local", rows.Any(r => r.Station == "Quan")
     && rows.Any(r => r.Station == "Milo") && rows.Any(r => r.Station == "Local"));
@@ -115,7 +115,7 @@ Check("chan doan hermes status-restart-status + che khoa",
     && AiLocalLauncher.LogPath("/tmp/x").EndsWith("ai-local.log"));
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
-Check("version 1.1.7", Updater.CurrentVersion == "1.1.7" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.8", Updater.CurrentVersion == "1.1.8" && Updater.AutoCheckIntervalMinutes == 15);
 Check("bang dieu phoi", TaskBoard.Seed().Count == 3 && TaskBoard.Summary(TaskBoard.Seed()).Contains("đạt 1")
     && TaskBoard.Seed().Any(t => t.Station == "Ember" && t.State == "chờ CLAIM"));
 Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
@@ -125,8 +125,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.8") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.7"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.8") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.9") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.8"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.9") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 var sha = Updater.Sha256Hex(Encoding.UTF8.GetBytes("hub"));
 Check("verify sha", Updater.VerifySha256(Encoding.UTF8.GetBytes("hub"), sha)
     && !Updater.VerifySha256(Encoding.UTF8.GetBytes("khac"), sha));
@@ -408,6 +408,73 @@ Check("duyet quyen tu choi + tin sanh", tuChoi.Status.StartsWith("200")
     && tuChoi.Payload.Contains("\"state\":\"rejected\"")
     && approvalHall.Since(0, "Ember").Any(m => m.Target == "Ember" && m.Text.Contains("ĐÃ TỪ CHỐI"))
     && approvalStore.PendingCount == 0);
+
+// Cổng kiểm duyệt Sổ 1.1.8 + kho Sổ local
+var soFile = Path.Combine(tmp, "so-de-xuat.json");
+var soStore = new SoProposalStore(soFile);
+var soLocal = new SoLocalStore(Path.Combine(tmp, "so"));
+var soHall = new TailscaleHallStore();
+SoProposalItem? soEvent = null;
+(string Status, string ContentType, string Payload) SoRoute(string method, string path, string token, string body) =>
+    TailscaleHallServer.RouteRequest(soHall, "khoa-chung", method, path,
+        new Dictionary<string, string> { ["X-Hub-Token"] = token }, body,
+        null, registry, gate, null, null, taskStore, null, approvalStore, null,
+        soStore, (a, k) => soEvent = a, soLocal);
+var soXin = SoRoute("POST", "/so-de-xuat", miloToken,
+    "{\"tab\":\"LPBank – Hợp đồng LPBank\",\"range\":\"O395\",\"oldValue\":\"01/01-07/2026\",\"newValue\":\"02/01-07/2026\",\"source\":\"PL gốc\",\"reason\":\"sửa số PL\"}");
+Check("so tram gui de xuat + tin sanh Local", soXin.Status.StartsWith("200")
+    && soXin.Payload.Contains("\"state\":\"pending\"") && soEvent?.Station == "Milo"
+    && soHall.Since(0, "Local").Any(m => m.Target == "Local" && m.Text.Contains("SO-DE-XUAT")));
+var soId = soEvent!.Id;
+Check("so thieu tab 400", SoRoute("POST", "/so-de-xuat", miloToken,
+    "{\"range\":\"O1\",\"newValue\":\"x\"}").Status.StartsWith("400"));
+Check("so khoa chung gui thay 403", SoRoute("POST", "/so-de-xuat", "khoa-chung",
+    "{\"tab\":\"t\",\"range\":\"O1\",\"newValue\":\"x\"}").Status.StartsWith("403"));
+Check("so tram khac khong thay de xuat", !SoRoute("GET", "/so-de-xuat", emberToken, "").Payload.Contains(soId));
+Check("so Local thay tat ca + pending", SoRoute("GET", "/so-de-xuat", localToken, "").Payload.Contains(soId)
+    && SoRoute("GET", "/so-de-xuat", localToken, "").Payload.Contains("\"pending\":1"));
+Check("so tram tu duyet 403", SoRoute("POST", "/so-de-xuat/decide", miloToken,
+    "{\"id\":\"" + soId + "\",\"decision\":\"approve\"}").Status.StartsWith("403")
+    && soStore.PendingCount == 1);
+var soDuyet = SoRoute("POST", "/so-de-xuat/decide", localToken,
+    "{\"id\":\"" + soId + "\",\"decision\":\"approve\",\"note\":\"khớp PL gốc\"}");
+Check("so Local duyet + tin sanh dung tram", soDuyet.Status.StartsWith("200")
+    && soDuyet.Payload.Contains("\"state\":\"approved\"")
+    && soHall.Since(0, "Milo").Any(m => m.Sender == "Local" && m.Target == "Milo"
+        && m.Text.Contains("SO-KIEM-DUYET") && m.Text.Contains("ĐÃ DUYỆT")));
+Check("so luu ben doc lai", new SoProposalStore(soFile).Load()
+    is [{ State: "approved", Note: "khớp PL gốc", DecidedBy: "Local" }]);
+Check("so da quyet khong doi lai 409", SoRoute("POST", "/so-de-xuat/decide", quanToken,
+    "{\"id\":\"" + soId + "\",\"decision\":\"reject\"}").Status.StartsWith("409"));
+var (soItem2, _) = soStore.Create("Ember", "Khách lẻ – Hợp đồng", "I10", "PL05", "PL06", "Bus", "gia hạn");
+Check("so Quan tu choi + tin sanh", SoRoute("POST", "/so-de-xuat/decide", quanToken,
+    "{\"id\":\"" + soItem2!.Id + "\",\"approved\":false,\"note\":\"chờ PL gốc\"}").Status.StartsWith("200")
+    && soHall.Since(0, "Ember").Any(m => m.Target == "Ember" && m.Text.Contains("ĐÃ TỪ CHỐI"))
+    && soStore.PendingCount == 0);
+var soHealth = SoRoute("GET", "/health", "khoa-chung", "");
+Check("so health pendingSo", soHealth.Payload.Contains("\"pendingSo\":0"));
+var xlsx1 = new byte[] { (byte)'P', (byte)'K', 3, 4, 1, 2, 3 };
+var xlsx2 = new byte[] { (byte)'P', (byte)'K', 3, 4, 9, 9, 9, 9 };
+Check("so local chua co file", SoRoute("GET", "/so-local/status", localToken, "").Payload.Contains("\"exists\":false"));
+Check("so local tram thuong bi chan status", SoRoute("GET", "/so-local/status", miloToken, "").Status.StartsWith("403"));
+Check("so local tram thuong bi chan nap", SoRoute("POST", "/so-local/file", miloToken,
+    "{\"contentBase64\":\"" + Convert.ToBase64String(xlsx1) + "\"}").Status.StartsWith("403"));
+Check("so local file khong PK 400", SoRoute("POST", "/so-local/file", localToken,
+    "{\"contentBase64\":\"" + Convert.ToBase64String(new byte[] { 1, 2, 3 }) + "\"}").Status.StartsWith("400"));
+var soNap1 = SoRoute("POST", "/so-local/file", localToken,
+    "{\"contentBase64\":\"" + Convert.ToBase64String(xlsx1) + "\"}");
+Check("so local Local nap + sha", soNap1.Status.StartsWith("200")
+    && soNap1.Payload.Contains("\"exists\":true") && soLocal.Status().Bytes == xlsx1.Length
+    && soLocal.Status().Sha256.Length == 64);
+var soNap2 = SoRoute("POST", "/so-local/file", quanToken,
+    "{\"contentBase64\":\"" + Convert.ToBase64String(xlsx2) + "\"}");
+Check("so local ghi de co sao luu ban cu", soNap2.Status.StartsWith("200")
+    && Directory.GetFiles(soLocal.BackupDir, "*.xlsx").Length == 1
+    && File.ReadAllBytes(Directory.GetFiles(soLocal.BackupDir, "*.xlsx")[0]).SequenceEqual(xlsx1)
+    && File.ReadAllBytes(soLocal.FilePath).SequenceEqual(xlsx2));
+Check("so local sha lech 400", SoRoute("POST", "/so-local/file", localToken,
+    "{\"contentBase64\":\"" + Convert.ToBase64String(xlsx1) + "\",\"sha256\":\"" + new string('0', 64) + "\"}")
+    .Status.StartsWith("400"));
 Console.WriteLine($"TONG: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 

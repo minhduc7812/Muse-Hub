@@ -1,7 +1,7 @@
 <Window x:Class="MuseHub.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Muse Hub 1.1.7" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
+        Title="Muse Hub 1.1.8" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
         Background="{StaticResource Bg}">
   <Grid>
     <Grid.ColumnDefinitions>
@@ -13,11 +13,12 @@
     <!-- Cột trái: 9 mục cố định -->
     <StackPanel Grid.Column="0" Background="{StaticResource Panel}" Margin="0,0,1,0">
       <TextBlock Text="✦  Muse Hub" FontSize="24" FontWeight="SemiBold" Margin="18,20,18,2"/>
-      <TextBlock Text="Điều hành trạm nhà · 1.1.7" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="18,0,18,14"/>
+      <TextBlock Text="Điều hành trạm nhà · 1.1.8" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="18,0,18,14"/>
       <Button Content="Tổng quan" Tag="tong-quan" Click="Nav_Click"/>
       <Button Content="Sổ" Click="OpenSo_Click" ToolTip="Mở App Sổ theo dõi CCHT &amp; LPBank"/>
       <Button Content="Điều phối" Tag="dieu-phoi" Click="Nav_Click"/>
       <Button Content="Duyệt quyền" x:Name="NavApprovals" Tag="duyet-quyen" Click="Nav_Click"/>
+      <Button Content="Kiểm duyệt Sổ" x:Name="NavSo" Tag="kiem-duyet-so" Click="Nav_Click"/>
       <Button Content="Sảnh chung" Tag="sanh" Click="Nav_Click"/>
       <Button Content="Chat trạm" Tag="chat-tram" Click="Nav_Click"/>
       <Button Content="Mạng trạm" Tag="mang-tram" Click="Nav_Click"/>
@@ -103,6 +104,38 @@
           <Button Content="Làm mới hàng duyệt" Click="RefreshApprovals_Click"/>
         </WrapPanel>
         <TextBlock x:Name="ApprovalStatus" Text=""/>
+      </StackPanel>
+
+
+      <!-- Kiểm duyệt Sổ: trạm đề xuất, AI Local/Cậu quyết, Hub không ghi thẳng Google Sổ -->
+      <StackPanel x:Name="Page_kiem_duyet_so" Visibility="Collapsed">
+        <TextBlock Text="Kiểm duyệt Sổ — trạm đề xuất, AI Local quyết" FontSize="24" FontWeight="SemiBold"/>
+        <TextBlock Text="Sổ gốc vẫn ở Google. Trạm gửi đề xuất sửa qua kênh 8765 bằng khóa riêng (tab, ô, giá trị cũ/mới, nguồn, lý do). Chọn một dòng CHỜ KIỂM DUYỆT, ghi chú nếu cần, rồi bấm Duyệt hoặc Từ chối; kết quả ghi vào sảnh gọi đúng trạm. Duyệt xong AI Local mới ghi Google Sổ kèm sao lưu, mã băm, nhật ký — Hub không ghi thẳng."/>
+        <TextBlock x:Name="SoSummary" Text="Đề xuất sửa Sổ: chưa tải"/>
+        <DataGrid x:Name="SoGrid" Height="380">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="Trạm" Binding="{Binding Station}" Width="90"/>
+            <DataGridTextColumn Header="Giờ đề xuất" Binding="{Binding CreatedAt}" Width="150"/>
+            <DataGridTextColumn Header="Tab" Binding="{Binding Tab}" Width="180"/>
+            <DataGridTextColumn Header="Ô/range" Binding="{Binding Range}" Width="110"/>
+            <DataGridTextColumn Header="Cũ → Mới" Binding="{Binding ChangeLabel}" Width="*"/>
+            <DataGridTextColumn Header="Nguồn" Binding="{Binding Source}" Width="*"/>
+            <DataGridTextColumn Header="Lý do" Binding="{Binding Reason}" Width="*"/>
+            <DataGridTextColumn Header="Trạng thái" Binding="{Binding StateLabel}" Width="140"/>
+            <DataGridTextColumn Header="Ghi chú quyết" Binding="{Binding Note}" Width="180"/>
+          </DataGrid.Columns>
+        </DataGrid>
+        <WrapPanel>
+          <TextBox x:Name="SoNote" Width="380" ToolTip="Ghi chú kèm quyết định (không bắt buộc)"/>
+          <Button Content="Duyệt đề xuất đã chọn" Click="ApproveSo_Click"/>
+          <Button Content="Từ chối đề xuất đã chọn" Click="RejectSo_Click"/>
+          <Button Content="Làm mới kiểm duyệt Sổ" Click="RefreshSo_Click"/>
+        </WrapPanel>
+        <TextBlock x:Name="SoStatus" Text=""/>
+        <TextBlock x:Name="SoLocalStatus" Text="Kho Sổ local: chưa kiểm"/>
+        <WrapPanel>
+          <Button Content="Mở thư mục Sổ local" Click="OpenSoFolder_Click"/>
+        </WrapPanel>
       </StackPanel>
 
       <!-- Sảnh chung -->
@@ -340,7 +373,7 @@
       <ScrollViewer x:Name="Page_cai_dat" Visibility="Collapsed" VerticalScrollBarVisibility="Visible">
         <StackPanel>
           <TextBlock Text="Cài đặt" FontSize="24" FontWeight="SemiBold"/>
-          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.1.7 — điện thoại: mở Tailscale rồi vào http://100.83.33.62:8765/phone"/>
+          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.1.8 — điện thoại: mở Tailscale rồi vào http://100.83.33.62:8765/phone"/>
           <WrapPanel>
             <Button Content="Kiểm bản mới ngay" Click="CheckUpdate_Click"/>
             <Button Content="Bật kênh Tailscale 8765" Click="ConnectTailnet_Click"/>
@@ -373,7 +406,7 @@
       <Button Content="Tailnet 8765: chưa kiểm" x:Name="RailTailnet" Tag="cai-dat" Click="Nav_Click"/>
       <Button Content="ShardBrowser: chưa kiểm" x:Name="RailShard" Tag="tai-khoan" Click="Nav_Click"/>
       <Button Content="Hermes/n8n: chưa kiểm" x:Name="RailAiLocal" Tag="ai-local" Click="Nav_Click"/>
-      <Button Content="Cập nhật: 1.1.7" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
+      <Button Content="Cập nhật: 1.1.8" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
       <TextBlock x:Name="RailLog" Text="" Margin="12"/>
     </StackPanel>
   </Grid>
