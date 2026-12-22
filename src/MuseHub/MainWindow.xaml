@@ -1,7 +1,7 @@
 <Window x:Class="MuseHub.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Muse Hub 1.1.21" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
+        Title="Muse Hub 1.1.22" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
         Background="{StaticResource Bg}">
   <Grid>
     <Grid.ColumnDefinitions>
@@ -15,10 +15,10 @@
                   VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel>
       <TextBlock Text="✦  Muse Hub" FontSize="24" FontWeight="SemiBold" Margin="18,20,18,2"/>
-      <TextBlock Text="Điều hành trạm nhà · 1.1.21" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="18,0,18,14"/>
+      <TextBlock Text="Điều hành trạm nhà · 1.1.22" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="18,0,18,14"/>
       <Button Style="{StaticResource NavButton}" Content="Tổng quan" Tag="tong-quan" Click="Nav_Click"/>
       <Button Style="{StaticResource NavButton}" Content="Sổ" Click="OpenSo_Click" ToolTip="Mở App Sổ theo dõi CCHT &amp; LPBank"/>
-      <Button Style="{StaticResource NavButton}" Content="Điều phối" Tag="dieu-phoi" Click="Nav_Click"/>
+      <Button Style="{StaticResource NavButton}" Content="Bảng phân việc" Tag="dieu-phoi" Click="Nav_Click"/>
       <Button Style="{StaticResource NavButton}" Content="Duyệt quyền" x:Name="NavApprovals" Tag="duyet-quyen" Click="Nav_Click"/>
       <Button Style="{StaticResource NavButton}" Content="Kiểm duyệt Sổ" x:Name="NavSo" Tag="kiem-duyet-so" Click="Nav_Click"/>
       <Button Style="{StaticResource NavButton}" Content="Sảnh &amp; Chat trạm ▾" Tag="sanh-chat" Click="Nav_Click"/>
@@ -57,12 +57,46 @@
         </DataGrid>
       </StackPanel>
 
-      <!-- Điều phối: nhiệm vụ/CLAIM/nghiệm thu/báo cáo -->
-      <StackPanel x:Name="Page_dieu_phoi" Visibility="Collapsed">
-        <TextBlock Text="Điều phối — Quản gia tổ chức dự án, phân phối nhiệm vụ" FontSize="24" FontWeight="SemiBold"/>
-        <TextBlock Text="Quản gia điều phối nhiệm vụ các trạm, nghiệm thu thành phẩm gửi về, tổng hợp báo cáo trình Cậu. Trạm CLAIM khi nhận việc, nộp biên nhận/thành phẩm về Quản gia nghiệm thu."/>
+      <!-- Bảng phân việc: thẻ từng trạm, lọc trạm, ẩn việc xong, giao việc mới -->
+      <ScrollViewer x:Name="Page_dieu_phoi" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+      <StackPanel>
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="Giao việc mới" Click="NewTaskFocus_Click"/>
+          <TextBlock Text="Bảng phân việc" FontSize="24" FontWeight="SemiBold"/>
+        </DockPanel>
+        <TextBlock Text="Quản gia phân việc cho từng trạm, trạm CLAIM khi nhận việc, nộp biên nhận về Quản gia nghiệm thu. Việc build ghi vai chặt + Spec/Plan, ghế phản biện khác ghế code, kết luận ĐẠT và bằng chứng test mới được nghiệm thu đạt. Bấm thẻ trạm để lọc việc của trạm đó."/>
+        <WrapPanel>
+          <Button Content="Tất cả" Tag="Tất cả" Click="TaskFilter_Click"/>
+          <Button Content="Quan" Tag="Quan" Click="TaskFilter_Click"/>
+          <Button Content="Beacon" Tag="Beacon" Click="TaskFilter_Click"/>
+          <Button Content="Ember" Tag="Ember" Click="TaskFilter_Click"/>
+          <Button Content="Milo" Tag="Milo" Click="TaskFilter_Click"/>
+          <Button Content="Rocky" Tag="Rocky" Click="TaskFilter_Click"/>
+          <Button Content="TTS" Tag="TTS" Click="TaskFilter_Click"/>
+          <Button Content="Local" Tag="Local" Click="TaskFilter_Click"/>
+          <CheckBox x:Name="HideDoneCheck" Content="Ẩn việc xong" IsChecked="True" VerticalAlignment="Center" Margin="10,4" Click="HideDone_Click"/>
+        </WrapPanel>
         <TextBlock x:Name="TaskSummary" Text="Nhiệm vụ: chưa tải"/>
-        <DataGrid x:Name="TaskGrid" Height="420">
+        <ItemsControl x:Name="StationCards">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Button Width="252" MinHeight="118" Margin="4" Padding="12,8" HorizontalContentAlignment="Left" Tag="{Binding Station}" Click="TaskFilter_Click">
+                <StackPanel>
+                  <TextBlock Text="{Binding Station}" FontSize="17" FontWeight="SemiBold"/>
+                  <TextBlock Text="{Binding Role}" Foreground="{StaticResource TextMuted}" FontSize="12"/>
+                  <TextBlock Text="{Binding StatusLabel}" FontWeight="SemiBold"/>
+                  <TextBlock Text="{Binding OpenLabel}"/>
+                  <TextBlock Text="{Binding DetailLabel}" Foreground="{StaticResource TextMuted}" FontSize="12"/>
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock x:Name="TaskEmpty" Text="" Foreground="{StaticResource TextMuted}"/>
+        <DataGrid x:Name="TaskGrid" Height="280">
           <DataGrid.Columns>
             <DataGridTextColumn Header="Dự án" Binding="{Binding Project}" Width="130"/>
             <DataGridTextColumn Header="Nhiệm vụ" Binding="{Binding Title}" Width="*"/>
@@ -71,17 +105,24 @@
             <DataGridTextColumn Header="Hạn" Binding="{Binding Deadline}" Width="110"/>
             <DataGridTextColumn Header="Biên nhận" Binding="{Binding Receipt}" Width="*"/>
             <DataGridTextColumn Header="Nghiệm thu" Binding="{Binding Verdict}" Width="*"/>
+            <DataGridTextColumn Header="Vai build" Binding="{Binding BuildRole}" Width="110"/>
+            <DataGridTextColumn Header="Cổng build" Binding="{Binding GateLabel}" Width="*"/>
+            <DataGridTextColumn Header="Spec/Plan" Binding="{Binding SpecPlan}" Width="*"/>
+            <DataGridTextColumn Header="Phản biện" Binding="{Binding Reviewer}" Width="100"/>
+            <DataGridTextColumn Header="Kết luận phản biện" Binding="{Binding ReviewVerdict}" Width="140"/>
+            <DataGridTextColumn Header="Bằng chứng test" Binding="{Binding TestEvidence}" Width="*"/>
           </DataGrid.Columns>
         </DataGrid>
         <WrapPanel>
-          <TextBox x:Name="NewTaskTitle" Width="320" ToolTip="Tên nhiệm vụ mới"/>
-          <TextBox x:Name="NewTaskStation" Width="120" ToolTip="Trạm nhận việc"/>
-          <Button Content="Thêm nhiệm vụ" Click="AddTask_Click"/>
+          <TextBox x:Name="NewTaskTitle" Width="320" ToolTip="Tên việc mới"/>
+          <ComboBox x:Name="NewTaskStation" Width="140" IsEditable="True" Margin="4" MinHeight="42" ToolTip="Trạm nhận việc"/>
+          <ComboBox x:Name="NewTaskRole" Width="150" IsEditable="True" Margin="4" MinHeight="42" ToolTip="Vai build (trống = việc thường)"/>
+          <Button Style="{StaticResource PrimaryButton}" Content="Giao việc mới" Click="AddTask_Click"/>
           <Button Content="Chuyển trạng thái việc đã chọn" Click="AdvanceTask_Click"/>
-          <Button Content="Làm mới bảng điều phối" Click="RefreshTasks_Click"/>
+          <Button Content="Làm mới bảng phân việc" Click="RefreshTasks_Click"/>
         </WrapPanel>
       </StackPanel>
-
+      </ScrollViewer>
 
       <!-- Duyệt quyền: hàng chờ trạm xin duyệt, Cậu bấm quyết tại máy -->
       <StackPanel x:Name="Page_duyet_quyen" Visibility="Collapsed">
@@ -378,7 +419,7 @@
       <ScrollViewer x:Name="Page_cai_dat" Visibility="Collapsed" VerticalScrollBarVisibility="Visible">
         <StackPanel>
           <TextBlock Text="Cài đặt" FontSize="24" FontWeight="SemiBold"/>
-          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.1.21 — điện thoại: mở Tailscale rồi vào http://100.83.33.62:8765/phone"/>
+          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.1.22 — điện thoại: mở Tailscale rồi vào http://100.83.33.62:8765/phone"/>
           <WrapPanel>
             <Button Content="Kiểm bản mới ngay" Click="CheckUpdate_Click"/>
             <Button Content="Bật kênh Tailscale 8765" Click="ConnectTailnet_Click"/>
@@ -411,7 +452,7 @@
       <Button Content="Tailnet 8765: chưa kiểm" x:Name="RailTailnet" Tag="cai-dat" Click="Nav_Click"/>
       <Button Content="ShardBrowser: chưa kiểm" x:Name="RailShard" Tag="tai-khoan" Click="Nav_Click"/>
       <Button Content="Hermes/n8n: chưa kiểm" x:Name="RailAiLocal" Tag="ai-local" Click="Nav_Click"/>
-      <Button Content="Cập nhật: 1.1.21" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
+      <Button Content="Cập nhật: 1.1.22" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
       <TextBlock x:Name="RailLog" Text="" Margin="12"/>
     </StackPanel>
   </Grid>

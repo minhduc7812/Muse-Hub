@@ -22,6 +22,9 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<StationRow> _rows = new();
     private readonly ObservableCollection<QueueJob> _jobs = new();
     private readonly ObservableCollection<TaskItem> _tasks = new();
+    private readonly ObservableCollection<TaskItem> _visibleTasks = new();
+    private readonly ObservableCollection<StationBoardCard> _stationCards = new();
+    private string _taskFilter = "Tất cả";
     private readonly TaskStore _taskStore;
     private readonly ObservableCollection<ApprovalItem> _approvals = new();
     private readonly ApprovalStore _approvalStore;
@@ -69,7 +72,11 @@ public partial class MainWindow : Window
         ReloadRows();
         foreach (var j in new QueueStore(QueueFile).Load()) _jobs.Add(j);
         foreach (var s in new SeriesStore(SeriesFile).Load()) _series.Add(s);
-        OverviewGrid.ItemsSource = _rows; AccountGrid.ItemsSource = _rows; NetworkGrid.ItemsSource = _rows; TaskGrid.ItemsSource = _tasks; TaskSummary.Text = TaskBoard.Summary(_tasks);
+        OverviewGrid.ItemsSource = _rows; AccountGrid.ItemsSource = _rows; NetworkGrid.ItemsSource = _rows;
+        TaskGrid.ItemsSource = _visibleTasks; StationCards.ItemsSource = _stationCards;
+        NewTaskStation.ItemsSource = TaskBoard.BoardStations; NewTaskStation.Text = "Beacon";
+        NewTaskRole.ItemsSource = TaskBoard.BuildRoles; NewTaskRole.Text = "";
+        RefreshBoard();
         QueueGrid.ItemsSource = _jobs; SeriesGrid.ItemsSource = _series; ApprovalGrid.ItemsSource = _approvals; ReloadApprovals(force: true); SoGrid.ItemsSource = _soProposals; ReloadSo(force: true);
         ArchifyList.ItemsSource = ArchifyMap.Links.Select(l => $"{l.From} → {l.To}").ToList();
         RefreshKeys(); RefreshQueueStatus();
@@ -134,7 +141,7 @@ public partial class MainWindow : Window
         var presence = _registry.DescribePresence();
         foreach (var row in _rows)
             row.Channel = _registry.IsOnline(row.Station) ? "đang chạm kênh" : "chưa chạm kênh";
-        OverviewGrid.Items.Refresh(); AccountGrid.Items.Refresh(); NetworkGrid.Items.Refresh();
+        OverviewGrid.Items.Refresh(); AccountGrid.Items.Refresh(); NetworkGrid.Items.Refresh(); RefreshBoard();
         NetworkStatus.Text = MuseNetwork.Summary() + " · cầu chuyển: Quản gia qua kênh 8765";
         RailNetwork.Content = MuseNetwork.Summary();
         var withProfile = _rows.Count(r => r.Session != "chưa kiểm" && r.Session != "chưa có hồ sơ");
@@ -911,29 +918,70 @@ public partial class MainWindow : Window
         Process.Start(new ProcessStartInfo(_soLocal.Dir) { UseShellExecute = true });
         Log("Đã mở thư mục kho Sổ local: " + _soLocal.Dir);
     }
+    // ---- Bảng phân việc trạm ----
+    private void RefreshBoard()
+    {
+        var channel = _rows.ToDictionary(r => r.Station, r => r.Channel);
+        _stationCards.Clear();
+        foreach (var c in TaskBoard.Cards(_tasks, channel)) _stationCards.Add(c);
+        var visible = TaskBoard.Filter(_tasks, _taskFilter, HideDoneCheck.IsChecked == true);
+        _visibleTasks.Clear();
+        foreach (var t in visible) _visibleTasks.Add(t);
+        var open = _tasks.Count(t => !TaskBoard.IsDone(t.State));
+        TaskSummary.Text = $"Bảng phân việc ({open} chưa xong) · lọc: {_taskFilter}" +
+            (HideDoneCheck.IsChecked == true ? " · ẩn việc xong" : "") +
+            $" · hiện {visible.Count}/{_tasks.Count} việc";
+        TaskEmpty.Text = visible.Count == 0
+            ? "Chưa có việc nào trên bảng theo bộ lọc này. Bấm Giao việc mới để giao việc đầu tiên cho trạm."
+            : "";
+    }
+    private void TaskFilter_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button b || b.Tag is not string st) return;
+        _taskFilter = st;
+        if (st != "Tất cả") NewTaskStation.Text = st;
+        RefreshBoard();
+        Log($"Bảng phân việc: lọc {_taskFilter}, {_visibleTasks.Count} việc đang hiện.");
+    }
+    private void HideDone_Click(object sender, RoutedEventArgs e) => RefreshBoard();
+    private void NewTaskFocus_Click(object sender, RoutedEventArgs e)
+    {
+        if (_taskFilter != "Tất cả") NewTaskStation.Text = _taskFilter;
+        NewTaskTitle.Focus();
+        Log("Nhập tên việc, chọn trạm nhận rồi bấm Giao việc mới ở dưới bảng.");
+    }
     private void ReloadTasks()
     {
         _tasks.Clear();
         foreach (var t in _taskStore.Load()) _tasks.Add(t);
-        TaskGrid.Items.Refresh(); TaskSummary.Text = TaskBoard.Summary(_tasks);
+        RefreshBoard();
     }
     private void RefreshTasks_Click(object sender, RoutedEventArgs e)
-    { ReloadTasks(); Log("Đã đọc lại bảng điều phối từ dieu-phoi.json tại máy."); }
+    { ReloadTasks(); Log("Đã đọc lại bảng phân việc từ dieu-phoi.json tại máy."); }
     private void AddTask_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(NewTaskTitle.Text)) { Log("Nhập tên nhiệm vụ trước."); return; }
+        if (string.IsNullOrWhiteSpace(NewTaskTitle.Text)) { Log("Nhập tên việc trước."); NewTaskTitle.Focus(); return; }
+        var station = string.IsNullOrWhiteSpace(NewTaskStation.Text) ? "chưa gán" : NewTaskStation.Text.Trim();
         _tasks.Add(new TaskItem { Project = "Việc nhà", Title = NewTaskTitle.Text.Trim(),
-            Station = string.IsNullOrWhiteSpace(NewTaskStation.Text) ? "chưa gán" : NewTaskStation.Text.Trim(),
-            State = "chờ CLAIM", Deadline = DateTime.Now.ToString("dd/MM/yyyy") });
+            Station = station, State = "chờ CLAIM", Deadline = DateTime.Now.ToString("dd/MM/yyyy"),
+            BuildRole = (NewTaskRole.Text ?? "").Trim() });
         _taskStore.Save(_tasks);
-        NewTaskTitle.Text = ""; TaskSummary.Text = TaskBoard.Summary(_tasks);
-        Log("Đã thêm nhiệm vụ vào bảng điều phối, chờ trạm CLAIM.");
+        NewTaskTitle.Text = "";
+        _taskFilter = TaskBoard.BoardStations.Contains(station) ? station : "Tất cả";
+        RefreshBoard();
+        Log($"Đã giao việc mới cho {station}, chờ trạm CLAIM.");
     }
     private void AdvanceTask_Click(object sender, RoutedEventArgs e)
     {
-        if (TaskGrid.SelectedItem is not TaskItem t) { Log("Chọn một nhiệm vụ trong bảng trước."); return; }
-        TaskBoard.Advance(t); _taskStore.Save(_tasks);
-        TaskGrid.Items.Refresh(); TaskSummary.Text = TaskBoard.Summary(_tasks);
-        Log($"Nhiệm vụ «{t.Title}» → {t.State}.");
+        if (TaskGrid.SelectedItem is not TaskItem t) { Log("Chọn một việc trong bảng trước."); return; }
+        if (!TaskBoard.Advance(t))
+        {
+            RefreshBoard();
+            Log($"Chưa nghiệm thu đạt «{t.Title}»: {t.GateLabel}. Bổ sung đủ rồi chuyển trạng thái lại.");
+            return;
+        }
+        _taskStore.Save(_tasks);
+        RefreshBoard();
+        Log($"Việc «{t.Title}» → {t.State}.");
     }
 }

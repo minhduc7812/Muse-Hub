@@ -134,9 +134,51 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien sang kieu Muvio", HubTheme.IsLight(HubTheme.Bg) && HubTheme.IsLight(HubTheme.Card) && !HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#2563EB" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.21", Updater.CurrentVersion == "1.1.21" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.22", Updater.CurrentVersion == "1.1.22" && Updater.AutoCheckIntervalMinutes == 15);
 Check("bang dieu phoi", TaskBoard.Seed().Count == 3 && TaskBoard.Summary(TaskBoard.Seed()).Contains("đạt 1")
     && TaskBoard.Seed().Any(t => t.Station == "Ember" && t.State == "chờ CLAIM"));
+// Bảng phân việc trạm 1.1.22: thẻ 7 trạm, lọc trạm, ẩn việc xong
+var boardTasks = new List<TaskItem>
+{
+    new() { Title = "a", Station = "Beacon", State = "đang làm" },
+    new() { Title = "b", Station = "Beacon", State = "đạt" },
+    new() { Title = "c", Station = "Ember", State = "chờ CLAIM" },
+    new() { Title = "d", Station = "Milo", State = "không đạt" },
+    new() { Title = "e", Station = "Local", State = "xong" },
+};
+var cards = TaskBoard.Cards(boardTasks,
+    new Dictionary<string, string> { ["Beacon"] = "đang chạm kênh" });
+Check("the bang phan viec du 7 tram dung thu tu",
+    cards.Count == 7 && cards[0].Station == "Quan" && cards[1].Station == "Beacon"
+    && cards[6].Station == "Local");
+Check("the tram dem viec chua xong va trang thai",
+    cards[1].OpenCount == 1 && cards[1].DoneCount == 1 && cards[1].StatusLabel.Contains("Đang làm")
+    && cards[1].OpenLabel.Contains("đang chạm kênh")
+    && cards[2].StatusLabel.Contains("Chờ việc") && cards[3].StatusLabel.Contains("Đang vướng")
+    && cards[0].StatusLabel.Contains("Sẵn sàng") && cards[0].Channel == "chưa kiểm kênh");
+Check("loc tram bang phan viec",
+    TaskBoard.Filter(boardTasks, "Beacon", false).Count == 2
+    && TaskBoard.Filter(boardTasks, "Tất cả", false).Count == 5
+    && TaskBoard.Filter(boardTasks, null, false).Count == 5
+    && TaskBoard.Filter(boardTasks, "Rocky", false).Count == 0);
+Check("an viec xong giu viec vuong",
+    TaskBoard.Filter(boardTasks, "Tất cả", true).Select(t => t.Title).SequenceEqual(new[] { "a", "c", "d" })
+    && TaskBoard.IsDone("đạt") && TaskBoard.IsDone("xong") && !TaskBoard.IsDone("không đạt"));
+// Chuẩn build nhà: cổng chia vai/phản biện/nghiệm thu
+var buildTask = new TaskItem { Title = "build x", Station = "Rocky", State = "nộp nghiệm thu", BuildRole = "developer" };
+Check("cong build chan thieu spec phan bien test",
+    TaskBoard.MissingForAccept(buildTask).Count == 4 && !TaskBoard.Advance(buildTask) && buildTask.State == "nộp nghiệm thu");
+buildTask.SpecPlan = "Spec/Plan v1"; buildTask.Reviewer = "Rocky";
+buildTask.ReviewVerdict = "ĐẠT"; buildTask.TestEvidence = "test 10/10";
+Check("cong build chan tu phan bien",
+    TaskBoard.MissingForAccept(buildTask).Any(m => m.Contains("khác ghế code")) && !TaskBoard.Advance(buildTask));
+buildTask.Reviewer = "Milo";
+Check("cong build du thi leader nghiem thu dat",
+    TaskBoard.MissingForAccept(buildTask).Count == 0 && TaskBoard.Advance(buildTask)
+    && buildTask.State == "đạt" && buildTask.GateLabel.Contains("đủ"));
+var plainTask = new TaskItem { Title = "viec thuong", Station = "Beacon", State = "nộp nghiệm thu" };
+Check("viec thuong khong qua cong build",
+    TaskBoard.MissingForAccept(plainTask).Count == 0 && plainTask.GateLabel == "việc thường" && TaskBoard.Advance(plainTask));
 Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.Summary().Contains("5 trạm")
     && MuseNetwork.ReceiptOf("Beacon").Contains("09:20")
@@ -144,8 +186,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.22") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.21"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.22") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.23") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.22"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.23") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl

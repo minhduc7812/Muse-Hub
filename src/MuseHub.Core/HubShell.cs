@@ -306,6 +306,23 @@ public sealed class TaskItem
     public string Deadline { get; set; } = "";
     public string Receipt { get; set; } = "";
     public string Verdict { get; set; } = "";
+    // Chuẩn build nhà (chưng cất ý Coding Team 22/12/2026, không cài công cụ):
+    // việc build ghi vai chặt, Spec/Plan, ghế phản biện khác ghế code,
+    // kết luận phản biện và bằng chứng test trước khi leader nghiệm thu đạt.
+    public string BuildRole { get; set; } = ""; // trống = việc thường; architect/researcher/developer/test/reviewer/security
+    public string SpecPlan { get; set; } = "";
+    public string Reviewer { get; set; } = "";
+    public string ReviewVerdict { get; set; } = ""; // ĐẠT / ĐẠT CÓ ĐIỀU KIỆN / DỪNG
+    public string TestEvidence { get; set; } = "";
+    public string GateLabel => TaskBoard.GateLabel(this);
+}
+/// <summary>Thẻ trạm trên bảng phân việc: trạng thái + việc chưa xong.</summary>
+public sealed record StationBoardCard(string Station, string Role, string Channel,
+    string StatusLabel, int OpenCount, int WaitingCount, int DoingCount, int StuckCount, int DoneCount)
+{
+    public string OpenLabel => $"{OpenCount} việc chưa xong · {Channel}";
+    public string DetailLabel =>
+        $"Chờ CLAIM {WaitingCount} · Đang làm {DoingCount} · Vướng {StuckCount} · Xong {DoneCount}";
 }
 public static class TaskBoard
 {
@@ -323,8 +340,73 @@ public static class TaskBoard
         var list = tasks.ToList();
         return $"Nhiệm vụ: {list.Count} · chờ CLAIM {list.Count(t => t.State == "chờ CLAIM")} · đang làm {list.Count(t => t.State == "đang làm")} · nộp nghiệm thu {list.Count(t => t.State == "nộp nghiệm thu")} · đạt {list.Count(t => t.State == "đạt")} · không đạt {list.Count(t => t.State == "không đạt")}";
     }
+    /// <summary>7 trạm trên bảng phân việc, đúng thứ tự thẻ.</summary>
+    public static readonly string[] BoardStations =
+        { "Quan", "Beacon", "Ember", "Milo", "Rocky", "TTS", "Local" };
+    /// <summary>Việc xong = đạt/xong; «không đạt» là vướng, vẫn hiện để xử lý.</summary>
+    public static bool IsDone(string? state) => state is "đạt" or "xong";
+    /// <summary>Lọc bảng: trạm rỗng/Tất cả = mọi trạm; ẩn việc xong theo ô tích.</summary>
+    public static List<TaskItem> Filter(IEnumerable<TaskItem> tasks, string? station, bool hideDone)
+    {
+        var st = (station ?? "").Trim();
+        return tasks.Where(t =>
+            (st.Length == 0 || st == "Tất cả" || t.Station == st) &&
+            !(hideDone && IsDone(t.State))).ToList();
+    }
+    /// <summary>Thẻ từng trạm từ việc thật + kênh chạm thật (chưa kiểm ghi rõ).</summary>
+    public static List<StationBoardCard> Cards(
+        IEnumerable<TaskItem> tasks, IReadOnlyDictionary<string, string>? channelByStation = null)
+    {
+        var list = tasks.ToList();
+        return BoardStations.Select(st =>
+        {
+            var mine = list.Where(t => t.Station == st).ToList();
+            var open = mine.Count(t => !IsDone(t.State));
+            var waiting = mine.Count(t => t.State == "chờ CLAIM");
+            var doing = mine.Count(t => t.State is "đang làm" or "nộp nghiệm thu");
+            var stuck = mine.Count(t => t.State == "không đạt");
+            var channel = channelByStation is not null &&
+                channelByStation.TryGetValue(st, out var c) && !string.IsNullOrWhiteSpace(c)
+                ? c : "chưa kiểm kênh";
+            var status = stuck > 0 ? "● Đang vướng"
+                : doing > 0 ? "● Đang làm"
+                : waiting > 0 ? "● Chờ việc" : "● Sẵn sàng";
+            var role = Stations.All.FirstOrDefault(s => s.Name == st).Role ?? "";
+            return new StationBoardCard(st, role, channel, status, open, waiting, doing, stuck,
+                mine.Count(t => IsDone(t.State)));
+        }).ToList();
+    }
+    /// <summary>Vai build chặt theo chuẩn nhà; leader = Quản gia nghiệm thu.</summary>
+    public static readonly string[] BuildRoles =
+        { "", "architect", "researcher", "developer", "test", "reviewer", "security" };
+    /// <summary>Cổng nghiệm thu việc build: thiếu Spec/Plan, phản biện khác
+    /// ghế code, kết luận ĐẠT hoặc bằng chứng test thì chưa được đạt.
+    /// Việc thường (BuildRole trống) không qua cổng này.</summary>
+    public static List<string> MissingForAccept(TaskItem t)
+    {
+        var missing = new List<string>();
+        if (string.IsNullOrWhiteSpace(t.BuildRole)) return missing;
+        if (string.IsNullOrWhiteSpace(t.SpecPlan)) missing.Add("Spec/Plan");
+        if (string.IsNullOrWhiteSpace(t.Reviewer)) missing.Add("ghế phản biện");
+        else if (string.Equals(t.Reviewer.Trim(), t.Station.Trim(), StringComparison.OrdinalIgnoreCase))
+            missing.Add("phản biện phải khác ghế code");
+        if (!t.ReviewVerdict.Trim().StartsWith("ĐẠT", StringComparison.OrdinalIgnoreCase))
+            missing.Add("kết luận phản biện ĐẠT");
+        if (string.IsNullOrWhiteSpace(t.TestEvidence)) missing.Add("bằng chứng test");
+        return missing;
+    }
+    public static string GateLabel(TaskItem t)
+    {
+        if (string.IsNullOrWhiteSpace(t.BuildRole)) return "việc thường";
+        var missing = MissingForAccept(t);
+        return missing.Count == 0
+            ? $"cổng build: đủ ({t.BuildRole} · phản biện {t.Reviewer})"
+            : "cổng build: thiếu " + string.Join(", ", missing);
+    }
     public static bool Advance(TaskItem t)
     {
+        if (t.State == "nộp nghiệm thu" && MissingForAccept(t).Count > 0)
+            return false; // leader chưa nghiệm thu đạt khi cổng build chưa đủ
         t.State = t.State switch
         {
             "chờ CLAIM" => "đang làm",
