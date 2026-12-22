@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     private TailscaleHallServer? _server;
     private HallBridgeCoordinator _bridge = null!;
     private string _channelToken = "";
+    private readonly PairingGate _pairing = new();
     private bool _shardOk, _hermesOpen, _n8nOpen;
     private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(15) };
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(30) };
@@ -140,7 +141,8 @@ public partial class MainWindow : Window
         {
             var bind = TailscaleHall.ChooseBindIp(LocalIps());
             _server = new TailscaleHallServer(_hallStore, _channelToken, OnChannelMessage, _registry,
-                new LibraryGate(() => LibraryRoot, _hallStore));
+                new LibraryGate(() => LibraryRoot, _hallStore), _pairing,
+                st => Dispatcher.Invoke(() => Log($"Trạm {st} xin ghép vào Hub qua Tailnet. Vào Kho khóa bấm Duyệt ghép trạm đang chờ.")));
             _server.Start(bind);
             Log(TailscaleHall.Describe(bind.ToString(), true));
         }
@@ -470,6 +472,12 @@ public partial class MainWindow : Window
     private void RefreshKeys() => KeyGrid.ItemsSource =
         KeyVault.List(_paths.DataDir, _registry).ToList();
     private void RefreshKeys_Click(object sender, RoutedEventArgs e) => RefreshKeys();
+    private void ApprovePairing_Click(object sender, RoutedEventArgs e)
+    {
+        var st = _pairing.ApprovePending();
+        Log(st is null ? "Chưa có trạm nào xin ghép." : $"Đã duyệt ghép trạm {st}; trạm tự nhận khóa riêng qua Tailnet, không qua chat.");
+        if (st is not null) MessageBox.Show($"Đã duyệt ghép trạm {st}. Trạm sẽ tự nhận khóa và điểm danh.");
+    }
     private void CopyStationIdentity_Click(object sender, RoutedEventArgs e)
     {
         var row = SelectedRows().FirstOrDefault();

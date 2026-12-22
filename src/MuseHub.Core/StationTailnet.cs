@@ -126,3 +126,47 @@ public sealed class StationTailnetRegistry
                $"(ghi kèm SHA-256 + biên nhận sảnh; không xoá qua API)";
     }
 }
+
+/// <summary>Ghép trạm qua Tailnet không chép khóa qua chat: trạm gửi yêu cầu
+/// kèm nonce bí mật của chính trạm, Cậu bấm Duyệt trong Hub, trạm hỏi lại
+/// bằng nonce mới nhận khóa riêng đúng 1 lần. Yêu cầu hết hạn 10 phút.</summary>
+public sealed class PairingGate
+{
+    private readonly object _lock = new();
+    private readonly Dictionary<string, (string Station, DateTime Expires, bool Approved)> _pending = new();
+    public string? PendingStation { get { lock (_lock) { Prune(); return _pending.Values.FirstOrDefault().Station; } } }
+    private void Prune()
+    {
+        foreach (var k in _pending.Where(x => x.Value.Expires < DateTime.Now).Select(x => x.Key).ToList())
+            _pending.Remove(k);
+    }
+    public bool Request(string? station, string? nonce)
+    {
+        var canon = Stations.Canonical(station ?? "");
+        if (canon is null || string.IsNullOrWhiteSpace(nonce) || nonce.Trim().Length < 24) return false;
+        lock (_lock) { Prune(); _pending[nonce.Trim()] = (canon, DateTime.Now.AddMinutes(10), false); }
+        return true;
+    }
+    public string? ApprovePending()
+    {
+        lock (_lock)
+        {
+            Prune();
+            var first = _pending.FirstOrDefault(x => !x.Value.Approved);
+            if (first.Key is null) return null;
+            _pending[first.Key] = (first.Value.Station, first.Value.Expires, true);
+            return first.Value.Station;
+        }
+    }
+    public (string Station, bool Approved)? Claim(string? nonce)
+    {
+        if (string.IsNullOrWhiteSpace(nonce)) return null;
+        lock (_lock)
+        {
+            Prune();
+            if (!_pending.TryGetValue(nonce.Trim(), out var v)) return null;
+            if (v.Approved) _pending.Remove(nonce.Trim()); // nhận khóa 1 lần
+            return (v.Station, v.Approved);
+        }
+    }
+}

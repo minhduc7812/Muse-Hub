@@ -240,6 +240,8 @@ public sealed class TailscaleHallServer : IDisposable
     private readonly Action<TailMessage>? _onMessage;
     private readonly StationTailnetRegistry? _stations; // V43 danh tính riêng từng trạm
     private readonly LibraryGate? _library; // cổng thư viện 2 chiều 8765
+    private readonly PairingGate? _pairing;
+    private readonly Action<string>? _onPairRequest;
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
 
@@ -249,8 +251,8 @@ public sealed class TailscaleHallServer : IDisposable
 
     public TailscaleHallServer(TailscaleHallStore store, string token = "",
         Action<TailMessage>? onMessage = null, StationTailnetRegistry? stations = null,
-        LibraryGate? library = null)
-    { _store = store; _token = token ?? ""; _onMessage = onMessage; _stations = stations; _library = library; }
+        LibraryGate? library = null, PairingGate? pairing = null, Action<string>? onPairRequest = null)
+    { _store = store; _token = token ?? ""; _onMessage = onMessage; _stations = stations; _library = library; _pairing = pairing; _onPairRequest = onPairRequest; }
 
     public void Start(IPAddress bindIp, int port = TailscaleHall.Port)
     {
@@ -353,14 +355,14 @@ public sealed class TailscaleHallServer : IDisposable
 
     private (string Status, string ContentType, string Payload) Route(
         string method, string rawPath, Dictionary<string, string> headers, string body)
-        => RouteRequest(_store, _token, method, rawPath, headers, body, _onMessage, _stations, _library);
+        => RouteRequest(_store, _token, method, rawPath, headers, body, _onMessage, _stations, _library, _pairing, _onPairRequest);
 
     /// <summary>Định tuyến HTTP kênh chung (tách khỏi socket để test thật
     /// routing/auth/store/callback ngay cả khi máy build chặn TCP).</summary>
     public static (string Status, string ContentType, string Payload) RouteRequest(
         TailscaleHallStore store, string token, string method, string rawPath,
         Dictionary<string, string> headers, string body, Action<TailMessage>? onMessage = null,
-        StationTailnetRegistry? stations = null, LibraryGate? library = null)
+        StationTailnetRegistry? stations = null, LibraryGate? library = null, PairingGate? pairing = null, Action<string>? onPairRequest = null)
     {
         headers.TryGetValue("X-Hub-Token", out var presented);
         // V43: khóa riêng trạm -> danh tính trạm; khóa chung -> Cậu/điện thoại.
@@ -378,6 +380,27 @@ public sealed class TailscaleHallServer : IDisposable
         if (method == "GET" && path == "/health")
             return ("200 OK", "application/json", Json(new
             { ok = true, service = "muse-hub-tailscale-hall", version = Updater.CurrentVersion, latestSeq = store.LatestSeq }));
+        if (method == "POST" && path == "/pair/request")
+        {
+            string station = "", nonce = "";
+            try { using var doc = JsonDocument.Parse(body ?? ""); station = doc.RootElement.GetProperty("station").GetString() ?? ""; nonce = doc.RootElement.GetProperty("nonce").GetString() ?? ""; } catch { }
+            if (pairing is null || !pairing.Request(station, nonce))
+                return ("400 Bad Request", "application/json", Json(new { ok = false, error = "yêu cầu ghép chưa hợp lệ" }));
+            try { onPairRequest?.Invoke(Stations.Canonical(station)!); } catch { }
+            return ("200 OK", "application/json", Json(new { ok = true, pending = true, station = Stations.Canonical(station) }));
+        }
+        if (method == "POST" && path == "/pair/claim")
+        {
+            string nonce = "";
+            try { using var doc = JsonDocument.Parse(body ?? ""); nonce = doc.RootElement.GetProperty("nonce").GetString() ?? ""; } catch { }
+            var claim = pairing?.Claim(nonce);
+            if (claim is null) return ("404 Not Found", "application/json", Json(new { ok = false, error = "không có yêu cầu ghép/hết hạn" }));
+            if (!claim.Value.Approved) return ("200 OK", "application/json", Json(new { ok = true, pending = true, station = claim.Value.Station }));
+            var id = stations?.ForStation(claim.Value.Station);
+            if (id is null) return ("503 Service Unavailable", "application/json", Json(new { ok = false, error = "trạm chưa có khóa" }));
+            stations!.Touch(id.Station);
+            return ("200 OK", "application/json", Json(new { ok = true, pending = false, station = id.Station, token = id.Token }));
+        }
         if (path.StartsWith("/library"))
         {
             if (library is null)

@@ -88,7 +88,7 @@ Check("archify đủ mạch", ArchifyMap.Links.Length == 8
     && ArchifyMap.Links.All(l => HubPages.IsValid(l.Page)));
 Check("harness verdict dừng khi lỗi", HarnessGate.Verdict(new[]
     { new HarnessItem("x", "LỖI", "") }) == "DỪNG");
-Check("harness chạy thật theo cổng", HarnessGate.Run(false, true, false, true, "1.0.0")
+Check("harness chạy thật theo cổng", HarnessGate.Run(false, true, false, true, "1.0.1")
     .Any(i => i.Name.Contains("ShardBrowser") && i.State == "CẢNH BÁO"));
 Check("bee 0 ngân sách không gọi mô hình", !BeeBudget.CanCallModel(0, 0));
 Check("bee chạm trần dừng", BeeBudget.Describe(5, 5).Contains("tự dừng"));
@@ -98,9 +98,9 @@ Check("cổng Hermes/n8n", AiLocalLauncher.HermesPort == 8642 && AiLocalLauncher
 Check("status line cổng", AiLocalLauncher.StatusLine(true, false).Contains("8642"));
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
-Check("version 1.0.0", Updater.CurrentVersion == "1.0.0" && Updater.AutoCheckIntervalMinutes == 15);
-Check("so version", Updater.IsNewer("1.0.1") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.0.0"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.0.1") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("version 1.0.1", Updater.CurrentVersion == "1.0.1" && Updater.AutoCheckIntervalMinutes == 15);
+Check("so version", Updater.IsNewer("1.0.2") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.0.1"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.0.2") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 var sha = Updater.Sha256Hex(Encoding.UTF8.GetBytes("hub"));
 Check("verify sha", Updater.VerifySha256(Encoding.UTF8.GetBytes("hub"), sha)
     && !Updater.VerifySha256(Encoding.UTF8.GetBytes("khac"), sha));
@@ -184,6 +184,23 @@ Check("CDP devtools parse muse.ai", CdpStationChatDriver.ParseDevToolsList(
 var deadDriver = new CdpStationChatDriver(dead);
 var deadSend = await deadDriver.SendAsync("Milo", "alo");
 Check("Shard chưa cài cầu báo chưa nối", !deadSend.Received && deadSend.Detail.Contains("chưa nối"));
+
+// Ghép trạm không qua chat: xin ghép -> duyệt -> nhận khóa 1 lần
+var pairing = new PairingGate();
+var nonce = "nonce-quan-12345678901234567890";
+var pairReq = TailscaleHallServer.RouteRequest(libHall, "khoa-chung", "POST", "/pair/request",
+    new Dictionary<string, string>(), "{\"station\":\"Quan\",\"nonce\":\"" + nonce + "\"}", null, registry, gate, pairing);
+Check("ghép trạm xin chờ duyệt", pairReq.Status.StartsWith("200") && pairing.PendingStation == "Quan");
+var pairEarly = TailscaleHallServer.RouteRequest(libHall, "khoa-chung", "POST", "/pair/claim",
+    new Dictionary<string, string>(), "{\"nonce\":\"" + nonce + "\"}", null, registry, gate, pairing);
+Check("chưa duyệt chưa cấp khóa", pairEarly.Payload.Contains("pending") && !pairEarly.Payload.Contains(registry.ForStation("Quan")!.Token));
+Check("duyệt ghép Quan", pairing.ApprovePending() == "Quan");
+var pairClaim = TailscaleHallServer.RouteRequest(libHall, "khoa-chung", "POST", "/pair/claim",
+    new Dictionary<string, string>(), "{\"nonce\":\"" + nonce + "\"}", null, registry, gate, pairing);
+Check("nhận khóa riêng sau duyệt", pairClaim.Payload.Contains(registry.ForStation("Quan")!.Token));
+var pairAgain = TailscaleHallServer.RouteRequest(libHall, "khoa-chung", "POST", "/pair/claim",
+    new Dictionary<string, string>(), "{\"nonce\":\"" + nonce + "\"}", null, registry, gate, pairing);
+Check("khóa ghép chỉ nhận 1 lần", pairAgain.Status.StartsWith("404"));
 
 Console.WriteLine($"TONG: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
