@@ -21,6 +21,7 @@ public partial class MainWindow : Window
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MuseHub"));
     private readonly ObservableCollection<StationRow> _rows = new();
     private readonly ObservableCollection<QueueJob> _jobs = new();
+    private readonly ObservableCollection<TaskItem> _tasks = new(TaskBoard.Seed());
     private readonly ObservableCollection<SeriesItem> _series = new();
     private readonly ShardBrowserClient _shard = new();
     private readonly TailscaleHallStore _hallStore = new();
@@ -49,7 +50,7 @@ public partial class MainWindow : Window
         ReloadRows();
         foreach (var j in new QueueStore(QueueFile).Load()) _jobs.Add(j);
         foreach (var s in new SeriesStore(SeriesFile).Load()) _series.Add(s);
-        OverviewGrid.ItemsSource = _rows; AccountGrid.ItemsSource = _rows; NetworkGrid.ItemsSource = _rows;
+        OverviewGrid.ItemsSource = _rows; AccountGrid.ItemsSource = _rows; NetworkGrid.ItemsSource = _rows; TaskGrid.ItemsSource = _tasks; TaskSummary.Text = TaskBoard.Summary(_tasks);
         QueueGrid.ItemsSource = _jobs; SeriesGrid.ItemsSource = _series;
         ArchifyList.ItemsSource = ArchifyMap.Links.Select(l => $"{l.From} → {l.To}").ToList();
         RefreshKeys(); RefreshQueueStatus();
@@ -85,7 +86,7 @@ public partial class MainWindow : Window
     {
         var pages = new Dictionary<string, FrameworkElement>
         {
-            ["tong-quan"] = Page_tong_quan, ["sanh"] = Page_sanh,
+            ["tong-quan"] = Page_tong_quan, ["dieu-phoi"] = Page_dieu_phoi, ["sanh"] = Page_sanh,
             ["mang-tram"] = Page_mang_tram, ["tai-khoan"] = Page_tai_khoan, ["thu-vien"] = Page_thu_vien,
             ["bo-truyen"] = Page_bo_truyen, ["xuong"] = Page_xuong,
             ["ai-local"] = Page_ai_local, ["kho-khoa"] = Page_kho_khoa,
@@ -555,5 +556,23 @@ public partial class MainWindow : Window
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
         { FileName = "https://muse.ai", UseShellExecute = true });
         Log("Đã mở muse.ai: Thêm kết nối → Sao chép liên kết → mở bằng hồ sơ trạm đích.");
+    }
+
+    private void RefreshTasks_Click(object sender, RoutedEventArgs e)
+    { TaskGrid.Items.Refresh(); TaskSummary.Text = TaskBoard.Summary(_tasks); Log("Đã làm mới bảng điều phối."); }
+    private void AddTask_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(NewTaskTitle.Text)) { Log("Nhập tên nhiệm vụ trước."); return; }
+        _tasks.Add(new TaskItem { Project = "Việc nhà", Title = NewTaskTitle.Text.Trim(),
+            Station = string.IsNullOrWhiteSpace(NewTaskStation.Text) ? "chưa gán" : NewTaskStation.Text.Trim(),
+            State = "chờ CLAIM", Deadline = DateTime.Now.ToString("dd/MM/yyyy") });
+        NewTaskTitle.Text = ""; TaskSummary.Text = TaskBoard.Summary(_tasks);
+        Log("Đã thêm nhiệm vụ vào bảng điều phối, chờ trạm CLAIM.");
+    }
+    private void AdvanceTask_Click(object sender, RoutedEventArgs e)
+    {
+        if (TaskGrid.SelectedItem is not TaskItem t) { Log("Chọn một nhiệm vụ trong bảng trước."); return; }
+        TaskBoard.Advance(t); TaskGrid.Items.Refresh(); TaskSummary.Text = TaskBoard.Summary(_tasks);
+        Log($"Nhiệm vụ «{t.Title}» → {t.State}.");
     }
 }

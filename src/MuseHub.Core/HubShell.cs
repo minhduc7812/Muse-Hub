@@ -10,7 +10,7 @@ public static class HubPages
 {
     public static readonly PageDef[] All =
     {
-        new("tong-quan", "Tổng quan"), new("sanh", "Sảnh chung"), new("mang-tram", "Mạng trạm"),
+        new("tong-quan", "Tổng quan"), new("dieu-phoi", "Điều phối"), new("sanh", "Sảnh chung"), new("mang-tram", "Mạng trạm"),
         new("tai-khoan", "Tài khoản & Proxy"), new("thu-vien", "Thư viện"),
         new("bo-truyen", "Bộ truyện / Dự án Video"), new("xuong", "Xưởng"),
         new("ai-local", "AI Local"), new("kho-khoa", "Kho khóa"),
@@ -219,7 +219,7 @@ public static class HarnessGate
         return new[]
         {
             new HarnessItem("Phiên bản Hub", version == "1.0.3" ? "ĐẠT" : "LỖI", version),
-            new HarnessItem("9 trang điều hướng", HubPages.All.Length == 9 ? "ĐẠT" : "LỖI", "9 mục cột trái"),
+            new HarnessItem("11 trang điều hướng", HubPages.All.Length == 11 ? "ĐẠT" : "LỖI", "11 mục cột trái"),
             new HarnessItem("ShardBrowser cookie trạm", shardOk ? "ĐẠT" : "CẢNH BÁO",
                 shardOk ? "API cục bộ trả lời" : "chưa cài/chưa chạy, ghi rõ chưa kiểm"),
             Port("Kênh Tailscale 8765", tailnetRunning),
@@ -253,4 +253,43 @@ public static class MuseNetwork
     public static string StatusOf(string station) =>
         Connected.TryGetValue(station, out var v) ? v : "chưa nối Muse Network";
     public static string Summary() => $"Muse Network: {Connected.Count} trạm đã nối ({string.Join(", ", Connected.Keys)})";
+}
+
+public sealed class TaskItem
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
+    public string Project { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Station { get; set; } = "";
+    public string State { get; set; } = "chờ CLAIM"; // chờ CLAIM/đang làm/nộp nghiệm thu/đạt/không đạt
+    public string Deadline { get; set; } = "";
+    public string Receipt { get; set; } = "";
+    public string Verdict { get; set; } = "";
+}
+public static class TaskBoard
+{
+    public static List<TaskItem> Seed() => new()
+    {
+        new() { Project = "Mạng trạm", Title = "Nạp vai trò điều phối Quản gia", Station = "Beacon",
+            State = "đạt", Deadline = "22/12/2026", Receipt = "Biên nhận 09:24 22/12/2026", Verdict = "Quản gia nghiệm thu đạt" },
+        new() { Project = "Muse Hub", Title = "Hub tự cập nhật + Hermes 8642 trả lời + thư viện 2 chiều", Station = "Local",
+            State = "chờ CLAIM", Deadline = "22/12/2026" },
+    };
+    public static string Summary(IEnumerable<TaskItem> tasks)
+    {
+        var list = tasks.ToList();
+        return $"Nhiệm vụ: {list.Count} · chờ CLAIM {list.Count(t => t.State == "chờ CLAIM")} · đang làm {list.Count(t => t.State == "đang làm")} · nộp nghiệm thu {list.Count(t => t.State == "nộp nghiệm thu")} · đạt {list.Count(t => t.State == "đạt")} · không đạt {list.Count(t => t.State == "không đạt")}";
+    }
+    public static bool Advance(TaskItem t)
+    {
+        t.State = t.State switch
+        {
+            "chờ CLAIM" => "đang làm",
+            "đang làm" => "nộp nghiệm thu",
+            "nộp nghiệm thu" => "đạt",
+            _ => t.State,
+        };
+        if (t.State == "đạt" && t.Verdict.Length == 0) t.Verdict = "Quản gia nghiệm thu đạt " + DateTime.Now.ToString("HH:mm dd/MM/yyyy");
+        return true;
+    }
 }
