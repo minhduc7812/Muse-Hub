@@ -343,7 +343,7 @@ public static class HallQueue
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "1.1.20";
+    public const string CurrentVersion = "1.1.21";
     public const string DefaultLatestUrl =
         "https://github.com/minhduc7812/Muse-Hub/releases/latest/download/latest.json";
     // Chỉ tin đường latest.json của đúng repo nhà; URL đã lưu cũ/lạ bị bỏ, dùng mặc định.
@@ -560,4 +560,27 @@ public static class HermesApi
             null => "Không nối được Hermes API 127.0.0.1:8642 tại máy — gateway chưa chạy hoặc API chưa bật. Chạy gói BAM-DUP-BAT-API-HERMES kèm Hub.",
             _ => $"Hermes API trả lỗi {statusCode}" + (string.IsNullOrWhiteSpace(detail) ? "." : $": {detail}"),
         };
+}
+
+// Bảng màu giao diện sáng học bố cục Muvio (nền sáng, thẻ trắng, nút xanh),
+// không bê mã/giao diện của họ. App.xaml dùng đúng các mã này.
+public static class HubTheme
+{
+    public const string Bg = "#F5F7FB";
+    public const string Panel = "#FFFFFF";
+    public const string Card = "#FFFFFF";
+    public const string CardHover = "#EEF3FE";
+    public const string TextMain = "#17233B";
+    public const string TextMuted = "#64748B";
+    public const string Accent = "#2563EB";
+    public const string AccentSoft = "#DBEAFE";
+    public const string Line = "#E2E8F0";
+    public const string FontFamily = "Segoe UI Variable Text, Segoe UI";
+    public static bool IsLight(string hex)
+    {
+        var h = (hex ?? "").TrimStart('#');
+        if (h.Length != 6 || !int.TryParse(h, System.Globalization.NumberStyles.HexNumber, null, out var v)) return false;
+        var r = (v >> 16) & 255; var g = (v >> 8) & 255; var b = v & 255;
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b > 180;
+    }
 }
