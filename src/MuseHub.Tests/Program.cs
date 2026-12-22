@@ -115,7 +115,7 @@ Check("chan doan hermes status-restart-status + che khoa",
     && AiLocalLauncher.LogPath("/tmp/x").EndsWith("ai-local.log"));
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
-Check("version 1.1.10", Updater.CurrentVersion == "1.1.10" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.11", Updater.CurrentVersion == "1.1.11" && Updater.AutoCheckIntervalMinutes == 15);
 Check("bang dieu phoi", TaskBoard.Seed().Count == 3 && TaskBoard.Summary(TaskBoard.Seed()).Contains("đạt 1")
     && TaskBoard.Seed().Any(t => t.Station == "Ember" && t.State == "chờ CLAIM"));
 Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
@@ -125,8 +125,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.11") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.10"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.11") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.12") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.11"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.12") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -134,6 +134,13 @@ Check("url cap nhat cu/lạ ve mac dinh",
     && Updater.ResolveLatestUrl("https://github.com/nguoi-khac/Muse-Hub/releases/latest/download/latest.json") == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl(Updater.DefaultLatestUrl) == Updater.DefaultLatestUrl
     && Updater.IsRepoLatestUrl("https://github.com/minhduc7812/Muse-Hub/releases/download/v48.0.0/latest.json"));
+Check("sao chep khoa kenh chung khong hien gia tri",
+    TailscaleHall.ChannelKeyCopy("khoa-mau-123").Ok
+    && TailscaleHall.ChannelKeyCopy("khoa-mau-123").Text == "khoa-mau-123"
+    && !TailscaleHall.ChannelKeyCopy("khoa-mau-123").Message.Contains("khoa-mau-123")
+    && !TailscaleHall.ChannelKeyCopy("").Ok
+    && TailscaleHall.ChannelKeyCopy("  ").Text is null
+    && TailscaleHall.ChannelKeyCopy(null).Message.Contains("Chưa có khóa"));
 Check("404 fallback mac dinh dung 1 lan",
     Updater.ShouldFallbackToDefault("https://github.com/minhduc7812/Muse-Hub/releases/download/v48.0.0/latest.json", 404)
     && !Updater.ShouldFallbackToDefault(Updater.DefaultLatestUrl, 404)
@@ -239,9 +246,13 @@ var p2 = preview.Observe("đang viết tiếp");
 Check("preview cập nhật phần viết dở", p2.Text == "đang viết tiếp" && !p2.Stable);
 var p3 = preview.Observe("đang viết tiếp");
 Check("preview ổn định khi 2 lượt giống nhau", p3.Text is null && p3.Stable);
-Check("mở hồ sơ tự động headless, mở tay hiện cửa sổ",
-    ShardBrowserRules.StartPath("p1", true).Contains("headless=true")
-    && ShardBrowserRules.StartPath("p1", false).Contains("headless=false"));
+Check("mở hồ sơ luôn có CDP, thu nhỏ bằng setWindowBounds",
+    ShardBrowserRules.StartPath("p1", true).Contains("headless=false")
+    && ShardBrowserRules.StartPath("p1", true).Contains("cdp=true")
+    && ShardBrowserRules.StartPath("p1", false).Contains("headless=false")
+    && ShardBrowserRules.MinimizeWindowPayload(2, 7).Contains("Browser.setWindowBounds")
+    && ShardBrowserRules.MinimizeWindowPayload(2, 7).Contains("minimized")
+    && ShardBrowserRules.GetWindowPayload(1).Contains("Browser.getWindowForTarget"));
 Check("script điền+gửi khung soạn", ComposerScript.FillAndSend("alo").Contains("contenteditable")
     && ComposerScript.ReadLastReply.Contains("innerText"));
 Check("CDP devtools parse muse.ai", CdpStationChatDriver.ParseDevToolsList(

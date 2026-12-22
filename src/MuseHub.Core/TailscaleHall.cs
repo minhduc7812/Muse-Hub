@@ -191,6 +191,15 @@ public static class TailscaleHall
         catch { return NewToken(); }
     }
 
+    /// <summary>Quyết định sao chép khóa kênh chung: có khóa mới chép, thông báo không chứa giá trị.</summary>
+    public static (bool Ok, string? Text, string Message) ChannelKeyCopy(string? token)
+    {
+        var t = (token ?? "").Trim();
+        return t.Length == 0
+            ? (false, null, "Chưa có khóa kênh chung để sao chép.")
+            : (true, t, "Đã sao chép khóa kênh chung. Dán vào điện thoại, không hiện giá trị tại đây.");
+    }
+
     /// <summary>Địa chỉ + khóa để chép sang điện thoại/Local (không hiện sẵn).</summary>
     public static string ClipboardText(string ip, string token, int port = Port)
         => $"Kênh chung Muse Hub qua Tailscale\nĐịa chỉ: {Url(ip, port)}\nKhóa X-Hub-Token: {token}\n" +

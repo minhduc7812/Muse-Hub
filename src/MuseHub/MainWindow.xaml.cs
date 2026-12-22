@@ -361,14 +361,14 @@ public partial class MainWindow : Window
     private async void ChatReadReply_Click(object sender, RoutedEventArgs e)
     {
         var station = _chatStation;
-        ChatStatus.Text = $"Đang mở hồ sơ {station} ở chế độ ẩn và đọc trả lời gần nhất…";
+        ChatStatus.Text = $"Đang mở hồ sơ {station} có CDP, thu nhỏ cửa sổ và đọc trả lời gần nhất…";
         try
         {
             var reply = await _chatDriver.ReadReplyAsync(station);
             if (string.IsNullOrWhiteSpace(reply))
             {
-                ChatStatus.Text = $"Chưa đọc được trả lời của {station}: hồ sơ ẩn chưa có khối trả lời; bấm Mở hồ sơ trạm kiểm đăng nhập rồi thử lại.";
-                AppendChat(station, $"Chưa đọc được trả lời của {station} (hồ sơ ẩn chưa có khối trả lời).");
+                ChatStatus.Text = $"Chưa đọc được trả lời của {station}: hồ sơ chưa có khối trả lời; bấm Mở hồ sơ trạm kiểm đăng nhập rồi thử lại.";
+                AppendChat(station, $"Chưa đọc được trả lời của {station} (hồ sơ chưa có khối trả lời).");
             }
             else
             {
@@ -393,8 +393,8 @@ public partial class MainWindow : Window
         var text = ChatInput.Text.Trim(); if (text.Length == 0) return;
         var station = _chatStation; ChatInput.Clear();
         AppendChat(station, $"Cậu → {station}: {text}");
-        // Gửi/đọc tự động chạy hồ sơ ẩn (headless), Hub ở mặt trước.
-        ChatStatus.Text = $"Đang mở hồ sơ {station} ở chế độ ẩn…";
+        // Gửi/đọc tự động mở hồ sơ có CDP rồi thu nhỏ ngay, Hub ở mặt trước.
+        ChatStatus.Text = $"Đang mở hồ sơ {station} có CDP và thu nhỏ cửa sổ…";
         string? baseline = null;
         try { baseline = await _chatDriver.ReadReplyAsync(station); }
         catch (Exception ex)
@@ -402,7 +402,7 @@ public partial class MainWindow : Window
             ChatStatus.Text = $"Lỗi đọc trả lời cũ của {station}: {ex.Message} — vẫn thử gửi.";
             AppendChat(station, $"Lỗi đọc trả lời cũ của {station}: {ex.Message}");
         }
-        ChatStatus.Text = $"Đang gửi vào cửa sổ chat {station} (hồ sơ ẩn)…";
+        ChatStatus.Text = $"Đang gửi vào cửa sổ chat {station} (cửa sổ hồ sơ đã thu nhỏ)…";
         BridgeSendResult r;
         try { r = await _chatDriver.SendAsync(station, text); }
         catch (Exception ex)
@@ -778,6 +778,13 @@ public partial class MainWindow : Window
         var st = _pairing.ApprovePending();
         Log(st is null ? "Chưa có trạm nào xin ghép." : $"Đã duyệt ghép trạm {st}; trạm tự nhận khóa riêng qua Tailnet, không qua chat.");
         if (st is not null) MessageBox.Show($"Đã duyệt ghép trạm {st}. Trạm sẽ tự nhận khóa và điểm danh.");
+    }
+    private void CopyChannelKey_Click(object sender, RoutedEventArgs e)
+    {
+        var (ok, text, message) = TailscaleHall.ChannelKeyCopy(_channelToken);
+        if (ok && text is not null) Clipboard.SetText(text);
+        KeyCopyStatus.Text = message;
+        Log(message);
     }
     private void CopyStationIdentity_Click(object sender, RoutedEventArgs e)
     {

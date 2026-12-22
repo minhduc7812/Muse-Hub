@@ -125,6 +125,8 @@ public sealed class CdpStationChatDriver(ShardBrowserClient shard,
     Func<string, string?>? proxyOf = null) : IStationChatDriver
 {
     private readonly Dictionary<string, string> _cdpByStation = new();
+    /// <summary>Ghi chú thu nhỏ cửa sổ lần mở gần nhất, hiện ở dòng trạng thái.</summary>
+    public string LastMinimizeNote { get; private set; } = "";
 
     public async Task<BridgeSendResult> SendAsync(string station, string text, CancellationToken ct = default)
     {
@@ -132,18 +134,18 @@ public sealed class CdpStationChatDriver(ShardBrowserClient shard,
             return new(false, "Local đi Hermes/n8n, không qua ShardBrowser");
         var ws = await ResolveCdpAsync(station, ct);
         if (ws is null)
-            return new(false, "chưa nối ShardBrowser/hồ sơ chưa mở ẩn (headless) có CDP; bấm Mở hồ sơ trạm kiểm đăng nhập rồi thử lại");
+            return new(false, "chưa nối ShardBrowser/hồ sơ chưa mở có CDP; bấm Mở hồ sơ trạm kiểm đăng nhập rồi thử lại");
         var js = ComposerScript.FillAndSend(text);
         var result = await CdpEvalAsync(ws, js, ct);
         return result is "sent"
-            ? new(true, "đã tự điền + tự gửi vào khung muse.ai")
+            ? new(true, $"đã tự điền + tự gửi vào khung muse.ai; {LastMinimizeNote}")
             : new(false, $"khung muse.ai chưa nhận (kết quả: {result ?? "không đọc được"}; kiểm đăng nhập đúng mail trạm)");
     }
 
     public async Task<string?> ReadReplyAsync(string station, CancellationToken ct = default)
     {
         if (station == "Local") return null;
-        // Chưa có CDP thì mở hồ sơ ẩn để đọc, không bật cửa sổ lên trước.
+        // Chưa có CDP thì mở hồ sơ có CDP rồi thu nhỏ ngay.
         if (!_cdpByStation.TryGetValue(station, out var ws))
             ws = await ResolveCdpAsync(station, ct);
         if (ws is null) return null;
@@ -152,7 +154,7 @@ public sealed class CdpStationChatDriver(ShardBrowserClient shard,
 
     private async Task<string?> ResolveCdpAsync(string station, CancellationToken ct)
     {
-        var started = await shard.StartAsync(station, proxyOf?.Invoke(station), headless: true);
+        var started = await shard.StartAsync(station, proxyOf?.Invoke(station), headless: false);
         if (!started.Ok || started.Profile is null) return null;
         var cdp = started.Profile.CdpUrl;
         if (string.IsNullOrWhiteSpace(cdp))
@@ -163,7 +165,13 @@ public sealed class CdpStationChatDriver(ShardBrowserClient shard,
         }
         if (string.IsNullOrWhiteSpace(cdp)) return null;
         var ws = await ToWebSocketUrlAsync(cdp, ct);
-        if (ws is not null) _cdpByStation[station] = ws;
+        if (ws is not null)
+        {
+            _cdpByStation[station] = ws;
+            LastMinimizeNote = await MinimizeWindowAsync(ws, ct)
+                ? "cửa sổ hồ sơ đã thu nhỏ, Hub ở mặt trước"
+                : "chưa thu nhỏ được cửa sổ hồ sơ; cửa sổ trạm có thể đang hiện";
+        }
         return ws;
     }
 
@@ -203,6 +211,44 @@ public sealed class CdpStationChatDriver(ShardBrowserClient shard,
             return fallback;
         }
         catch { return null; }
+    }
+
+    /// <summary>Thu nhỏ cửa sổ hồ sơ qua CDP Browser.getWindowForTarget
+    /// + Browser.setWindowBounds minimized. Thất bại trả false, không ném.</summary>
+    public static async Task<bool> MinimizeWindowAsync(string wsUrl, CancellationToken ct = default)
+    {
+        try
+        {
+            using var ws = new ClientWebSocket();
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            await ws.ConnectAsync(new Uri(wsUrl), timeout.Token);
+            async Task<JsonDocument?> RoundTrip(string payload, int id)
+            {
+                await ws.SendAsync(Encoding.UTF8.GetBytes(payload),
+                    WebSocketMessageType.Text, true, timeout.Token);
+                var buf = new byte[65536]; var data = new List<byte>();
+                while (true)
+                {
+                    var r = await ws.ReceiveAsync(buf, timeout.Token);
+                    data.AddRange(buf.Take(r.Count));
+                    if (!r.EndOfMessage) continue;
+                    var doc = JsonDocument.Parse(Encoding.UTF8.GetString(data.ToArray()));
+                    data.Clear();
+                    if (doc.RootElement.TryGetProperty("id", out var rid) && rid.GetInt32() == id)
+                        return doc;
+                    doc.Dispose();
+                }
+            }
+            using var win = await RoundTrip(ShardBrowserRules.GetWindowPayload(1), 1);
+            if (win is null || !win.RootElement.TryGetProperty("result", out var res)
+                || !res.TryGetProperty("windowId", out var wid)) return false;
+            using var done = await RoundTrip(
+                ShardBrowserRules.MinimizeWindowPayload(2, wid.GetInt32()), 2);
+            return done is not null
+                && !done.RootElement.TryGetProperty("error", out _);
+        }
+        catch { return false; }
     }
 
     private static async Task<string?> CdpEvalAsync(string wsUrl, string expression, CancellationToken ct)

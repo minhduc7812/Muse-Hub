@@ -28,10 +28,17 @@ public static class ShardBrowserRules
         : "Đang gắn proxy riêng cho trạm này.";
     public static bool IsLoopbackBase(string? url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var u) && u.IsLoopback;
-    /// <summary>Đường mở hồ sơ: headless=true cho gửi/đọc tự động trong
-    /// Hub (không bật cửa sổ trước mặt Cậu), false khi Cậu bấm mở tay.</summary>
+    /// <summary>Đường mở hồ sơ: luôn headless=false để có CDP thật
+    /// (headless không cấp CDP dùng được, lỗi thật 14:28 22/12/2026).
+    /// Gửi/đọc tự động thu nhỏ cửa sổ ngay bằng CDP sau khi mở.</summary>
     public static string StartPath(string profileId, bool headless) =>
-        $"/profiles/{Uri.EscapeDataString(profileId)}/start?cdp=true&headless={(headless ? "true" : "false")}";
+        $"/profiles/{Uri.EscapeDataString(profileId)}/start?cdp=true&headless=false";
+    /// <summary>Payload CDP thu nhỏ cửa sổ hồ sơ (Browser.setWindowBounds).</summary>
+    public static string MinimizeWindowPayload(int id, int windowId) =>
+        JsonSerializer.Serialize(new { id, method = "Browser.setWindowBounds",
+            @params = new { windowId, bounds = new { windowState = "minimized" } } });
+    public static string GetWindowPayload(int id) =>
+        JsonSerializer.Serialize(new { id, method = "Browser.getWindowForTarget", @params = new { } });
     public static string CreateProfileJson(string station, string? proxy)
     {
         var body = new Dictionary<string, object?> { ["name"] = ProfileName(station) };
@@ -145,7 +152,7 @@ public sealed class ShardBrowserClient(HttpMessageHandler? handler = null, strin
         var cdp = ShardBrowserRules.ParseProfiles("[" + body + "]").FirstOrDefault()?.CdpUrl;
         return ok
             ? new ShardResult(true, headless
-                ? $"Đã mở hồ sơ {ensured.Profile.Name} ở chế độ ẩn (headless)."
+                ? $"Đã mở hồ sơ {ensured.Profile.Name} có CDP, sẽ thu nhỏ ngay."
                 : $"Đã mở hồ sơ {ensured.Profile.Name}. Đăng nhập đúng mail trạm nếu chưa có phiên.",
                 ensured.Profile with { Running = true, CdpUrl = cdp ?? ensured.Profile.CdpUrl })
             : new ShardResult(false, $"Không mở được hồ sơ {ensured.Profile.Name}: {HttpErr(status, body)}");
