@@ -16,6 +16,12 @@ public static class ShardBrowserRules
     public const string NotInstalledMessage =
         "Chưa thấy ShardBrowser tại 127.0.0.1:40325 — cài/mở ShardBrowser trên máy văn phòng rồi bấm Kiểm tra lại. " +
         "Cookie WebView2 cũ không chuyển thẳng được: trạm đăng nhập lại một lần trong hồ sơ ShardBrowser.";
+    public const string TokenMissingMessage =
+        "ShardBrowser đang chạy (API :40325 trả lời) nhưng Hub chưa có token API nên chưa đọc được hồ sơ. " +
+        "Trong ShardBrowser mở Settings → Automation API, chép token, dán vào ô Token ShardBrowser ở trang Tài khoản & Proxy rồi bấm Lưu token.";
+    public static bool MatchesStation(string profileName, string station) =>
+        profileName.Equals(station, StringComparison.OrdinalIgnoreCase) ||
+        profileName.Equals(ProfileName(station), StringComparison.OrdinalIgnoreCase);
     public static string ProfileName(string station) => "MuseHub-" + Stations.PathSegment(station);
     public static string ProxyWarning(string? proxy) => string.IsNullOrWhiteSpace(proxy)
         ? "Chưa gắn proxy (mặc định tắt): IP thật của máy văn phòng lộ ra ngoài."
@@ -44,9 +50,13 @@ public static class ShardBrowserRules
                 string? Get(string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
                 var name = Get("name") ?? "";
                 if (name.Length == 0) continue;
-                var running = e.TryGetProperty("running", out var r) && r.ValueKind == JsonValueKind.True;
-                list.Add(new ShardProfile(Get("id") ?? name, name, Get("proxy"), running,
-                    Get("cdpUrl") ?? Get("cdp_url") ?? Get("wsEndpoint")));
+                var running = (e.TryGetProperty("running", out var r) && r.ValueKind == JsonValueKind.True)
+                    || Get("status")?.Equals("running", StringComparison.OrdinalIgnoreCase) == true;
+                string? cdp = Get("cdpUrl") ?? Get("cdp_url") ?? Get("wsEndpoint")
+                    ?? Get("web_socket_debugger_url");
+                if (cdp is null && e.TryGetProperty("cdp", out var c) && c.ValueKind == JsonValueKind.Object
+                    && c.TryGetProperty("web_socket_debugger_url", out var w)) cdp = w.GetString();
+                list.Add(new ShardProfile(Get("id") ?? name, name, Get("proxy") ?? Get("proxy_id"), running, cdp));
             }
         }
         catch (JsonException) { }
@@ -61,26 +71,48 @@ public sealed class ShardBrowserClient(HttpMessageHandler? handler = null, strin
     public string BaseUrl { get; } = ShardBrowserRules.IsLoopbackBase(baseUrl)
         ? baseUrl!.TrimEnd('/') : ShardBrowserRules.DefaultBaseUrl;
 
-    private async Task<(bool Ok, string Body)> Send(HttpMethod m, string path, string? json = null)
+    private string? _token = token;
+    public void SetToken(string? t) => _token = string.IsNullOrWhiteSpace(t) ? null : t.Trim();
+    private async Task<(bool Ok, int Status, string Body)> Send(HttpMethod m, string path, string? json = null)
     {
         try
         {
             using var req = new HttpRequestMessage(m, BaseUrl + path);
-            if (!string.IsNullOrWhiteSpace(token))
-                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            if (!string.IsNullOrWhiteSpace(_token))
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
             if (json is not null) req.Content = new StringContent(json, Encoding.UTF8, "application/json");
             using var res = await _http.SendAsync(req);
             var body = await res.Content.ReadAsStringAsync();
-            return (res.IsSuccessStatusCode, body);
+            return (res.IsSuccessStatusCode, (int)res.StatusCode, body);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { return (false, ""); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        { return (false, 0, ex.Message); }
     }
+    private static string HttpErr(int status, string body) =>
+        status == 0 ? $"không nối được ({Trim(body)})" : $"HTTP {status}: {Trim(body)}";
 
     public async Task<ShardResult> ProbeAsync()
     {
-        var (ok, body) = await Send(HttpMethod.Get, "/api/profiles");
-        if (!ok) return new ShardResult(false, ShardBrowserRules.NotInstalledMessage);
-        var profiles = ShardBrowserRules.ParseProfiles(body);
+        // API thật v2.1.9: GET /health không cần token; còn lại Bearer JWT
+        // (Settings → Automation API). Endpoint không có tiền tố /api.
+        var (hok, hstatus, hbody) = await Send(HttpMethod.Get, "/health");
+        if (!hok) return new ShardResult(false,
+            ShardBrowserRules.NotInstalledMessage + $" (GET /health: {HttpErr(hstatus, hbody)})");
+        var (ok, status, body) = await Send(HttpMethod.Get, "/profiles");
+        if (!ok) return new ShardResult(true,
+            status is 401 or 403 ? ShardBrowserRules.TokenMissingMessage + $" (GET /profiles: HTTP {status})"
+                : $"ShardBrowser đang chạy nhưng đọc hồ sơ lỗi: GET /profiles {HttpErr(status, body)}");
+        var profiles = ShardBrowserRules.ParseProfiles(body).ToList();
+        var (rok, _, rbody) = await Send(HttpMethod.Get, "/running");
+        if (rok)
+        {
+            var runningIds = ShardBrowserRules.ParseProfiles(rbody)
+                .Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var runningNames = ShardBrowserRules.ParseProfiles(rbody)
+                .Select(x => x.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            profiles = profiles.Select(x => x with
+            { Running = x.Running || runningIds.Contains(x.Id) || runningNames.Contains(x.Name) }).ToList();
+        }
         return new ShardResult(true, $"ShardBrowser đang chạy: {profiles.Count} hồ sơ.", Profiles: profiles);
     }
 
@@ -89,11 +121,12 @@ public sealed class ShardBrowserClient(HttpMessageHandler? handler = null, strin
         var probe = await ProbeAsync();
         if (!probe.Ok) return probe;
         var name = ShardBrowserRules.ProfileName(station);
-        var found = probe.Profiles!.FirstOrDefault(p => p.Name == name);
+        var found = probe.Profiles?.FirstOrDefault(p => ShardBrowserRules.MatchesStation(p.Name, station));
         if (found is not null) return new ShardResult(true, $"Hồ sơ {name} đã có.", found);
-        var (ok, body) = await Send(HttpMethod.Post, "/api/profiles",
+        if (probe.Profiles is null) return probe;
+        var (ok, status, body) = await Send(HttpMethod.Post, "/profiles",
             ShardBrowserRules.CreateProfileJson(station, proxy));
-        if (!ok) return new ShardResult(false, $"ShardBrowser từ chối tạo hồ sơ {name}: {Trim(body)}");
+        if (!ok) return new ShardResult(false, $"ShardBrowser từ chối tạo hồ sơ {name}: {HttpErr(status, body)}");
         var created = ShardBrowserRules.ParseProfiles("[" + body + "]").FirstOrDefault()
             ?? new ShardProfile(name, name, proxy, false, null);
         return new ShardResult(true, $"Đã tạo hồ sơ {name}. {ShardBrowserRules.ProxyWarning(proxy)}", created);
@@ -103,13 +136,13 @@ public sealed class ShardBrowserClient(HttpMessageHandler? handler = null, strin
     {
         var ensured = await EnsureProfileAsync(station, proxy);
         if (!ensured.Ok || ensured.Profile is null) return ensured;
-        var (ok, body) = await Send(HttpMethod.Post,
-            $"/api/profiles/{Uri.EscapeDataString(ensured.Profile.Id)}/start",
-            JsonSerializer.Serialize(new { url = "https://muse.ai" }));
+        var (ok, status, body) = await Send(HttpMethod.Post,
+            $"/profiles/{Uri.EscapeDataString(ensured.Profile.Id)}/start?cdp=true&headless=false", "{}");
+        var cdp = ShardBrowserRules.ParseProfiles("[" + body + "]").FirstOrDefault()?.CdpUrl;
         return ok
-            ? new ShardResult(true, $"Đã mở hồ sơ {ensured.Profile.Name} (muse.ai). Đăng nhập đúng mail trạm nếu chưa có phiên.",
-                ensured.Profile with { Running = true })
-            : new ShardResult(false, $"Không mở được hồ sơ {ensured.Profile.Name}: {Trim(body)}");
+            ? new ShardResult(true, $"Đã mở hồ sơ {ensured.Profile.Name}. Đăng nhập đúng mail trạm nếu chưa có phiên.",
+                ensured.Profile with { Running = true, CdpUrl = cdp ?? ensured.Profile.CdpUrl })
+            : new ShardResult(false, $"Không mở được hồ sơ {ensured.Profile.Name}: {HttpErr(status, body)}");
     }
 
     public async Task<ShardResult> StopAsync(string station)
@@ -117,12 +150,12 @@ public sealed class ShardBrowserClient(HttpMessageHandler? handler = null, strin
         var probe = await ProbeAsync();
         if (!probe.Ok) return probe;
         var name = ShardBrowserRules.ProfileName(station);
-        var found = probe.Profiles!.FirstOrDefault(p => p.Name == name);
+        var found = probe.Profiles?.FirstOrDefault(p => ShardBrowserRules.MatchesStation(p.Name, station));
         if (found is null) return new ShardResult(false, $"Chưa có hồ sơ {name} để dừng.");
-        var (ok, body) = await Send(HttpMethod.Post,
-            $"/api/profiles/{Uri.EscapeDataString(found.Id)}/stop");
+        var (ok, status, body) = await Send(HttpMethod.Post,
+            $"/profiles/{Uri.EscapeDataString(found.Id)}/stop");
         return ok ? new ShardResult(true, $"Đã dừng hồ sơ {name}; cookie giữ nguyên trong hồ sơ.", found with { Running = false })
-                  : new ShardResult(false, $"Không dừng được hồ sơ {name}: {Trim(body)}");
+                  : new ShardResult(false, $"Không dừng được hồ sơ {name}: {HttpErr(status, body)}");
     }
 
     private static string Trim(string s) => s.Length <= 200 ? s : s[..200];

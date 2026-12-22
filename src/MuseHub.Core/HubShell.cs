@@ -1,5 +1,6 @@
 // Logic vỏ 1.0.0 mới: trang, bảng trạm, hàng đợi Xưởng, bộ truyện, kho khóa,
 // Archify, Harness. Mỗi hàm ở đây đều được vỏ hoặc test gọi; không số mẫu.
+using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -19,9 +20,16 @@ public static class HubPages
     public static bool IsValid(string? id) => All.Any(p => p.Id == id);
 }
 
-public sealed class StationRow
+public sealed class StationRow : INotifyPropertyChanged
 {
-    public bool Selected { get; set; }
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private bool _selected;
+    public bool Selected
+    {
+        get => _selected;
+        set { if (_selected == value) return; _selected = value;
+              PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Selected))); }
+    }
     public string Station { get; set; } = "";
     public string Mail { get; set; } = "";
     public string Profile { get; set; } = "chưa kiểm";
@@ -34,6 +42,8 @@ public sealed class StationRow
     public string EnabledLabel => Enabled ? "Bật" : "Tắt";
     public string Channel { get; set; } = "chưa kiểm";
     public string Network => MuseNetwork.StatusOf(Station);
+    public string NetworkRole => MuseNetwork.RoleOf(Station);
+    public string NetworkReceipt => MuseNetwork.ReceiptOf(Station);
     public string LastResult { get; set; } = "";
     public static StationRow From(string station) => new()
     {
@@ -218,7 +228,7 @@ public static class HarnessGate
             open ? "cổng mở thật" : "cổng đóng/chưa kiểm tại máy này");
         return new[]
         {
-            new HarnessItem("Phiên bản Hub", version == "1.0.3" ? "ĐẠT" : "LỖI", version),
+            new HarnessItem("Phiên bản Hub", version == Updater.CurrentVersion ? "ĐẠT" : "LỖI", version),
             new HarnessItem("11 trang điều hướng", HubPages.All.Length == 11 ? "ĐẠT" : "LỖI", "11 mục cột trái"),
             new HarnessItem("ShardBrowser cookie trạm", shardOk ? "ĐẠT" : "CẢNH BÁO",
                 shardOk ? "API cục bộ trả lời" : "chưa cài/chưa chạy, ghi rõ chưa kiểm"),
@@ -244,15 +254,46 @@ public static class BeeBudget
 
 // Muse Network: Muse↔Muse trực tiếp. Trạng thái ghi tại máy, cập nhật khi
 // trạm xác nhận ghép nối; Hub không giữ cookie/token của kênh này.
+public sealed record NetworkStation(string Station, string Role, string Receipt);
 public static class MuseNetwork
 {
-    public static readonly Dictionary<string,string> Connected = new()
+    // 5 trạm đã nối Muse Network với Quản gia sáng 22/12/2026 (verified).
+    // Hub không gọi thẳng Muse Network: Quản gia là cầu chuyển qua 8765.
+    public static readonly NetworkStation[] Stations =
     {
-        ["Beacon"] = "đã nối Muse Network 22/12/2026 · điểm danh đã gửi 09:19, chờ biên nhận",
+        new("Beacon", "trạm dịch chính, dự phòng tải", "điểm danh 09:20 22/12/2026"),
+        new("Ember", "trạm phụ chịu điều phối, ghế tải cố định", "nạp trạm phụ 09:34 22/12/2026"),
+        new("Milo", "ghế ký kiểm chứng chính", "nạp điều phối 22/12/2026"),
+        new("TTS", "ghế điều phối/checkpoint App Sổ-TTVH", "giữ ghế điều phối/checkpoint 22/12/2026"),
+        new("Rocky", "trạm dự phòng hạ tầng, báo cáo về Quản gia", "CLAIM/nộp sổ việc treo 10:11-10:14 22/12/2026"),
     };
+    public static readonly Dictionary<string,string> Connected =
+        Stations.ToDictionary(s => s.Station,
+            s => $"đã nối Muse Network · {s.Role} · {s.Receipt}");
     public static string StatusOf(string station) =>
         Connected.TryGetValue(station, out var v) ? v : "chưa nối Muse Network";
+    public static string RoleOf(string station) =>
+        Stations.FirstOrDefault(s => s.Station == station)?.Role ?? "chưa nối Muse Network";
+    public static string ReceiptOf(string station) =>
+        Stations.FirstOrDefault(s => s.Station == station)?.Receipt ?? "chưa có biên nhận";
     public static string Summary() => $"Muse Network: {Connected.Count} trạm đã nối ({string.Join(", ", Connected.Keys)})";
+}
+
+/// <summary>Nhãn nguồn tin sảnh: Muse Network qua Quan / Tailscale 8765 / tại máy.</summary>
+public static class HallSources
+{
+    public static string Label(string? source) => (source ?? "").Trim().ToLowerInvariant() switch
+    {
+        "muse-network" => "Muse Network qua Quan",
+        "tailscale" => "Tailscale 8765",
+        _ => "tại máy",
+    };
+    public static string Format(string sender, string? target, string text, string? source, string? kind = null)
+    {
+        var flag = kind == "cho-quan-chuyen" ? " · chờ Quan chuyển" : "";
+        var dest = string.IsNullOrWhiteSpace(target) ? "" : $" → {target}";
+        return $"[{sender}{dest} · {Label(source)}{flag}] {text}";
+    }
 }
 
 public sealed class TaskItem
@@ -272,6 +313,8 @@ public static class TaskBoard
     {
         new() { Project = "Mạng trạm", Title = "Nạp vai trò điều phối Quản gia", Station = "Beacon",
             State = "đạt", Deadline = "22/12/2026", Receipt = "Biên nhận 09:24 22/12/2026", Verdict = "Quản gia nghiệm thu đạt" },
+        new() { Project = "Mạng trạm", Title = "Bổ sung việc đang làm dở + biên nhận nạp trạm phụ chịu điều phối", Station = "Ember",
+            State = "chờ CLAIM", Deadline = "22/12/2026", Receipt = "Đã nối Muse Network 09:32 22/12/2026, chưa khép nạp trạm phụ" },
         new() { Project = "Muse Hub", Title = "Hub tự cập nhật + Hermes 8642 trả lời + thư viện 2 chiều", Station = "Local",
             State = "chờ CLAIM", Deadline = "22/12/2026" },
     };
@@ -291,5 +334,76 @@ public static class TaskBoard
         };
         if (t.State == "đạt" && t.Verdict.Length == 0) t.Verdict = "Quản gia nghiệm thu đạt " + DateTime.Now.ToString("HH:mm dd/MM/yyyy");
         return true;
+    }
+}
+
+/// <summary>Bảng Điều phối lưu bền tại máy (dieu-phoi.json): lần đầu mới
+/// seed, ghi nguyên tử .tmp rồi thay; CLAIM/biên nhận qua kênh 8765 và
+/// giao diện dùng chung một store nên không lệch trạng thái.</summary>
+public sealed class TaskStore(string file)
+{
+    private readonly object _lock = new();
+    public List<TaskItem> Load()
+    {
+        lock (_lock)
+        {
+            try
+            {
+                if (File.Exists(file))
+                    return JsonSerializer.Deserialize<List<TaskItem>>(File.ReadAllText(file)) ?? TaskBoard.Seed();
+            }
+            catch { return TaskBoard.Seed(); }
+            var seed = TaskBoard.Seed();
+            SaveLocked(seed);
+            return seed;
+        }
+    }
+    public void Save(IEnumerable<TaskItem> tasks)
+    {
+        lock (_lock) SaveLocked(tasks.ToList());
+    }
+    private void SaveLocked(List<TaskItem> tasks)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var tmp = file + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(tasks,
+            new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(tmp, file, overwrite: true);
+    }
+    /// <summary>Khóa chung/Quan thấy tất cả; khóa riêng trạm chỉ việc của trạm đó.</summary>
+    public List<TaskItem> VisibleFor(string? station)
+    {
+        var all = Load();
+        if (string.IsNullOrWhiteSpace(station) || station == "Quan") return all;
+        return all.Where(t => t.Station == station).ToList();
+    }
+    public (TaskItem? Task, string? Error) Claim(string id, string station)
+        => Transition(id, station, "chờ CLAIM", "đang làm", null);
+    public (TaskItem? Task, string? Error) Receipt(string id, string station, string receipt)
+    {
+        if (string.IsNullOrWhiteSpace(receipt)) return (null, "thiếu nội dung biên nhận");
+        return Transition(id, station, "đang làm", "nộp nghiệm thu", receipt.Trim());
+    }
+    private (TaskItem? Task, string? Error) Transition(
+        string id, string station, string from, string to, string? receipt)
+    {
+        lock (_lock)
+        {
+            List<TaskItem> all;
+            try { all = File.Exists(file)
+                ? JsonSerializer.Deserialize<List<TaskItem>>(File.ReadAllText(file)) ?? TaskBoard.Seed()
+                : TaskBoard.Seed(); }
+            catch { all = TaskBoard.Seed(); }
+            var t = all.FirstOrDefault(x => x.Id == (id ?? "").Trim());
+            if (t is null) return (null, "không thấy nhiệm vụ " + id);
+            if (t.Station != station)
+                return (null, $"nhiệm vụ gán cho {t.Station}, {station} không CLAIM/nộp thay được");
+            if (t.State != from)
+                return (null, $"nhiệm vụ đang ở trạng thái «{t.State}», cần «{from}»");
+            t.State = to;
+            if (receipt is not null) t.Receipt = receipt;
+            SaveLocked(all);
+            return (t, null);
+        }
     }
 }

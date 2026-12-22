@@ -21,7 +21,8 @@ public partial class MainWindow : Window
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MuseHub"));
     private readonly ObservableCollection<StationRow> _rows = new();
     private readonly ObservableCollection<QueueJob> _jobs = new();
-    private readonly ObservableCollection<TaskItem> _tasks = new(TaskBoard.Seed());
+    private readonly ObservableCollection<TaskItem> _tasks = new();
+    private readonly TaskStore _taskStore;
     private readonly ObservableCollection<SeriesItem> _series = new();
     private readonly ShardBrowserClient _shard = new();
     private readonly TailscaleHallStore _hallStore = new();
@@ -31,6 +32,7 @@ public partial class MainWindow : Window
     private string _channelToken = "";
     private readonly PairingGate _pairing = new();
     private bool _shardOk, _hermesOpen, _n8nOpen;
+    private string _portCheckNote = "";
     private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(15) };
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(30) };
 
@@ -38,6 +40,10 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Directory.CreateDirectory(_paths.DataDir);
+        var shardTokenFile = Path.Combine(_paths.DataDir, "shardbrowser-token.txt");
+        if (File.Exists(shardTokenFile)) _shard.SetToken(File.ReadAllText(shardTokenFile));
+        _taskStore = new TaskStore(Path.Combine(_paths.DataDir, "dieu-phoi.json"));
+        foreach (var t in _taskStore.Load()) _tasks.Add(t);
         Stations.SetCustom(CustomStationStore.Load(_paths.CustomStationsFile));
         _registry = StationTailnetRegistry.LoadOrCreate(_paths.DataDir,
             Stations.All.Select(s => s.Name));
@@ -55,7 +61,7 @@ public partial class MainWindow : Window
         ArchifyList.ItemsSource = ArchifyMap.Links.Select(l => $"{l.From} → {l.To}").ToList();
         RefreshKeys(); RefreshQueueStatus();
         foreach (var m in new ChatStore(_paths.HallFile).Load())
-            HallList.Items.Add($"[{m.Sender}] {m.Text}");
+            HallList.Items.Add(HallSources.Format(m.Sender, null, m.Text, m.Source, m.Kind));
         StartChannel();
         _updateTimer.Tick += async (_, _) => await CheckUpdateAsync(silent: true);
         _statusTimer.Tick += async (_, _) => await RefreshStatusAsync();
@@ -106,14 +112,14 @@ public partial class MainWindow : Window
             foreach (var row in _rows)
             {
                 var p = probe.Profiles.FirstOrDefault(x =>
-                    x.Name == ShardBrowserRules.ProfileName(row.Station));
+                    ShardBrowserRules.MatchesStation(x.Name, row.Station));
                 row.Session = p is null ? "chưa có hồ sơ" : p.Running ? "đang mở" : "có hồ sơ, chưa mở";
             }
         var presence = _registry.DescribePresence();
         foreach (var row in _rows)
             row.Channel = _registry.IsOnline(row.Station) ? "đang chạm kênh" : "chưa chạm kênh";
         OverviewGrid.Items.Refresh(); AccountGrid.Items.Refresh(); NetworkGrid.Items.Refresh();
-        NetworkStatus.Text = MuseNetwork.Summary() + " · " + MuseNetwork.StatusOf("Beacon");
+        NetworkStatus.Text = MuseNetwork.Summary() + " · cầu chuyển: Quản gia qua kênh 8765";
         RailNetwork.Content = MuseNetwork.Summary();
         var withProfile = _rows.Count(r => r.Session != "chưa kiểm" && r.Session != "chưa có hồ sơ");
         NavStationSummary.Text = _shardOk
@@ -123,7 +129,8 @@ public partial class MainWindow : Window
             $"Kênh Tailnet: {(_server?.Running == true ? $"mở tại {_server.BindIp}:8765" : "chưa mở")} · " +
             $"{AiLocalLauncher.StatusLine(_hermesOpen, _n8nOpen)} · ShardBrowser: {probe.Message}";
         AiLocalStatus.Text = AiLocalLauncher.StatusLine(_hermesOpen, _n8nOpen) +
-            " · AI Local chạm kênh 8765 bằng khóa riêng trạm Local.";
+            " · AI Local chạm kênh 8765 bằng khóa riêng trạm Local." +
+            (_portCheckNote.Length > 0 ? "\n" + _portCheckNote : "");
         ShardStatus.Text = "ShardBrowser: " + probe.Message;
         RailStations.Content = $"Trạm: {_rows.Count} · {presence}";
         RailTailnet.Content = _server?.Running == true
@@ -145,7 +152,9 @@ public partial class MainWindow : Window
             var bind = TailscaleHall.ChooseBindIp(LocalIps());
             _server = new TailscaleHallServer(_hallStore, _channelToken, OnChannelMessage, _registry,
                 new LibraryGate(() => LibraryRoot, _hallStore), _pairing,
-                st => Dispatcher.Invoke(() => Log($"Trạm {st} xin ghép vào Hub qua Tailnet. Vào Kho khóa bấm Duyệt ghép trạm đang chờ.")));
+                st => Dispatcher.Invoke(() => Log($"Trạm {st} xin ghép vào Hub qua Tailnet. Vào Kho khóa bấm Duyệt ghép trạm đang chờ.")),
+                _taskStore,
+                (t, kind) => Dispatcher.Invoke(() => { ReloadTasks(); Log($"{kind} [{t.Id}] {t.Station}: {t.Title} → {t.State}."); }));
             _server.Start(bind);
             Log(TailscaleHall.Describe(bind.ToString(), true));
         }
@@ -153,7 +162,10 @@ public partial class MainWindow : Window
     }
     private void OnChannelMessage(TailMessage m)
     {
-        Dispatcher.Invoke(() => HallList.Items.Add($"[{m.Sender} → {m.Target}] {m.Text}"));
+        // Lưu bền sảnh kèm nguồn (muse-network/tailscale) để mở lại còn thấy.
+        new ChatStore(_paths.HallFile).Append(m.Sender, m.Text, m.Kind, m.Source);
+        Dispatcher.Invoke(() => HallList.Items.Add(
+            HallSources.Format(m.Sender, m.Target, m.Text, m.Source, m.Kind)));
         // Tin Cậu/điện thoại qua Tailscale @trạm: cầu sang khung ShardBrowser.
         // Tin trạm/biên nhận thư viện không cầu lại, tránh vòng lặp.
         if (m.Sender is "Điện thoại" or "Cậu")
@@ -166,8 +178,8 @@ public partial class MainWindow : Window
     }
     private void OnBridgeReply(TailMessage m) => Dispatcher.Invoke(() =>
     {
-        HallList.Items.Add($"[{m.Sender} → {m.Target}] {m.Text}");
-        new ChatStore(_paths.HallFile).Append(m.Sender, m.Text, "tram");
+        HallList.Items.Add(HallSources.Format(m.Sender, m.Target, m.Text, m.Source, m.Kind));
+        new ChatStore(_paths.HallFile).Append(m.Sender, m.Text, "tram", m.Source);
     });
     private async Task DispatchBridgeAsync(string sender, List<string> targets, string draft)
     {
@@ -211,6 +223,12 @@ public partial class MainWindow : Window
         { HallInput.Text = chip + HallInput.Text; HallInput.Focus(); }
     }
     private async void SendHall_Click(object sender, RoutedEventArgs e) => await SendHall(HallInput.Text);
+    private async void HallInput_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter &&
+            (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift) == 0)
+        { e.Handled = true; await SendHall(HallInput.Text); }
+    }
     private async void RollCall_Click(object sender, RoutedEventArgs e) =>
         await SendHall("@tatca alo, trạm điểm danh qua kênh chung Hub.");
     private async Task SendHall(string text)
@@ -223,18 +241,44 @@ public partial class MainWindow : Window
         }
         var targets = plan.Targets.Where(t =>
             _rows.FirstOrDefault(r => r.Station == t)?.Enabled != false).ToList();
-        var (msg, added) = _hallStore.Add("Quan", string.Join(",", targets), plan.Draft,
-            clientId: Guid.NewGuid().ToString("N"));
+        var (msg, added) = _hallStore.Add("Cậu", string.Join(",", targets), plan.Draft,
+            "cho-quan-chuyen", "local", Guid.NewGuid().ToString("N"));
         var touched = targets.Count(t => _registry.IsOnline(t));
-        HallList.Items.Add($"[Quan → {string.Join(",", targets)}] {plan.Draft}");
-        new ChatStore(_paths.HallFile).Append("Quan", text, "sanh");
+        HallList.Items.Add(HallSources.Format("Cậu", string.Join(",", targets), plan.Draft, "local", "cho-quan-chuyen"));
+        new ChatStore(_paths.HallFile).Append("Cậu", text, "cho-quan-chuyen", "local");
         HallStatus.Text = added
-            ? $"Đã ghi sảnh + kênh 8765. Trạm đang chạm kênh {touched}/{targets.Count}; " +
+            ? $"Đã hiện trong sảnh, chờ Quan chuyển qua Muse Network. Trạm đang chạm kênh {touched}/{targets.Count}; " +
               $"chưa chạm: {string.Join(", ", targets.Where(t => !_registry.IsOnline(t)))}. " +
               "Đang cầu sang khung ShardBrowser từng trạm…"
             : "Tin trùng, bỏ qua.";
         HallInput.Clear(); ShowPage("sanh");
-        if (added) await DispatchBridgeAsync("Quan", targets, plan.Draft);
+        if (added) await DispatchBridgeAsync("Cậu", targets, plan.Draft);
+    }
+    // Lệnh Muse Network: ghi sảnh cờ chờ Quan chuyển; Quản gia đọc qua
+    // 8765 (khóa Quan thấy tất cả) rồi phát qua Muse Network, biên nhận
+    // trạm quay về sảnh bằng relay source=muse-network.
+    private void SendViaQuan_Click(object sender, RoutedEventArgs e)
+    {
+        var plan = HallQueue.PlanSend(NetworkCommandInput.Text);
+        if (!plan.CanDispatch)
+        {
+            NetworkCommandStatus.Text = "Thiếu đích @trạm/@tatca hoặc thiếu nội dung lệnh.";
+            return;
+        }
+        foreach (var target in plan.Targets)
+        {
+            var (msg, added) = _hallStore.Add("Cậu", target, plan.Draft,
+                "cho-quan-chuyen", "local", Guid.NewGuid().ToString("N"));
+            if (!added) continue;
+            new ChatStore(_paths.HallFile).Append("Cậu", $"@{target} {plan.Draft}",
+                "cho-quan-chuyen", "local");
+            HallList.Items.Add(HallSources.Format("Cậu", target, plan.Draft,
+                "local", "cho-quan-chuyen"));
+        }
+        NetworkCommandStatus.Text =
+            $"Đã ghi sảnh chờ Quan chuyển tới {string.Join(", ", plan.Targets)} qua Muse Network.";
+        NetworkCommandInput.Clear();
+        ShowPage("sanh");
     }
     private void ClearHall_Click(object sender, RoutedEventArgs e)
     {
@@ -249,6 +293,16 @@ public partial class MainWindow : Window
     private void FilterAccounts_Click(object sender, RoutedEventArgs e) =>
         AccountGrid.ItemsSource = StationTable.Filter(_rows, AccountSearch.Text, null).ToList();
     private async void ShardProbe_Click(object sender, RoutedEventArgs e) => await RefreshStatusAsync();
+    private async void SaveShardToken_Click(object sender, RoutedEventArgs e)
+    {
+        var t = ShardTokenBox.Password.Trim();
+        if (t.Length == 0) { Log("Ô token ShardBrowser đang trống."); return; }
+        var f = Path.Combine(_paths.DataDir, "shardbrowser-token.txt");
+        File.WriteAllText(f, t);
+        _shard.SetToken(t); ShardTokenBox.Clear();
+        Log("Đã lưu token ShardBrowser tại máy, đang kiểm tra lại…");
+        await RefreshStatusAsync();
+    }
     private async void OpenProfile_Click(object sender, RoutedEventArgs e)
     {
         var sel = SelectedRows();
@@ -408,16 +462,88 @@ public partial class MainWindow : Window
     // ---- AI Local: ghế thật tại máy văn phòng ----
     private static void RunCmd(string command) => Process.Start(new ProcessStartInfo("cmd.exe",
         "/c " + command) { UseShellExecute = true });
-    private void StartAiLocal_Click(object sender, RoutedEventArgs e)
+    // Lệnh Hermes/n8n là PowerShell: chạy powershell.exe, thu kết quả hiện rõ.
+    // 1.1.0 chạy qua cmd.exe nên hỏng im lặng, cổng 8642 không bao giờ mở.
+    private static async Task<string> RunPowerShellAsync(string command)
     {
-        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        AiLocalLauncher.EnsureHermesEnv(profile, Settings.HermesApiKey);
-        AiLocalLauncher.EnsureFiles(_paths.DataDir);
-        RunCmd(AiLocalLauncher.HermesStartCommand());
-        RunCmd(AiLocalLauncher.N8nStartCommand());
-        Log("Đã bật Hermes/n8n; bấm Kiểm cổng sau vài giây. Khóa Hermes chỉ tại máy.");
+        var psi = new ProcessStartInfo("powershell.exe",
+            "-NoProfile -ExecutionPolicy Bypass -Command \"" + command.Replace("\"", "\\\"") + "\"")
+        { UseShellExecute = false, RedirectStandardOutput = true,
+          RedirectStandardError = true, CreateNoWindow = true };
+        using var p = Process.Start(psi)!;
+        var outTask = p.StandardOutput.ReadToEndAsync();
+        var errTask = p.StandardError.ReadToEndAsync();
+        await p.WaitForExitAsync();
+        var text = ((await outTask) + "\n" + (await errTask)).Trim();
+        return text.Length > 0 ? text : $"(PowerShell thoát mã {p.ExitCode}, không có dòng kết quả)";
     }
-    private async void CheckAiLocal_Click(object sender, RoutedEventArgs e) => await RefreshStatusAsync();
+    private void AiLocalNote(string text)
+    {
+        LocalList.Items.Add(text);
+        LocalList.ScrollIntoView(LocalList.Items[^1]);
+        Log(text);
+    }
+    private async Task<bool> CheckPortsAsync(string prefix)
+    {
+        _hermesOpen = await PortChecker.IsOpenAsync("127.0.0.1", AiLocalLauncher.HermesPort);
+        _n8nOpen = await PortChecker.IsOpenAsync("127.0.0.1", AiLocalLauncher.N8nPort);
+        _portCheckNote = AiLocalLauncher.DescribeCheck(_hermesOpen, _n8nOpen, DateTime.Now);
+        AiLocalStatus.Text = AiLocalLauncher.StatusLine(_hermesOpen, _n8nOpen) +
+            " · AI Local chạm kênh 8765 bằng khóa riêng trạm Local.\n" + _portCheckNote;
+        RailAiLocal.Content = AiLocalLauncher.StatusLine(_hermesOpen, _n8nOpen);
+        AiLocalNote(prefix + _portCheckNote);
+        return _hermesOpen;
+    }
+    private async void StartAiLocal_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            AiLocalStatus.Text = "Đang bật Hermes/n8n: ghi .env Hermes (2 đường) + khởi động lại gateway…";
+            AiLocalNote("[AI Local] Đang bật Hermes/n8n lúc " + DateTime.Now.ToString("HH:mm:ss") + "…");
+            var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var settings = Settings;
+            var key = AiLocalLauncher.EnsureHermesEnv(profile, settings.HermesApiKey);
+            settings.HermesApiKey = key;
+            settings.Save(_paths.SettingsFile);
+            AiLocalLauncher.EnsureFiles(_paths.DataDir);
+            AiLocalNote("[AI Local] Đã ghi API_SERVER_* vào %LOCALAPPDATA%\\hermes\\.env và " +
+                "%USERPROFILE%\\.hermes\\.env (sao lưu .bak trước sửa), khóa đồng bộ settings Hub tại máy.");
+            var hermesOut = await RunPowerShellAsync(AiLocalLauncher.HermesRestartCommand());
+            AiLocalNote("[AI Local] Hermes: " + hermesOut.Replace("\r", " ").Replace("\n", " · "));
+            if (hermesOut.Contains("HERMES_NOT_FOUND"))
+            {
+                AiLocalNote("[AI Local] Không thấy lệnh hermes trong PATH — mở Hermes một lần tại máy rồi bấm Bật lại.");
+                await CheckPortsAsync("[AI Local] ");
+                return;
+            }
+            var n8nOut = await RunPowerShellAsync(AiLocalLauncher.N8nStartCommand());
+            AiLocalNote("[AI Local] n8n: " + n8nOut.Replace("\r", " ").Replace("\n", " · "));
+            for (var waited = 0; waited <= AiLocalLauncher.WaitSeconds; waited += AiLocalLauncher.PollSeconds)
+            {
+                if (await CheckPortsAsync($"[AI Local] Sau {waited} giây: ")) break;
+                if (waited < AiLocalLauncher.WaitSeconds)
+                {
+                    AiLocalStatus.Text = $"Đang chờ Hermes mở cổng 8642… đã chờ {waited} giây (tối đa 60).";
+                    await Task.Delay(TimeSpan.FromSeconds(AiLocalLauncher.PollSeconds));
+                }
+            }
+            if (!_hermesOpen)
+                AiLocalNote("[AI Local] Hermes vẫn ĐÓNG sau 60 giây: gateway chưa nhận .env hoặc hermes lỗi. " +
+                    "Chụp trang AI Local này gửi Quản gia, đừng bấm Bật dồn dập.");
+            _ = RefreshStatusAsync();
+        }
+        catch (Exception ex) { AiLocalNote("[AI Local] Bật Hermes/n8n lỗi: " + ex.Message); }
+    }
+    private async void CheckAiLocal_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            AiLocalStatus.Text = "Đang kiểm cổng Hermes 8642 / n8n 5678…";
+            await CheckPortsAsync("[AI Local] ");
+            _ = RefreshStatusAsync();
+        }
+        catch (Exception ex) { AiLocalNote("[AI Local] Kiểm cổng lỗi: " + ex.Message); }
+    }
     private void EnableMonitor_Click(object sender, RoutedEventArgs e)
     {
         var script = AiLocalLauncher.EnsureFiles(_paths.DataDir);
@@ -558,21 +684,29 @@ public partial class MainWindow : Window
         Log("Đã mở muse.ai: Thêm kết nối → Sao chép liên kết → mở bằng hồ sơ trạm đích.");
     }
 
+    private void ReloadTasks()
+    {
+        _tasks.Clear();
+        foreach (var t in _taskStore.Load()) _tasks.Add(t);
+        TaskGrid.Items.Refresh(); TaskSummary.Text = TaskBoard.Summary(_tasks);
+    }
     private void RefreshTasks_Click(object sender, RoutedEventArgs e)
-    { TaskGrid.Items.Refresh(); TaskSummary.Text = TaskBoard.Summary(_tasks); Log("Đã làm mới bảng điều phối."); }
+    { ReloadTasks(); Log("Đã đọc lại bảng điều phối từ dieu-phoi.json tại máy."); }
     private void AddTask_Click(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(NewTaskTitle.Text)) { Log("Nhập tên nhiệm vụ trước."); return; }
         _tasks.Add(new TaskItem { Project = "Việc nhà", Title = NewTaskTitle.Text.Trim(),
             Station = string.IsNullOrWhiteSpace(NewTaskStation.Text) ? "chưa gán" : NewTaskStation.Text.Trim(),
             State = "chờ CLAIM", Deadline = DateTime.Now.ToString("dd/MM/yyyy") });
+        _taskStore.Save(_tasks);
         NewTaskTitle.Text = ""; TaskSummary.Text = TaskBoard.Summary(_tasks);
         Log("Đã thêm nhiệm vụ vào bảng điều phối, chờ trạm CLAIM.");
     }
     private void AdvanceTask_Click(object sender, RoutedEventArgs e)
     {
         if (TaskGrid.SelectedItem is not TaskItem t) { Log("Chọn một nhiệm vụ trong bảng trước."); return; }
-        TaskBoard.Advance(t); TaskGrid.Items.Refresh(); TaskSummary.Text = TaskBoard.Summary(_tasks);
+        TaskBoard.Advance(t); _taskStore.Save(_tasks);
+        TaskGrid.Items.Refresh(); TaskSummary.Text = TaskBoard.Summary(_tasks);
         Log($"Nhiệm vụ «{t.Title}» → {t.State}.");
     }
 }

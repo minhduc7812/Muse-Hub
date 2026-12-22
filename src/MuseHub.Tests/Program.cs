@@ -58,7 +58,7 @@ var (m1, a1) = store.Add("Quan", "Milo", "alo", clientId: "c1");
 var (_, a2) = store.Add("Quan", "Milo", "alo", clientId: "c1");
 Check("kênh chống trùng clientId", a1 && !a2 && store.Count == 1);
 var tmp = Directory.CreateTempSubdirectory("hub-test").FullName;
-var registry = StationTailnetRegistry.LoadOrCreate(tmp, new[] { "Quan", "Milo", "Local" });
+var registry = StationTailnetRegistry.LoadOrCreate(tmp, new[] { "Quan", "Milo", "Local", "Ember" });
 Check("khóa kênh riêng từng trạm", registry.AllTokensDistinct
     && registry.ForStation("Local") is not null);
 Check("giả danh bị chặn theo khóa",
@@ -88,7 +88,7 @@ Check("archify đủ mạch", ArchifyMap.Links.Length == 8
     && ArchifyMap.Links.All(l => HubPages.IsValid(l.Page)));
 Check("harness verdict dừng khi lỗi", HarnessGate.Verdict(new[]
     { new HarnessItem("x", "LỖI", "") }) == "DỪNG");
-Check("harness chạy thật theo cổng", HarnessGate.Run(false, true, false, true, "1.0.5")
+Check("harness chạy thật theo cổng", HarnessGate.Run(false, true, false, true, "1.1.0")
     .Any(i => i.Name.Contains("ShardBrowser") && i.State == "CẢNH BÁO"));
 Check("bee 0 ngân sách không gọi mô hình", !BeeBudget.CanCallModel(0, 0));
 Check("bee chạm trần dừng", BeeBudget.Describe(5, 5).Contains("tự dừng"));
@@ -96,12 +96,29 @@ Check("bee chạm trần dừng", BeeBudget.Describe(5, 5).Contains("tự dừng
 // AI Local + cập nhật tái dùng
 Check("cổng Hermes/n8n", AiLocalLauncher.HermesPort == 8642 && AiLocalLauncher.N8nPort == 5678);
 Check("status line cổng", AiLocalLauncher.StatusLine(true, false).Contains("8642"));
+Check("kiểm cổng hiện giờ + hướng dẫn khi đóng",
+    AiLocalLauncher.DescribeCheck(false, true, new DateTime(2026, 12, 22, 11, 19, 36))
+        .Contains("11:19:36") && AiLocalLauncher.DescribeCheck(false, true, DateTime.Now).Contains("Bật Hermes/n8n")
+    && AiLocalLauncher.DescribeCheck(true, true, DateTime.Now).Contains("Chat @local dùng được"));
+Check("restart hermes qua gateway stop + mốc kết quả",
+    AiLocalLauncher.HermesRestartCommand().Contains("gateway stop")
+    && AiLocalLauncher.HermesRestartCommand().Contains("HERMES_RESTART_SENT")
+    && AiLocalLauncher.HermesRestartCommand().Contains("HERMES_NOT_FOUND")
+    && AiLocalLauncher.N8nStartCommand().Contains("N8N_START_SENT"));
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
-Check("version 1.0.5", Updater.CurrentVersion == "1.0.5" && Updater.AutoCheckIntervalMinutes == 15);
-Check("bang dieu phoi", TaskBoard.Seed().Count == 2 && TaskBoard.Summary(TaskBoard.Seed()).Contains("đạt 1"));
-Check("so version", Updater.IsNewer("1.0.6") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.0.5"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.0.6") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("version 1.1.1", Updater.CurrentVersion == "1.1.1" && Updater.AutoCheckIntervalMinutes == 15);
+Check("bang dieu phoi", TaskBoard.Seed().Count == 3 && TaskBoard.Summary(TaskBoard.Seed()).Contains("đạt 1")
+    && TaskBoard.Seed().Any(t => t.Station == "Ember" && t.State == "chờ CLAIM"));
+Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
+    && MuseNetwork.Summary().Contains("5 trạm")
+    && MuseNetwork.ReceiptOf("Beacon").Contains("09:20")
+    && MuseNetwork.ReceiptOf("Ember").Contains("09:34")
+    && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
+    && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
+    && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
+Check("so version", Updater.IsNewer("1.1.2") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.1"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.2") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 var sha = Updater.Sha256Hex(Encoding.UTF8.GetBytes("hub"));
 Check("verify sha", Updater.VerifySha256(Encoding.UTF8.GetBytes("hub"), sha)
     && !Updater.VerifySha256(Encoding.UTF8.GetBytes("khac"), sha));
@@ -203,6 +220,105 @@ var pairAgain = TailscaleHallServer.RouteRequest(libHall, "khoa-chung", "POST", 
     new Dictionary<string, string>(), "{\"nonce\":\"" + nonce + "\"}", null, registry, gate, pairing);
 Check("khóa ghép chỉ nhận 1 lần", pairAgain.Status.StartsWith("404"));
 
+// Bảng Điều phối thật: lưu bền, CLAIM/biên nhận đúng trạm, /tasks khóa riêng
+var taskFile = Path.Combine(tmp, "dieu-phoi.json");
+var taskStore = new TaskStore(taskFile);
+var seeded = taskStore.Load();
+Check("dieu phoi seed lan dau + luu ben", seeded.Count == 3 && File.Exists(taskFile)
+    && new TaskStore(taskFile).Load().Count == 3);
+var emberTask = seeded.First(t => t.Station == "Ember");
+Check("claim sai tram bi chan", taskStore.Claim(emberTask.Id, "Milo").Task is null);
+Check("claim dung tram", taskStore.Claim(emberTask.Id, "Ember").Task?.State == "đang làm"
+    && new TaskStore(taskFile).Load().First(t => t.Id == emberTask.Id).State == "đang làm");
+Check("claim lai sai trang thai bi chan", taskStore.Claim(emberTask.Id, "Ember").Task is null);
+Check("bien nhan nop nghiem thu", taskStore.Receipt(emberTask.Id, "Ember", "việc dở: Điểu Nhân lô 4").Task?.State == "nộp nghiệm thu");
+var emberToken = registry.ForStation("Ember")!.Token;
+var tasksBad = TailscaleHallServer.RouteRequest(libHall, "khoa-chung", "GET", "/tasks",
+    new Dictionary<string, string> { ["X-Hub-Token"] = "khoa-sai" }, "", null, registry, gate, null, null, taskStore);
+Check("8765 tasks khoa sai 401", tasksBad.Status.StartsWith("401"));
+var tasksEmber = TailscaleHallServer.RouteRequest(libHall, "khoa-chung", "GET", "/tasks",
+    new Dictionary<string, string> { ["X-Hub-Token"] = emberToken }, "", null, registry, gate, null, null, taskStore);
+Check("8765 tasks tram chi thay viec minh", tasksEmber.Status.StartsWith("200")
+    && tasksEmber.Payload.Contains("Ember") && !tasksEmber.Payload.Contains("Beacon"));
+var localTask = taskStore.Load().First(t => t.Station == "Local");
+var claimWrong = TailscaleHallServer.RouteRequest(libHall, "khoa-chung", "POST", "/tasks/claim",
+    new Dictionary<string, string> { ["X-Hub-Token"] = emberToken },
+    "{\"id\":\"" + localTask.Id + "\"}", null, registry, gate, null, null, taskStore);
+Check("8765 claim viec tram khac 409", claimWrong.Status.StartsWith("409"));
+var localToken = registry.ForStation("Local")!.Token;
+TaskItem? taskEvent = null;
+var claimLocal = TailscaleHallServer.RouteRequest(libHall, "khoa-chung", "POST", "/tasks/claim",
+    new Dictionary<string, string> { ["X-Hub-Token"] = localToken },
+    "{\"id\":\"" + localTask.Id + "\"}", null, registry, gate, null, null, taskStore,
+    (t, kind) => taskEvent = t);
+Check("8765 claim dung tram + su kien giao dien", claimLocal.Status.StartsWith("200")
+    && taskEvent?.State == "đang làm" && libHall.Since(0, "Quan").Any(m => m.Text.Contains("CLAIM")));
+var receiptLocal = TailscaleHallServer.RouteRequest(libHall, "khoa-chung", "POST", "/tasks/receipt",
+    new Dictionary<string, string> { ["X-Hub-Token"] = localToken },
+    "{\"id\":\"" + localTask.Id + "\",\"receipt\":\"Hermes 8642 mo, thu vien doc ghi dat\"}",
+    null, registry, gate, null, null, taskStore);
+Check("8765 bien nhan dung tram", receiptLocal.Status.StartsWith("200")
+    && receiptLocal.Payload.Contains("nộp nghiệm thu"));
+
+// Tích chọn trạm: Selected đổi phải báo PropertyChanged để checkbox DataGrid
+// ghi ngược ngay, không chờ commit cả dòng (lỗi sập 1.0.6).
+var tickRow = StationRow.From("Beacon");
+var tickEvents = 0;
+tickRow.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(StationRow.Selected)) tickEvents++; };
+tickRow.Selected = true; tickRow.Selected = true; tickRow.Selected = false;
+Check("tich chon tram bao PropertyChanged dung 2 lan", tickEvents == 2 && !tickRow.Selected);
+tickRow.Selected = true;
+Check("tich chon tram SetEnabled chi tram da tich",
+    StationTable.SetEnabled(new[] { tickRow, StationRow.From("Ember") }, false) == 1 && !tickRow.Enabled);
+
+// Muse Network trong Hub: nhãn nguồn, lệnh chờ Quan chuyển, relay 8765
+Check("nhan nguon sanh", HallSources.Label("muse-network") == "Muse Network qua Quan"
+    && HallSources.Label("tailscale") == "Tailscale 8765"
+    && HallSources.Label("local") == "tại máy"
+    && HallSources.Format("Cậu", "Ember", "lệnh", "local", "cho-quan-chuyen").Contains("chờ Quan chuyển"));
+var quanToken = registry.ForStation("Quan")!.Token;
+libHall.Add("Cậu", "Ember", "điểm danh qua Muse Network", "cho-quan-chuyen", "local", "cmd-quan-1");
+var quanRead = TailscaleHallServer.RouteRequest(libHall, "khoa-chung", "GET", "/messages?since=0",
+    new Dictionary<string, string> { ["X-Hub-Token"] = quanToken }, "", null, registry, gate);
+Check("quan doc lenh cho chuyen @tram khac", quanRead.Status.StartsWith("200")
+    && quanRead.Payload.Contains("cho-quan-chuyen") && quanRead.Payload.Contains("điểm danh qua Muse Network"));
+var relayBad = TailscaleHallServer.RouteRequest(libHall, "khoa-chung", "POST", "/messages",
+    new Dictionary<string, string> { ["X-Hub-Token"] = emberToken },
+    "{\"source\":\"muse-network\",\"station\":\"Ember\",\"target\":\"Quan\",\"text\":\"gia danh relay\"}",
+    null, registry, gate);
+Check("relay muse-network tram khac 403", relayBad.Status.StartsWith("403"));
+TailMessage? relayMsg = null;
+var relayOk = TailscaleHallServer.RouteRequest(libHall, "khoa-chung", "POST", "/messages",
+    new Dictionary<string, string> { ["X-Hub-Token"] = quanToken },
+    "{\"source\":\"muse-network\",\"station\":\"Ember\",\"target\":\"Quan\",\"text\":\"biên nhận nạp trạm phụ\",\"clientId\":\"relay-1\"}",
+    m => relayMsg = m, registry, gate);
+Check("relay muse-network quan chuyen bien nhan", relayOk.Status.StartsWith("200")
+    && relayOk.Payload.Contains("\"source\":\"muse-network\"")
+    && relayMsg is { Sender: "Ember", Source: "muse-network", Kind: "muse-network" });
+var relayStationBad = TailscaleHallServer.RouteRequest(libHall, "khoa-chung", "POST", "/messages",
+    new Dictionary<string, string> { ["X-Hub-Token"] = quanToken },
+    "{\"source\":\"muse-network\",\"station\":\"Local\",\"target\":\"Quan\",\"text\":\"tram chua noi\"}",
+    null, registry, gate);
+Check("relay station chua noi muse-network 400", relayStationBad.Status.StartsWith("400"));
+var chatFile = Path.Combine(tmp, "sanh.json");
+new ChatStore(chatFile).Append("Ember", "biên nhận", "muse-network", "muse-network");
+Check("sanh luu ben kem nguon", new ChatStore(chatFile).Load() is [{ Source: "muse-network" }]);
+
+// Bản điện thoại 1.1.0: /phone, manifest, /phone/status, khóa kênh đọc thư viện
+var phonePage = TailscaleHallServer.RouteRequest(libHall, "khoa-chung", "GET", "/phone",
+    new Dictionary<string, string>(), "");
+Check("phone page chip tram", phonePage.Status.StartsWith("200") &&
+    phonePage.Payload.Contains("@Beacon") && phonePage.Payload.Contains("manifest.webmanifest"));
+var manifest = TailscaleHallServer.RouteRequest(libHall, "khoa-chung", "GET", "/manifest.webmanifest",
+    new Dictionary<string, string>(), "");
+Check("phone manifest", manifest.Payload.Contains("/phone"));
+var phoneStatus = TailscaleHallServer.RouteRequest(libHall, "khoa-chung", "GET", "/phone/status",
+    new Dictionary<string, string> { ["X-Hub-Token"] = "khoa-chung" }, "");
+Check("phone status 5 tram", phoneStatus.Status.StartsWith("200") &&
+    phoneStatus.Payload.Contains("Beacon") && phoneStatus.Payload.Contains("Rocky"));
+var libPhone = TailscaleHallServer.RouteRequest(libHall, "khoa-chung", "GET", "/library",
+    new Dictionary<string, string> { ["X-Hub-Token"] = "khoa-chung" }, "", null, registry, gate);
+Check("phone khoa kenh doc thu vien", libPhone.Status.StartsWith("200"));
 Console.WriteLine($"TONG: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 

@@ -139,7 +139,7 @@ public sealed class CdpStationChatDriver(ShardBrowserClient shard,
         {
             var probe = await shard.ProbeAsync();
             cdp = probe.Profiles?.FirstOrDefault(p =>
-                p.Name == ShardBrowserRules.ProfileName(station))?.CdpUrl;
+                ShardBrowserRules.MatchesStation(p.Name, station))?.CdpUrl;
         }
         if (string.IsNullOrWhiteSpace(cdp)) return null;
         var ws = await ToWebSocketUrlAsync(cdp, ct);

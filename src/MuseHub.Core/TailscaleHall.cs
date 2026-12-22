@@ -200,32 +200,46 @@ public static class TailscaleHall
     /// <summary>Trang điện thoại cùng tailnet: nhập khóa 1 lần, gửi/đọc sảnh.</summary>
     public static string PhonePageHtml() => """
         <!doctype html><html lang="vi"><head><meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Kênh chung Muse Hub</title><style>
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+        <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Muse Hub">
+        <link rel="manifest" href="manifest.webmanifest"><title>Muse Hub điện thoại</title><style>
         body{margin:0;background:#12101d;color:#f2f0fa;font-family:system-ui,sans-serif}
-        header{padding:14px 16px;background:#1b1830}main{padding:12px 12px 120px;max-width:760px;margin:auto}
+        header{padding:14px 16px;background:#1b1830;position:sticky;top:0}main{padding:12px 12px 150px;max-width:760px;margin:auto}
         .msg{background:#241f3d;border-radius:13px;padding:10px;margin:8px 0}.who{color:#c4b5fd;font-weight:700;font-size:13px}
-        .bar{position:fixed;left:0;right:0;bottom:0;background:#17142a;padding:10px;display:flex;gap:8px}
-        textarea{flex:1;border-radius:12px;background:#100e1d;color:#fff;border:1px solid #4c4380;padding:12px;font-size:16px}
-        button{border:0;border-radius:12px;background:#7c5cff;color:#fff;font-weight:700;padding:0 18px}
-        </style></head><body><header><b>Kênh chung Muse Hub — Tailscale</b><div id="st">Đang nối…</div></header>
-        <main id="list"></main><div class="bar"><textarea id="text" placeholder="@tatca alo, trạm điểm danh"></textarea>
-        <button onclick="send()">Gửi</button></div><script>
-        let token=localStorage.getItem('hubToken')||prompt('Khóa kênh chung (chép từ Muse Hub)')||'';
-        localStorage.setItem('hubToken',token);let since=0;
+        .chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.chip{background:#2c2650;border:1px solid #4c4380;color:#fff;border-radius:999px;padding:8px 12px}
+        .tabs{display:flex;gap:6px}.tab{flex:1;background:#241f3d;color:#fff;border:0;border-radius:10px;padding:10px}
+        .bar{position:fixed;left:0;right:0;bottom:0;background:#17142a;padding:10px}
+        .row{display:flex;gap:8px}textarea,input{flex:1;border-radius:12px;background:#100e1d;color:#fff;border:1px solid #4c4380;padding:12px;font-size:16px}
+        button.send{border:0;border-radius:12px;background:#7c5cff;color:#fff;font-weight:700;padding:0 18px}
+        .card{background:#1b1830;border-radius:13px;padding:12px;margin:8px 0;white-space:pre-wrap;word-break:break-word}
+        </style></head><body><header><b>Muse Hub điện thoại</b><div id="st">Đang nối…</div>
+        <div class="tabs"><button class="tab" onclick="show('sanh')">Sảnh</button><button class="tab" onclick="show('viec')">Điều phối</button><button class="tab" onclick="show('tram')">Trạm</button><button class="tab" onclick="show('sach')">Thư viện</button></div></header>
+        <main><section id="sanh"><div id="list"></div></section>
+        <section id="viec" hidden></section><section id="tram" hidden></section>
+        <section id="sach" hidden><div class="row"><input id="q" placeholder="Tìm trong Vault/Bộ não/ZeroMem"><button class="send" onclick="search()">Tìm</button></div><div id="hits"></div></section></main>
+        <div class="bar" id="bar"><div class="chips" id="chips"></div><div class="row"><textarea id="text" rows="2" placeholder="Nội dung lệnh"></textarea><button class="send" onclick="send()">Gửi</button></div></div>
+        <script>
+        let token=localStorage.getItem('hubToken')||prompt('Khóa kênh chung (chép từ Muse Hub Kho khóa)')||'';
+        localStorage.setItem('hubToken',token);let since=0,target='@tatca';
         const H={'X-Hub-Token':token,'Content-Type':'application/json'};
         const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+        for(const t of ['@tatca','@Quan','@Beacon','@Ember','@Milo','@Rocky','@TTS','@Local']){const b=document.createElement('button');b.className='chip';b.textContent=t;b.onclick=()=>{target=t;st.textContent='Gửi tới '+t};chips.appendChild(b)}
+        function show(id){for(const s of ['sanh','viec','tram','sach'])document.getElementById(s).hidden=s!==id;bar.hidden=id!=='sanh';if(id==='viec')loadTasks();if(id==='tram')loadStatus()}
         async function load(){try{const r=await fetch('messages?since='+since,{headers:H});
         if(!r.ok){st.textContent='Khóa chưa đúng hoặc Hub chưa mở kênh.';return}
-        const d=await r.json();st.textContent='Đã nối kênh chung · '+d.messages.length+' tin mới';
+        const d=await r.json();st.textContent='Đã nối Hub · gửi tới '+target;
         for(const m of d.messages){since=Math.max(since,m.seq);
-        list.innerHTML+='<div class="msg"><div class="who">'+esc(m.sender)+' → '+esc(m.target)+'</div><div>'+esc(m.text)+'</div></div>'}
+        list.innerHTML+='<div class="msg"><div class="who">'+esc(m.sender)+' → '+esc(m.target)+' · '+esc(m.source||'')+'</div><div>'+esc(m.text)+'</div></div>'}
         window.scrollTo(0,document.body.scrollHeight)}catch(e){st.textContent='Chưa nối được Hub qua Tailscale.'}}
-        async function send(){const v=text.value.trim();if(!v)return;let target='@tatca',body=v;
-        const m=v.match(/^@(\S+)\s+([\s\S]*)$/);if(m){target='@'+m[1];body=m[2]}
-        const r=await fetch('messages',{method:'POST',headers:H,body:JSON.stringify(
-        {sender:'Điện thoại',target:target,text:body,clientId:Date.now()+'-'+Math.random()})});
-        if(r.ok){text.value='';load()}else st.textContent='Gửi chưa được: kiểm khóa/đích.'}
+        async function send(){const v=text.value.trim();if(!v)return;
+        const r=await fetch('messages',{method:'POST',headers:H,body:JSON.stringify({sender:'Điện thoại',target:target,text:v,clientId:Date.now()+'-'+Math.random()})});
+        if(r.ok){text.value='';st.textContent='Đã ghi sảnh '+target+', chờ Quan chuyển.';load()}else st.textContent='Gửi chưa được: kiểm khóa.'}
+        async function loadTasks(){const r=await fetch('tasks',{headers:H});const d=await r.json();
+        viec.innerHTML=(d.tasks||[]).map(t=>'<div class="card"><b>'+esc(t.title)+'</b>\n'+esc(t.station)+' · '+esc(t.state)+' · hạn '+esc(t.deadline)+'\n'+esc(t.receipt||'')+'</div>').join('')||'<div class="card">Chưa có việc.</div>'}
+        async function loadStatus(){const r=await fetch('phone/status',{headers:H});const d=await r.json();
+        tram.innerHTML='<div class="card">Hub '+esc(d.version)+' · kênh Tailscale 8765 mở</div>'+(d.stations||[]).map(s=>'<div class="card"><b>'+esc(s.station)+'</b> · Muse Network đã nối\n'+esc(s.role)+'\n'+esc(s.receipt)+'</div>').join('')}
+        async function search(){const r=await fetch('library/search?q='+encodeURIComponent(q.value),{headers:H});const d=await r.json();
+        hits.innerHTML=(d.hits||[]).map(h=>'<div class="card">'+esc(h.group)+' · '+esc(h.path)+'</div>').join('')||'<div class="card">Không thấy.</div>'}
         load();setInterval(load,5000);
         </script></body></html>
         """;
@@ -242,6 +256,8 @@ public sealed class TailscaleHallServer : IDisposable
     private readonly LibraryGate? _library; // cổng thư viện 2 chiều 8765
     private readonly PairingGate? _pairing;
     private readonly Action<string>? _onPairRequest;
+    private readonly TaskStore? _tasks;
+    private readonly Action<TaskItem, string>? _onTask;
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
 
@@ -251,8 +267,9 @@ public sealed class TailscaleHallServer : IDisposable
 
     public TailscaleHallServer(TailscaleHallStore store, string token = "",
         Action<TailMessage>? onMessage = null, StationTailnetRegistry? stations = null,
-        LibraryGate? library = null, PairingGate? pairing = null, Action<string>? onPairRequest = null)
-    { _store = store; _token = token ?? ""; _onMessage = onMessage; _stations = stations; _library = library; _pairing = pairing; _onPairRequest = onPairRequest; }
+        LibraryGate? library = null, PairingGate? pairing = null, Action<string>? onPairRequest = null,
+        TaskStore? tasks = null, Action<TaskItem, string>? onTask = null)
+    { _store = store; _token = token ?? ""; _onMessage = onMessage; _stations = stations; _library = library; _pairing = pairing; _onPairRequest = onPairRequest; _tasks = tasks; _onTask = onTask; }
 
     public void Start(IPAddress bindIp, int port = TailscaleHall.Port)
     {
@@ -355,14 +372,15 @@ public sealed class TailscaleHallServer : IDisposable
 
     private (string Status, string ContentType, string Payload) Route(
         string method, string rawPath, Dictionary<string, string> headers, string body)
-        => RouteRequest(_store, _token, method, rawPath, headers, body, _onMessage, _stations, _library, _pairing, _onPairRequest);
+        => RouteRequest(_store, _token, method, rawPath, headers, body, _onMessage, _stations, _library, _pairing, _onPairRequest, _tasks, _onTask);
 
     /// <summary>Định tuyến HTTP kênh chung (tách khỏi socket để test thật
     /// routing/auth/store/callback ngay cả khi máy build chặn TCP).</summary>
     public static (string Status, string ContentType, string Payload) RouteRequest(
         TailscaleHallStore store, string token, string method, string rawPath,
         Dictionary<string, string> headers, string body, Action<TailMessage>? onMessage = null,
-        StationTailnetRegistry? stations = null, LibraryGate? library = null, PairingGate? pairing = null, Action<string>? onPairRequest = null)
+        StationTailnetRegistry? stations = null, LibraryGate? library = null, PairingGate? pairing = null, Action<string>? onPairRequest = null,
+        TaskStore? tasks = null, Action<TaskItem, string>? onTask = null)
     {
         headers.TryGetValue("X-Hub-Token", out var presented);
         // V43: khóa riêng trạm -> danh tính trạm; khóa chung -> Cậu/điện thoại.
@@ -375,8 +393,21 @@ public sealed class TailscaleHallServer : IDisposable
             new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
 
         if (method == "OPTIONS") return ("204 No Content", "text/plain", "");
-        if (method == "GET" && path == "/")
+        if (method == "GET" && (path == "/" || path == "/phone"))
             return ("200 OK", "text/html", TailscaleHall.PhonePageHtml());
+        if (method == "GET" && path == "/manifest.webmanifest")
+            return ("200 OK", "application/manifest+json",
+                "{\"name\":\"Muse Hub\",\"short_name\":\"Muse Hub\",\"start_url\":\"/phone\",\"display\":\"standalone\",\"background_color\":\"#12101d\",\"theme_color\":\"#1b1830\"}");
+        if (method == "GET" && path == "/phone/status")
+        {
+            if (!Authorized())
+                return ("401 Unauthorized", "application/json", Json(new { ok = false, error = "thiếu/sai X-Hub-Token" }));
+            return ("200 OK", "application/json", Json(new { ok = true,
+                version = Updater.CurrentVersion, latestSeq = store.LatestSeq,
+                stations = MuseNetwork.Stations.Select(s => new
+                    { station = s.Station, role = s.Role, receipt = s.Receipt }).ToList(),
+                tasks = tasks?.VisibleFor(identityStation).Count ?? 0 }));
+        }
         if (method == "GET" && path == "/health")
             return ("200 OK", "application/json", Json(new
             { ok = true, service = "muse-hub-tailscale-hall", version = Updater.CurrentVersion, latestSeq = store.LatestSeq }));
@@ -407,9 +438,50 @@ public sealed class TailscaleHallServer : IDisposable
                 return ("503 Service Unavailable", "application/json",
                     Json(new { ok = false, error = "cổng thư viện chưa nối tại Hub" }));
             if (identityStation is not null) stations!.Touch(identityStation);
-            var r = library.Route(method, path, query, body, identityStation);
+            var libIdentity = identityStation ??
+                (method == "GET" && token.Length > 0 && presented == token ? "Điện thoại" : null);
+            var r = library.Route(method, path, query, body, libIdentity);
             if (r.Receipt is not null) { try { onMessage?.Invoke(r.Receipt); } catch { } }
             return (r.Status, "application/json", r.Payload);
+        }
+        if (path.StartsWith("/tasks"))
+        {
+            if (!Authorized())
+                return ("401 Unauthorized", "application/json", Json(new { ok = false, error = "thiếu/sai X-Hub-Token" }));
+            if (tasks is null)
+                return ("503 Service Unavailable", "application/json", Json(new { ok = false, error = "bảng điều phối chưa nối tại Hub" }));
+            if (identityStation is not null) stations!.Touch(identityStation);
+            object TaskJson(TaskItem t) => new { id = t.Id, project = t.Project, title = t.Title,
+                station = t.Station, state = t.State, deadline = t.Deadline, receipt = t.Receipt, verdict = t.Verdict };
+            if (method == "GET" && path == "/tasks")
+            {
+                var list = tasks.VisibleFor(identityStation).Select(TaskJson).ToList();
+                return ("200 OK", "application/json", Json(new { ok = true, tasks = list,
+                    summary = TaskBoard.Summary(tasks.VisibleFor(identityStation)) }));
+            }
+            if (method == "POST" && path is "/tasks/claim" or "/tasks/receipt")
+            {
+                if (identityStation is null)
+                    return ("403 Forbidden", "application/json", Json(new { ok = false, error = "CLAIM/biên nhận cần khóa riêng của trạm được gán" }));
+                string id = "", receipt = "";
+                try { using var doc = JsonDocument.Parse(body ?? "");
+                    id = doc.RootElement.GetProperty("id").GetString() ?? "";
+                    if (doc.RootElement.TryGetProperty("receipt", out var rv)) receipt = rv.GetString() ?? "";
+                } catch { }
+                var (task, error) = path == "/tasks/claim"
+                    ? tasks.Claim(id, identityStation)
+                    : tasks.Receipt(id, identityStation, receipt);
+                if (task is null)
+                    return ("409 Conflict", "application/json", Json(new { ok = false, error }));
+                var kind = path == "/tasks/claim" ? "CLAIM" : "BIEN-NHAN";
+                var (msg, added) = store.Add(identityStation, "Quan",
+                    $"{kind} [{task.Id}] {task.Title} → {task.State}" +
+                    (kind == "BIEN-NHAN" ? ": " + task.Receipt : ""), "dieu-phoi", "tailscale");
+                if (added) { try { onMessage?.Invoke(msg); } catch { } }
+                try { onTask?.Invoke(task, kind); } catch { }
+                return ("200 OK", "application/json", Json(new { ok = true, task = TaskJson(task) }));
+            }
+            return ("404 Not Found", "application/json", Json(new { ok = false, error = "không có đường này" }));
         }
         if ((path is "/messages" or "/stations" or "/presence") && !Authorized())
             return ("401 Unauthorized", "application/json", Json(new { ok = false, error = "thiếu/sai X-Hub-Token" }));
@@ -436,16 +508,43 @@ public sealed class TailscaleHallServer : IDisposable
             if (identityStation is not null)
             {
                 stations!.Touch(identityStation);
-                // Khóa trạm chỉ đọc hộp tin của chính trạm (+ @tatca).
-                if (station is not null && Stations.Canonical(station) != identityStation)
-                    return ("403 Forbidden", "application/json", Json(new { ok = false, error = "khóa trạm chỉ đọc tin của chính trạm" }));
-                station = identityStation;
+                // Quan là cầu Muse Network: đọc tất cả để chuyển lệnh @trạm.
+                // Khóa trạm khác chỉ đọc hộp tin của chính trạm (+ @tatca).
+                if (identityStation == "Quan") station = null;
+                else
+                {
+                    if (station is not null && Stations.Canonical(station) != identityStation)
+                        return ("403 Forbidden", "application/json", Json(new { ok = false, error = "khóa trạm chỉ đọc tin của chính trạm" }));
+                    station = identityStation;
+                }
             }
             var messages = store.Since(since, station).Select(ToJson).ToList();
             return ("200 OK", "application/json", Json(new { ok = true, latestSeq = store.LatestSeq, messages }));
         }
         if (method == "POST" && path == "/messages")
         {
+            // Relay Muse Network: chỉ khóa riêng Quan được chuyển biên nhận
+            // trạm vào sảnh, kèm station đích danh + source=muse-network.
+            string relaySource = "", relayStation = "";
+            try { using var d0 = JsonDocument.Parse(body ?? "");
+                if (d0.RootElement.TryGetProperty("source", out var sv)) relaySource = sv.GetString() ?? "";
+                if (d0.RootElement.TryGetProperty("station", out var tv)) relayStation = tv.GetString() ?? "";
+            } catch { }
+            if (relaySource == "muse-network")
+            {
+                if (identityStation != "Quan")
+                    return ("403 Forbidden", "application/json", Json(new { ok = false, error = "relay Muse Network chỉ khóa riêng Quan" }));
+                var st = Stations.Canonical(relayStation);
+                if (st is null || !MuseNetwork.Connected.ContainsKey(st))
+                    return ("400 Bad Request", "application/json", Json(new { ok = false, error = "station không phải trạm Muse Network đã nối" }));
+                var (s2, t2, x2, c2, e2) = TailscaleHall.ParsePost(body, st);
+                if (e2 is not null || s2 is null || t2 is null)
+                    return ("400 Bad Request", "application/json", Json(new { ok = false, error = e2 }));
+                stations!.Touch("Quan");
+                var (rm, rAdded) = store.Add(st, t2, x2, "muse-network", "muse-network", c2);
+                if (rAdded) { try { onMessage?.Invoke(rm); } catch { } }
+                return ("200 OK", "application/json", Json(new { ok = true, added = rAdded, message = ToJson(rm) }));
+            }
             var (sender, target, text, clientId, error) = TailscaleHall.ParsePost(body, identityStation);
             if (error is not null || sender is null || target is null)
                 return ("400 Bad Request", "application/json", Json(new { ok = false, error }));

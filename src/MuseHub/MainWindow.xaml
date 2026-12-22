@@ -1,7 +1,7 @@
 <Window x:Class="MuseHub.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Muse Hub 1.0.5" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
+        Title="Muse Hub 1.1.1" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
         Background="{StaticResource Bg}">
   <Grid>
     <Grid.ColumnDefinitions>
@@ -13,7 +13,7 @@
     <!-- Cột trái: 9 mục cố định -->
     <StackPanel Grid.Column="0" Background="{StaticResource Panel}" Margin="0,0,1,0">
       <TextBlock Text="✦  Muse Hub" FontSize="24" FontWeight="SemiBold" Margin="18,20,18,2"/>
-      <TextBlock Text="Điều hành trạm nhà · 1.0.5" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="18,0,18,14"/>
+      <TextBlock Text="Điều hành trạm nhà · 1.1.1" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="18,0,18,14"/>
       <Button Content="Tổng quan" Tag="tong-quan" Click="Nav_Click"/>
       <Button Content="Điều phối" Tag="dieu-phoi" Click="Nav_Click"/>
       <Button Content="Sảnh chung" Tag="sanh" Click="Nav_Click"/>
@@ -78,7 +78,7 @@
 
       <!-- Sảnh chung -->
       <DockPanel x:Name="Page_sanh" Visibility="Collapsed">
-        <TextBlock DockPanel.Dock="Top" Text="Sảnh chung — kênh Tailscale 8765" FontSize="24" FontWeight="SemiBold"/>
+        <TextBlock DockPanel.Dock="Top" Text="Sảnh chung — Muse Network qua Quan · Tailscale 8765 · tại máy" FontSize="24" FontWeight="SemiBold"/>
         <WrapPanel DockPanel.Dock="Top">
           <Button Content="@tatca" Tag="@tatca " Click="Chip_Click"/>
           <Button Content="@Quan" Tag="@Quan " Click="Chip_Click"/>
@@ -89,8 +89,8 @@
           <Button Content="@Local" Tag="@Local " Click="Chip_Click"/>
         </WrapPanel>
         <StackPanel DockPanel.Dock="Bottom">
-          <TextBox x:Name="HallInput" AcceptsReturn="True" Height="70"
-                   ToolTip="@trạm hoặc @tatca rồi nội dung"/>
+          <TextBox x:Name="HallInput" AcceptsReturn="True" Height="70" PreviewKeyDown="HallInput_PreviewKeyDown"
+                   ToolTip="@trạm hoặc @tatca rồi nội dung. Enter gửi, Shift+Enter xuống dòng."/>
           <WrapPanel>
             <Button Content="Gửi vào sảnh" Click="SendHall_Click"/>
             <Button Content="Xoá lịch sử sảnh tại máy" Click="ClearHall_Click"/>
@@ -104,18 +104,22 @@
       <StackPanel x:Name="Page_mang_tram" Visibility="Collapsed">
         <TextBlock Text="Mạng trạm — Muse Network" FontSize="24" FontWeight="SemiBold"/>
         <TextBlock Text="Muse của các trạm nói chuyện trực tiếp Muse↔Muse: giao việc, biên nhận, chia sẻ file/Goal. Hub giữ bảng điều hành tại máy: AI Local, thư viện, Tailscale, trạng thái."/>
-        <TextBlock x:Name="NetworkStatus" Text="Muse Network: Beacon đã nối 22/12/2026 · điểm danh đã gửi 09:19, chờ biên nhận"/>
-        <DataGrid x:Name="NetworkGrid" Height="420">
+        <TextBlock x:Name="NetworkStatus" Text="Muse Network: 5 trạm đã nối (Beacon, Ember, Milo, TTS, Rocky)"/>
+        <DataGrid x:Name="NetworkGrid" Height="360">
           <DataGrid.Columns>
             <DataGridTextColumn Header="Trạm" Binding="{Binding Station}" Width="110"/>
-            <DataGridTextColumn Header="Mail nhãn" Binding="{Binding Mail}" Width="*"/>
-            <DataGridTextColumn Header="Muse Network" Binding="{Binding Network}" Width="380"/>
+            <DataGridTextColumn Header="Vai trò" Binding="{Binding NetworkRole}" Width="*"/>
+            <DataGridTextColumn Header="Biên nhận gần nhất" Binding="{Binding NetworkReceipt}" Width="380"/>
           </DataGrid.Columns>
         </DataGrid>
+        <TextBox x:Name="NetworkCommandInput" AcceptsReturn="True" Height="60"
+                 ToolTip="@trạm nội dung lệnh — Quản gia đọc sảnh qua 8765 rồi phát qua Muse Network"/>
         <WrapPanel>
+          <Button Content="Gửi lệnh qua Quan" Click="SendViaQuan_Click"/>
+          <Button Content="Làm mới" Click="RefreshStatus_Click"/>
           <Button Content="Mở muse.ai để thêm kết nối" Click="OpenNetwork_Click"/>
-          <Button Content="Làm mới trạng thái" Click="RefreshStatus_Click"/>
         </WrapPanel>
+        <TextBlock x:Name="NetworkCommandStatus" Text=""/>
         <TextBlock Text="Thêm trạm: mở muse.ai bằng tài khoản Quản gia → Thêm kết nối → Sao chép liên kết → mở liên kết bằng hồ sơ ShardBrowser riêng của trạm đó và chấp nhận. Mỗi trạm một hồ sơ, không đăng nhập trạm khác trong hồ sơ Quan."/>
       </StackPanel>
 
@@ -137,21 +141,25 @@
           <Button Content="Kiểm danh tính từng hồ sơ" Click="IdentityCheck_Click"/>
         </WrapPanel>
         <WrapPanel>
+          <PasswordBox x:Name="ShardTokenBox" Width="320" ToolTip="Token từ ShardBrowser Settings → Automation API"/>
+          <Button Content="Lưu token ShardBrowser" Click="SaveShardToken_Click"/>
+        </WrapPanel>
+        <WrapPanel>
           <TextBox x:Name="NewStationName" Width="170" ToolTip="Tên trạm mới"/>
           <TextBox x:Name="NewStationMail" Width="272" ToolTip="Mail nhãn trạm mới"/>
           <Button Content="Thêm trạm" Click="AddStation_Click"/>
         </WrapPanel>
-        <DataGrid x:Name="AccountGrid" Height="430">
+        <DataGrid x:Name="AccountGrid" Height="430" IsReadOnly="False">
           <DataGrid.Columns>
-            <DataGridCheckBoxColumn Header="Chọn" Binding="{Binding Selected}" Width="55"/>
-            <DataGridTextColumn Header="Trạm" Binding="{Binding Station}" Width="100"/>
-            <DataGridTextColumn Header="Mail nhãn" Binding="{Binding Mail}" Width="*"/>
-            <DataGridTextColumn Header="Hồ sơ cookie" Binding="{Binding Profile}" Width="170"/>
-            <DataGridTextColumn Header="Phiên" Binding="{Binding Session}" Width="130"/>
-            <DataGridTextColumn Header="Proxy" Binding="{Binding ProxyLabel}" Width="190"/>
-            <DataGridTextColumn Header="Token/lượt" Binding="{Binding Token}" Width="110"/>
-            <DataGridTextColumn Header="Bật/Tắt" Binding="{Binding EnabledLabel}" Width="80"/>
-            <DataGridTextColumn Header="Kết quả" Binding="{Binding LastResult}" Width="*"/>
+            <DataGridCheckBoxColumn Header="Chọn" Binding="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="55"/>
+            <DataGridTextColumn Header="Trạm" Binding="{Binding Station}" Width="100" IsReadOnly="True"/>
+            <DataGridTextColumn Header="Mail nhãn" Binding="{Binding Mail}" Width="*" IsReadOnly="True"/>
+            <DataGridTextColumn Header="Hồ sơ cookie" Binding="{Binding Profile}" Width="170" IsReadOnly="True"/>
+            <DataGridTextColumn Header="Phiên" Binding="{Binding Session}" Width="130" IsReadOnly="True"/>
+            <DataGridTextColumn Header="Proxy" Binding="{Binding ProxyLabel}" Width="190" IsReadOnly="True"/>
+            <DataGridTextColumn Header="Token/lượt" Binding="{Binding Token}" Width="110" IsReadOnly="True"/>
+            <DataGridTextColumn Header="Bật/Tắt" Binding="{Binding EnabledLabel}" Width="80" IsReadOnly="True"/>
+            <DataGridTextColumn Header="Kết quả" Binding="{Binding LastResult}" Width="*" IsReadOnly="True"/>
           </DataGrid.Columns>
         </DataGrid>
       </StackPanel>
@@ -277,7 +285,7 @@
       <ScrollViewer x:Name="Page_cai_dat" Visibility="Collapsed" VerticalScrollBarVisibility="Visible">
         <StackPanel>
           <TextBlock Text="Cài đặt" FontSize="24" FontWeight="SemiBold"/>
-          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.0.5 — tự cập nhật kiểm mỗi 15 phút"/>
+          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.1.1 — điện thoại: mở Tailscale rồi vào http://100.83.33.62:8765/phone"/>
           <WrapPanel>
             <Button Content="Kiểm bản mới ngay" Click="CheckUpdate_Click"/>
             <Button Content="Bật kênh Tailscale 8765" Click="ConnectTailnet_Click"/>
@@ -305,11 +313,11 @@
     <StackPanel Grid.Column="2" Background="{StaticResource Panel}" Margin="1,0,0,0">
       <TextBlock Text="Trạng thái sống" FontSize="17" FontWeight="SemiBold" Margin="16,18,16,8"/>
       <Button Content="Trạm: chưa kiểm" x:Name="RailStations" Tag="tai-khoan" Click="Nav_Click"/>
-      <Button Content="Muse Network: Beacon đã nối" x:Name="RailNetwork" Tag="mang-tram" Click="Nav_Click"/>
+      <Button Content="Muse Network: 5 trạm đã nối" x:Name="RailNetwork" Tag="mang-tram" Click="Nav_Click"/>
       <Button Content="Tailnet 8765: chưa kiểm" x:Name="RailTailnet" Tag="cai-dat" Click="Nav_Click"/>
       <Button Content="ShardBrowser: chưa kiểm" x:Name="RailShard" Tag="tai-khoan" Click="Nav_Click"/>
       <Button Content="Hermes/n8n: chưa kiểm" x:Name="RailAiLocal" Tag="ai-local" Click="Nav_Click"/>
-      <Button Content="Cập nhật: 1.0.5" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
+      <Button Content="Cập nhật: 1.1.1" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
       <TextBlock x:Name="RailLog" Text="" Margin="12"/>
     </StackPanel>
   </Grid>

@@ -156,7 +156,7 @@ public static class CustomStationStore
 }
 
 
-public sealed record ChatMessage(string Id, string Sender, string Text, DateTime Time, string Kind)
+public sealed record ChatMessage(string Id, string Sender, string Text, DateTime Time, string Kind, string Source = "local")
 {
     public IReadOnlyList<string> Mentions => ChatFilter.ExtractMentions(Text);
 }
@@ -198,10 +198,10 @@ public sealed class ChatStore(string filePath)
         File.Move(tmp, FilePath, overwrite: true);
     }
 
-    public ChatMessage Append(string sender, string text, string kind)
+    public ChatMessage Append(string sender, string text, string kind, string source = "local")
     {
         var all = Load();
-        var msg = new ChatMessage(Guid.NewGuid().ToString("N"), sender, text.Trim(), DateTime.Now, kind);
+        var msg = new ChatMessage(Guid.NewGuid().ToString("N"), sender, text.Trim(), DateTime.Now, kind, source);
         all.Add(msg);
         Save(all);
         return msg;
@@ -341,7 +341,7 @@ public static class HallQueue
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "1.0.5";
+    public const string CurrentVersion = "1.1.1";
     public const int AutoCheckIntervalMinutes = 15;
     public static int[] ParseVersion(string? v) =>
         (v ?? "").Trim().TrimStart('v', 'V').Split('.')

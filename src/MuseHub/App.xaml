@@ -96,7 +96,7 @@
       <Setter Property="Margin" Value="4"/>
       <Setter Property="RowHeight" Value="40"/>
       <Setter Property="AutoGenerateColumns" Value="False"/>
-      <Setter Property="IsReadOnly" Value="False"/>
+      <Setter Property="IsReadOnly" Value="True"/>
       <Setter Property="GridLinesVisibility" Value="Horizontal"/>
       <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource Line}"/>
       <Setter Property="HeadersVisibility" Value="Column"/>

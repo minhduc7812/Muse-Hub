@@ -24,6 +24,14 @@ public static class AiLocalLauncher
 
     public static bool AllOpen(bool hermesOpen, bool n8nOpen) => hermesOpen && n8nOpen;
 
+    // Kết quả kiểm cổng hiện rõ kèm giờ (1.1.1): bấm Kiểm cổng phải thấy đổi,
+    // không chỉ cập nhật thầm dòng trạng thái như 1.1.0.
+    public static string DescribeCheck(bool hermesOpen, bool n8nOpen, DateTime at) =>
+        $"Kiểm cổng lúc {at:HH:mm:ss} — Hermes 8642: {(hermesOpen ? "MỞ" : "ĐÓNG")} · " +
+        $"n8n 5678: {(n8nOpen ? "MỞ" : "ĐÓNG")}." +
+        (hermesOpen ? " Chat @local dùng được."
+                    : " Hermes chưa mở API: bấm Bật Hermes/n8n (Hub ghi .env 2 đường + khởi động lại gateway, chờ tối đa 60 giây).");
+
     // Lệnh PowerShell bật Hermes gateway nếu cổng 8642 chưa nghe (cửa sổ thu nhỏ, giữ chạy nền).
     public static string HermesStartCommand() =>
         "if(-not (Get-NetTCPConnection -LocalPort 8642 -State Listen -ErrorAction SilentlyContinue))" +
@@ -31,10 +39,24 @@ public static class AiLocalLauncher
 
     // Gateway đang chạy mà 8642 đóng = API chưa bật trong .env: phải khởi động lại
     // gateway sau khi ghi .env mới cổng mở. Chỉ chạy khi 8642 đóng.
+    // 1.1.1: lệnh này là PowerShell, vỏ phải chạy bằng powershell.exe (1.1.0 chạy
+    // qua cmd.exe nên hỏng im lặng). In mốc ASCII để vỏ hiện kết quả/lỗi rõ.
     public static string HermesRestartCommand() =>
-        "if(-not (Get-NetTCPConnection -LocalPort 8642 -State Listen -ErrorAction SilentlyContinue))" +
-        "{ try { hermes gateway stop 2>$null } catch {}; Start-Sleep 2;" +
-        " Start-Process hermes -ArgumentList 'gateway' -WindowStyle Minimized }";
+        "$ErrorActionPreference='Continue';" +
+        "if(Get-NetTCPConnection -LocalPort 8642 -State Listen -ErrorAction SilentlyContinue)" +
+        "{ Write-Output 'HERMES_ALREADY_OPEN'; exit 0 };" +
+        "$h=Get-Command hermes -ErrorAction SilentlyContinue;" +
+        "if(-not $h){ foreach($p in @((Join-Path $env:LOCALAPPDATA 'hermes\\hermes.exe')," +
+        "(Join-Path $env:USERPROFILE '.hermes\\hermes.exe')," +
+        "(Join-Path $env:LOCALAPPDATA 'Programs\\hermes\\hermes.exe')))" +
+        "{ if(Test-Path $p){ $h=[pscustomobject]@{Source=$p}; break } } };" +
+        "if(-not $h){ Write-Output 'HERMES_NOT_FOUND'; exit 2 };" +
+        "Write-Output ('HERMES_EXE=' + $h.Source);" +
+        "try { $j=Start-Job -ScriptBlock { param($e) & $e gateway stop 2>$null } -ArgumentList $h.Source;" +
+        " Wait-Job $j -Timeout 15 | Out-Null; Remove-Job $j -Force -ErrorAction SilentlyContinue } catch {};" +
+        "Start-Sleep 2;" +
+        "Start-Process -FilePath $h.Source -ArgumentList 'gateway' -WindowStyle Minimized;" +
+        "Write-Output 'HERMES_RESTART_SENT'";
 
     // --- .env Hermes: API_SERVER_ENABLED/KEY/HOST/PORT đúng chuẩn Hermes API Server ---
     public static string? ParseEnvKey(string? envText)
@@ -114,9 +136,12 @@ public static class AiLocalLauncher
 
     // Lệnh PowerShell bật Docker Desktop + container n8n nếu cổng 5678 chưa nghe.
     public static string N8nStartCommand() =>
-        "if(-not (Get-NetTCPConnection -LocalPort 5678 -State Listen -ErrorAction SilentlyContinue))" +
-        "{ Start-Process 'C:\\Program Files\\Docker\\Docker\\Docker Desktop.exe' -ErrorAction SilentlyContinue;" +
-        " Start-Sleep 10; docker start n8n 2>$null }";
+        "$ErrorActionPreference='Continue';" +
+        "if(Get-NetTCPConnection -LocalPort 5678 -State Listen -ErrorAction SilentlyContinue)" +
+        "{ Write-Output 'N8N_ALREADY_OPEN'; exit 0 };" +
+        "Start-Process 'C:\\Program Files\\Docker\\Docker\\Docker Desktop.exe' -ErrorAction SilentlyContinue;" +
+        "Start-Sleep 10; docker start n8n;" +
+        "Write-Output 'N8N_START_SENT'";
 
     // Đăng ký lịch giám sát 5 phút chạy script cơ học 0 Bee (chuông 15/30/45 trong script).
     public static string SchtasksArgs(string scriptPath) =>
