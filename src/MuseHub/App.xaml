@@ -3,39 +3,132 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
   <Application.Resources>
-    <SolidColorBrush x:Key="Bg" Color="#12101D"/>
-    <SolidColorBrush x:Key="Panel" Color="#1B1730"/>
-    <SolidColorBrush x:Key="Card" Color="#241F3D"/>
-    <SolidColorBrush x:Key="TextMain" Color="#F2F0FA"/>
-    <SolidColorBrush x:Key="TextMuted" Color="#B9B3D6"/>
-    <SolidColorBrush x:Key="Accent" Color="#7C6CF0"/>
+    <SolidColorBrush x:Key="Bg" Color="#0E0D17"/>
+    <SolidColorBrush x:Key="Panel" Color="#171426"/>
+    <SolidColorBrush x:Key="Card" Color="#201B36"/>
+    <SolidColorBrush x:Key="CardHover" Color="#2A2350"/>
+    <SolidColorBrush x:Key="TextMain" Color="#F4F2FF"/>
+    <SolidColorBrush x:Key="TextMuted" Color="#A9A3C7"/>
+    <SolidColorBrush x:Key="Accent" Color="#8B7CF6"/>
+    <SolidColorBrush x:Key="AccentSoft" Color="#332B63"/>
+    <SolidColorBrush x:Key="Line" Color="#2E2850"/>
+
+    <Style TargetType="Window">
+      <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
+      <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
+    </Style>
     <Style TargetType="Button">
-      <Setter Property="MinHeight" Value="44"/>
+      <Setter Property="MinHeight" Value="42"/>
       <Setter Property="Margin" Value="4"/>
-      <Setter Property="Padding" Value="12,6"/>
+      <Setter Property="Padding" Value="14,7"/>
       <Setter Property="Background" Value="{StaticResource Card}"/>
       <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
-      <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
       <Setter Property="FontSize" Value="14"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="bd" Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="12" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                TextElement.Foreground="{TemplateBinding Foreground}"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{StaticResource CardHover}"/>
+                <Setter TargetName="bd" Property="BorderBrush" Value="{StaticResource Accent}"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{StaticResource AccentSoft}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
     <Style TargetType="TextBlock">
       <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
+      <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
       <Setter Property="FontSize" Value="14"/>
       <Setter Property="TextWrapping" Value="Wrap"/>
+      <Setter Property="Margin" Value="4,3"/>
     </Style>
     <Style TargetType="TextBox">
-      <Setter Property="MinHeight" Value="44"/>
+      <Setter Property="MinHeight" Value="42"/>
       <Setter Property="Margin" Value="4"/>
-      <Setter Property="Background" Value="{StaticResource Panel}"/>
+      <Setter Property="Padding" Value="12,8"/>
+      <Setter Property="Background" Value="#121020"/>
       <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
+      <Setter Property="CaretBrush" Value="{StaticResource Accent}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TextBox">
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12">
+              <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="ListBox">
+      <Setter Property="Background" Value="#121020"/>
+      <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Margin" Value="4"/>
+      <Setter Property="Padding" Value="8"/>
       <Setter Property="FontSize" Value="14"/>
     </Style>
     <Style TargetType="DataGrid">
-      <Setter Property="Background" Value="{StaticResource Panel}"/>
-      <Setter Property="Foreground" Value="#12101D"/>
-      <Setter Property="RowHeight" Value="36"/>
+      <Setter Property="Background" Value="#121020"/>
+      <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Margin" Value="4"/>
+      <Setter Property="RowHeight" Value="40"/>
       <Setter Property="AutoGenerateColumns" Value="False"/>
       <Setter Property="IsReadOnly" Value="False"/>
+      <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+      <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource Line}"/>
+      <Setter Property="HeadersVisibility" Value="Column"/>
+      <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
+      <Setter Property="FontSize" Value="14"/>
+    </Style>
+    <Style TargetType="DataGridColumnHeader">
+      <Setter Property="Background" Value="{StaticResource Panel}"/>
+      <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="10,8"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+      <Setter Property="BorderThickness" Value="0,0,0,1"/>
+    </Style>
+    <Style TargetType="DataGridRow">
+      <Setter Property="Background" Value="#151227"/>
+      <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
+    </Style>
+    <Style TargetType="DataGridCell">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="8,4"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="DataGridCell">
+            <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter VerticalAlignment="Center"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
   </Application.Resources>
 </Application>

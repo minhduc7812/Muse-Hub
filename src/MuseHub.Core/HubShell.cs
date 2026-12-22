@@ -217,7 +217,7 @@ public static class HarnessGate
             open ? "cổng mở thật" : "cổng đóng/chưa kiểm tại máy này");
         return new[]
         {
-            new HarnessItem("Phiên bản Hub", version == "1.0.2" ? "ĐẠT" : "LỖI", version),
+            new HarnessItem("Phiên bản Hub", version == "1.0.3" ? "ĐẠT" : "LỖI", version),
             new HarnessItem("9 trang điều hướng", HubPages.All.Length == 9 ? "ĐẠT" : "LỖI", "9 mục cột trái"),
             new HarnessItem("ShardBrowser cookie trạm", shardOk ? "ĐẠT" : "CẢNH BÁO",
                 shardOk ? "API cục bộ trả lời" : "chưa cài/chưa chạy, ghi rõ chưa kiểm"),
