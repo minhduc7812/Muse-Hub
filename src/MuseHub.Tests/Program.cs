@@ -280,7 +280,7 @@ try
     Check("v11 args Chrome Local mở n8n", BrowserLauncher.BuildArgs(paths.ProfileDir("Local"), AiLocal.N8nUrl).Contains(AiLocal.N8nUrl));
 
     // V10 tự cập nhật GitHub
-    Check("v38 phiên bản hiện tại 42.0.0", Updater.CurrentVersion == "47.0.0");
+    Check("v38 phiên bản hiện tại 42.0.0", Updater.CurrentVersion == "48.0.0");
     Check("v21 mới hơn v20", Updater.IsNewer("v21.0.0", "20.0.0"));
     Check("v10 placeholder nhận diện", Updater.IsPlaceholderUrl(Updater.PlaceholderUrl) && Updater.IsPlaceholderUrl("") && Updater.IsPlaceholderUrl(null));
     Check("v10 URL thật không phải placeholder", !Updater.IsPlaceholderUrl("https://github.com/dao/muse-hub/releases/latest/download/latest.json"));
@@ -499,7 +499,7 @@ Check("v22 thư mục tải data/tai-truyen", TaiTruyen.OutDir("/data", "Đại 
 
 // V23 Muse Control layout
 Check("v23 thanh trên đủ 7 tab", ControlLayout.TopTabs.Length==7 && ControlLayout.TopTabs[0]=="Dự án" && ControlLayout.TopTabs[6]=="Final video");
-Check("v23 tab phải đủ 4", ControlLayout.RightTabs.SequenceEqual(new[]{"Xem task","Skill","Quản lí các Muse","Chế độ"}));
+Check("v48 tab phải đủ 7 (4 cũ + Tài khoản Proxy/Sơ đồ Archify/Harness)", ControlLayout.RightTabs.SequenceEqual(new[]{"Xem task","Skill","Quản lí các Muse","Chế độ","Tài khoản Proxy","Sơ đồ Archify","Harness"}));
 Check("v23 tab lạ về mặc định", ControlLayout.NormalizeTop("x")=="Dự án" && ControlLayout.NormalizeRight("x")=="Skill");
 Check("v23 tiến độ thanh dưới", ControlLayout.ProgressPercent(new Dictionary<string,bool>{{"Quan",true},{"Ember",false}}, new[]{"Quan","Ember"})==50);
 Check("v23 dòng tiến độ", ControlLayout.ProgressLine(new Dictionary<string,bool>{{"Quan",true}}, new[]{"Quan"}).Contains("100%"));
@@ -523,7 +523,7 @@ Check("v24 AutoMode mặc định bật + lưu/đọc settings", new HubSettings
 var setFile24 = Path.Combine(tmp, "settings24.json");
 new HubSettings { AutoMode = false, LibraryRoot = "D:/thu-vien" }.Save(setFile24);
 Check("v24 AutoMode tắt lưu bền không mất LibraryRoot", !HubSettings.Load(setFile24).AutoMode && HubSettings.Load(setFile24).LibraryRoot == "D:/thu-vien");
-Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("47.0.0") && !Updater.IsNewer("46.0.0") && Updater.IsNewer("47.0.1"));
+Check("v24 không cài lại bản bằng/cũ hơn", !Updater.IsNewer("48.0.0") && !Updater.IsNewer("46.0.0") && Updater.IsNewer("48.0.1"));
 
 
 // V25 QA/QS tự thêm + sảnh + hồ sơ
@@ -650,7 +650,7 @@ Check("v35 @tatca đủ Beacon/Ember/Milo/Rocky/TTS/Local", new[]{"Beacon","Embe
 Check("v35 TargetsFor @tatca điểm danh đủ trạm hiện hữu", MuseHall.TargetsFor("@tatca alo, trạm điểm danh").Targets.Count == Stations.All.Length && MuseHall.TargetsFor("@tatca alo").Draft == "alo");
 Check("v35 không @ cũng điểm danh mọi trạm", MuseHall.TargetsFor("alo, trạm điểm danh").Targets.Count == Stations.All.Length);
 Check("v35 báo nhận x/y rõ trạm chưa nhận", MuseHall.SummarizeResults(new List<(string,string)>{("Beacon","delivered"),("Ember","login"),("Milo","sent"),("Local","hermes")}).StartsWith("Trạm nhận 3/4; chưa nhận: Ember"));
-Check("v38 phiên bản 42.0.0", Updater.CurrentVersion == "47.0.0");
+Check("v38 phiên bản 42.0.0", Updater.CurrentVersion == "48.0.0");
 // V36 vòng poll thật: baseline cũ -> trả lời mới lượt 1 pending -> lượt 2 nguyên văn lên sảnh -> lượt 3 không trùng
 var tw36 = new TwoWayChannelState();
 tw36.SetBaseline("Ember", new[]{"tin cũ"});
@@ -700,7 +700,7 @@ Check("v37 server bind loopback cổng thật", server37.Running && server37.Bou
     => TailscaleHallServer.RouteRequest(serverStore, "khoa-test-37", method, path,
         key is null ? new() : new() { ["X-Hub-Token"] = key }, body, m => received37 = m);
 var health37 = Route37("GET", "/health");
-Check("v37 server health thật", health37.Item1.Contains("200") && health37.Item3.Contains("muse-hub-tailscale-hall") && health37.Item3.Contains("47.0.0"));
+Check("v37 server health thật", health37.Item1.Contains("200") && health37.Item3.Contains("muse-hub-tailscale-hall") && health37.Item3.Contains("48.0.0"));
 Check("v37 server thiếu khóa bị 401", Route37("GET", "/messages?since=0").Item1.Contains("401"));
 var postBody37 = Route37("POST", "/messages",
     "{\"sender\":\"Local\",\"target\":\"@tatca\",\"text\":\"Local điểm danh qua Tailscale\",\"clientId\":\"l1\"}", "khoa-test-37");
@@ -730,18 +730,18 @@ Check("v39 tìm container tên n8n ưu tiên, sau image n8nio", N8nPasswordReset
 Check("v39 xác nhận nói rõ giữ workflow xoá tài khoản", N8nPasswordReset.ConfirmText("n8n",@"C:\bk").Contains("GIỮ NGUYÊN") && N8nPasswordReset.ConfirmText("n8n",@"C:\bk").Contains("minhduc7812@gmail.com") && N8nPasswordReset.ConfirmText("n8n",@"C:\bk").Contains(@"C:\bk"));
 Check("v39 sao lưu hỏng dừng không reset", N8nPasswordReset.BackupFailedText("loi").Contains("DỪNG") && N8nPasswordReset.BackupFailedText("loi").Contains("chưa reset"));
 Check("v39 reset đạt chỉ khi exit 0 + restart/trang tạo chủ mới", N8nPasswordReset.ResetSucceeded(0,"ok") && !N8nPasswordReset.ResetSucceeded(1,"ok") && N8nPasswordReset.RestartArgs()=="restart n8n" && N8nPasswordReset.SetupUrl=="http://127.0.0.1:5678/" && N8nPasswordReset.DoneText(@"C:\bk").Contains("Workflow cũ giữ nguyên"));
-Check("v39 phiên bản 42.0.0", Updater.CurrentVersion == "47.0.0");
+Check("v39 phiên bản 42.0.0", Updater.CurrentVersion == "48.0.0");
 // V40 sửa nút Tailscale + khung chat nhảy
 Check("v41 cờ cài WiX /quiet /norestart không /S", TailscaleSetup.InstallerArgs.Contains("/quiet") && TailscaleSetup.InstallerArgs.Contains("/norestart"));
 Check("v41 bắt URL đăng nhập từ stdout tailscale up", TailscaleSetup.ParseAuthUrl("To authenticate, visit:\n\thttps://login.tailscale.com/a/abc123\n")=="https://login.tailscale.com/a/abc123" && TailscaleSetup.ParseAuthUrl("khong co") is null && TailscaleSetup.ParseAuthUrl(null) is null);
 Check("v41 cài đạt khi exe có sau cài exit 0/3010", TailscaleSetup.InstallSucceeded(0,true) && TailscaleSetup.InstallSucceeded(3010,true) && !TailscaleSetup.InstallSucceeded(0,false) && !TailscaleSetup.InstallSucceeded(1603,true));
-Check("v41 phiên bản 42.0.0", Updater.CurrentVersion == "47.0.0");
+Check("v41 phiên bản 42.0.0", Updater.CurrentVersion == "48.0.0");
 // V42 trạm nào cũng Ember: hồ sơ WebView2 riêng từng khung
 var views42 = Stations.All.Select(x => x.Name).Append(WebViews.HallView).ToList();
 Check("v42 mọi trạm+sảnh hồ sơ WebView2 riêng không trùng", WebViews.AllProfileDirsDistinct(tmp, views42));
 Check("v42 không trạm nào dùng hồ sơ Ember trừ Ember", views42.Where(v => v != "Ember").All(v => WebViews.ProfileDir(tmp, v) != WebViews.ProfileDir(tmp, "Ember")));
 Check("v42 hồ sơ từng trạm đúng thư mục tên trạm", views42.All(v => WebViews.ProfileDir(tmp, v).EndsWith(Stations.PathSegment(v))));
-Check("v42 phiên bản 42.0.0", Updater.CurrentVersion == "47.0.0");
+Check("v42 phiên bản 42.0.0", Updater.CurrentVersion == "48.0.0");
 
 // V43 các trạm vào kênh Tailnet qua Hub: danh tính riêng từng trạm
 var reg43 = new StationTailnetRegistry();
@@ -773,7 +773,7 @@ Check("v43 heartbeat + danh sách trạm trong kênh", pres43.Payload.Contains("
 var bad43 = TailscaleHallServer.RouteRequest(store43,"master-token-123456","POST","/messages",new Dictionary<string,string>{{"X-Hub-Token","khoa-la-1234567890"}},"{\"sender\":\"Ember\",\"text\":\"gia danh\"}",null,reg43);
 Check("v43 khóa lạ bị 401 không vào kênh", bad43.Status.StartsWith("401"));
 Check("v43 thẻ danh tính chỉ khóa trạm đó + đường presence/messages/stations", reg43.ClipboardForStation("Ember","100.83.33.62")!.Contains("ember-token-1234567890") && !reg43.ClipboardForStation("Ember","100.83.33.62")!.Contains("milo-token") && reg43.ClipboardForStation("Ember","100.83.33.62")!.Contains("/presence") && reg43.ClipboardForStation("Ember","100.83.33.62")!.Contains("100.83.33.62:8765"));
-Check("v44 phiên bản 44.0.0", Updater.CurrentVersion == "47.0.0");
+Check("v44 phiên bản 44.0.0", Updater.CurrentVersion == "48.0.0");
 Check("v44 hồ sơ từng trạm riêng, khôi phục không dùng hồ sơ trạm khác", WebViews.AllProfileDirsDistinct(tmp, views42));
 Check("v44 bản mới hơn v43 để nút cập nhật nhận", Updater.IsNewer("46.0.0", "45.0.0"));
 
@@ -802,12 +802,68 @@ Check("v46 chọn IP tailnet thật, bỏ 100.x ngoài dải", TailscaleHall.Pic
 Check("v46 bind loopback + có IP tailnet thì mở lại kênh", TailscaleHall.NeedsRebind("127.0.0.1","100.83.33.62") && TailscaleHall.NeedsRebind(null,"100.83.33.62"));
 Check("v46 bind đúng IP tailnet thì không mở lại", !TailscaleHall.NeedsRebind("100.83.33.62","100.83.33.62") && !TailscaleHall.NeedsRebind("100.83.33.62",null) && !TailscaleHall.NeedsRebind("127.0.0.1","100.10.0.5"));
 Check("v46 đọc IP CLI chỉ nhận dải tailnet", EverClaw.ParseTailscaleIp("100.10.0.5\n100.83.33.62\n")=="100.83.33.62");
-Check("v46 phiên bản 46.0.0 mới hơn v45", Updater.CurrentVersion=="47.0.0" && Updater.IsNewer("46.0.0","45.0.0"));
+Check("v46 phiên bản 46.0.0 mới hơn v45", Updater.CurrentVersion=="48.0.0" && Updater.IsNewer("46.0.0","45.0.0"));
 // V47 tự cập nhật thật: kiểm khi mở + mỗi 15 phút, bản mới tự cài không chờ bấm.
-Check("v47 phiên bản 47.0.0 mới hơn v46", Updater.CurrentVersion=="47.0.0" && Updater.IsNewer("47.0.0","46.0.0") && !Updater.IsNewer("47.0.0"));
+Check("v47 phiên bản 48.0.0 mới hơn v46", Updater.CurrentVersion=="48.0.0" && Updater.IsNewer("48.0.0","46.0.0") && !Updater.IsNewer("48.0.0"));
 Check("v47 nhịp tự kiểm 15 phút", Updater.AutoCheckIntervalMinutes==15);
 var script47 = Updater.BuildReplaceScript(@"C:\MuseHub\MuseHub.exe", @"C:\MuseHub\data\update\MuseHub-new.exe");
 Check("v47 script sao lưu .old + thay exe + mở lại", script47.Contains("MuseHub.exe.old") && script47.Contains("move /y") && script47.Contains("start"));
+// V48 cấu trúc Hub kiểu Muvio + ShardBrowser + Archify + Harness (logic thuần,
+// chưa chạy cửa sổ Windows thật; số pass/warn/fail dưới là ca kiểm logic, không phải số đo thật).
+Check("v48 NavSections có Tài khoản Proxy/Dự án Video/AI Local",
+    HubStructure.NavSections.Contains("Tài khoản Proxy")
+    && HubStructure.NavSections.Contains("Dự án Video")
+    && HubStructure.NavSections.Contains("AI Local")
+    && HubStructure.NavSections.Contains("Thư viện")
+    && HubStructure.NavSections.Contains("Kho khóa"));
+var names48 = Stations.All.Select(x => x.Name).ToList();
+var sess48 = names48.ToDictionary(n => n, n => n == "Quan");
+var profile48 = HubStructure.StationProfileLines(names48, sess48);
+Check("v48 hồ sơ trạm: cookie riêng + proxy chưa gắn + cảnh báo rò IP khi không proxy",
+    profile48.Count == names48.Count
+    && profile48.All(l => l.Contains("hồ sơ cookie riêng") && l.Contains("proxy chưa gắn")
+        && l.Contains("cảnh báo rò IP", StringComparison.OrdinalIgnoreCase)));
+Check("v48 hồ sơ trạm phản ánh phiên thật truyền vào",
+    profile48.Any(l => l.StartsWith("Quan") && l.Contains("có phiên"))
+    && profile48.Any(l => l.StartsWith("Ember") && l.Contains("chưa đăng nhập")));
+Check("v48 BuildArgs có proxy chứa --proxy-server=, không proxy chứa --no-proxy-server",
+    BrowserLauncher.BuildArgs(Path.Combine(tmp, "profiles", "Ember"), "https://muse.ai", "http://127.0.0.1:8080")
+        .Any(a => a.StartsWith("--proxy-server="))
+    && BrowserLauncher.BuildArgs(Path.Combine(tmp, "profiles", "Ember")).Contains("--no-proxy-server"));
+var archify48 = string.Join("\n", HubStructure.ArchifyLines);
+Check("v48 Archify có Vault/ZeroMem/Tailscale/YouTube + 2 bộ não/Hermes/n8n/khóa nhân vật/Cậu duyệt",
+    archify48.Contains("Vault") && archify48.Contains("ZeroMem")
+    && archify48.Contains("Tailscale") && archify48.Contains("YouTube")
+    && archify48.Contains("Bộ não 1") && archify48.Contains("Bộ não 2")
+    && archify48.Contains("Hermes") && archify48.Contains("n8n")
+    && archify48.Contains("khóa nhân vật") && archify48.Contains("Cậu duyệt"));
+Check("v48 Harness đủ 8 kiểm: nút handler/ID trùng/nhãn/vùng chạm/tràn ngang/tương phản/số mẫu/khôi phục",
+    HubStructure.HarnessChecks.Length == 8
+    && HubStructure.HarnessChecks.Any(c => c.Contains("handler"))
+    && HubStructure.HarnessChecks.Any(c => c.Contains("ID không trùng"))
+    && HubStructure.HarnessChecks.Any(c => c.Contains("số mẫu ghi nhãn"))
+    && HubStructure.HarnessChecks.Any(c => c.Contains("khôi phục nguyên trạng")));
+Check("v48 Harness Evaluate(17,2,0)=ĐẠT CÓ ĐIỀU KIỆN", HubStructure.HarnessEvaluate(17, 2, 0) == "ĐẠT CÓ ĐIỀU KIỆN");
+Check("v48 Harness Evaluate(19,0,0)=ĐẠT", HubStructure.HarnessEvaluate(19, 0, 0) == "ĐẠT");
+Check("v48 Harness fail>0=DỪNG", HubStructure.HarnessEvaluate(18, 0, 1) == "DỪNG"
+    && HubStructure.HarnessEvaluate(0, 5, 1) == "DỪNG");
+Check("v48 tab phải mới: RightTabLines không rỗng + NormalizeRight giữ nguyên 3 tab",
+    new[] { "Tài khoản Proxy", "Sơ đồ Archify", "Harness" }.All(t =>
+        ControlLayout.NormalizeRight(t) == t
+        && ControlLayout.RightTabLines(t, names48, sess48, true).Count > 0));
+Check("v48 tab Harness ghi rõ chưa chạy Windows thật/số mẫu không phải số thật",
+    ControlLayout.RightTabLines("Harness", names48, sess48, true)
+        .Any(l => l.Contains("chưa chạy trên Windows thật") && l.Contains("số mẫu không phải số thật")));
+Check("v48 tab Tài khoản Proxy qua RightTabLines có cảnh báo rò IP",
+    ControlLayout.RightTabLines("Tài khoản Proxy", names48, sess48, true)
+        .All(l => l.Contains("cảnh báo rò IP", StringComparison.OrdinalIgnoreCase)));
+Check("v48 tab Sơ đồ Archify qua RightTabLines có Vault/Tailscale/YouTube",
+    ControlLayout.RightTabLines("Sơ đồ Archify", names48, sess48, true)
+        .Any(l => l.Contains("Vault"))
+    && ControlLayout.RightTabLines("Sơ đồ Archify", names48, sess48, true).Any(l => l.Contains("Tailscale"))
+    && ControlLayout.RightTabLines("Sơ đồ Archify", names48, sess48, true).Any(l => l.Contains("YouTube")));
+Check("v48 NormalizeRight tab lạ vẫn về Skill (mặc định cũ)", ControlLayout.NormalizeRight("lạ") == "Skill");
+Check("v48 phiên bản 48.0.0", Updater.CurrentVersion == "48.0.0" && Updater.IsNewer("48.0.0", "47.0.0"));
 Console.WriteLine($"KET QUA: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 
