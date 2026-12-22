@@ -712,9 +712,18 @@ public partial class MainWindow : Window
             "https://github.com/minhduc7812/Muse-Hub/releases/latest/download/latest.json";
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-            var json = await http.GetStringAsync(url);
-            var latest = Updater.ParseLatest(json);
+            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+            string? json = null;
+            for (var attempt = 1; attempt <= 3 && json is null; attempt++)
+            {
+                try
+                {
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+                    json = await http.GetStringAsync(url, cts.Token);
+                }
+                catch when (attempt < 3) { await Task.Delay(TimeSpan.FromSeconds(5 * attempt)); }
+            }
+            var latest = Updater.ParseLatest(json!);
             if (latest is null || !Updater.IsAcceptableUpdate(latest.Version))
             {
                 RailUpdate.Content = $"Cập nhật: {Updater.CurrentVersion} mới nhất/chưa có bản mới";

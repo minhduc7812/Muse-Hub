@@ -343,7 +343,7 @@ public static class HallQueue
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "1.1.5";
+    public const string CurrentVersion = "1.1.6";
     public const int AutoCheckIntervalMinutes = 15;
     public static int[] ParseVersion(string? v) =>
         (v ?? "").Trim().TrimStart('v', 'V').Split('.')
