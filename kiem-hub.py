@@ -103,6 +103,12 @@ for needle in ("NavGroup_Click", "NavCollapseAll_Click", "ApplyNavState",
                "ToggleCollapsed", "CollapsedNavGroups", "nav-group:dieu-hanh",
                "nav-group:he-thong", "Thu gọn tất cả nhóm", "▸", "▾"):
     if needle not in all_src: fails.append(f"menu so/thu gon thieu {needle}")
+# 1.1.37 gom loi y Rustrak: fingerprint + loc bi mat + tai phat +
+# suc khoe ban + API /errors + nut dong loi, khong gui loi ra ngoai.
+for needle in ("ErrorStore", "Fingerprint", "Scrub",
+               '"/errors/report"', '"/errors/resolve"', "ReleaseHealth",
+               "ResolveError_Click", "loi-hub.json", "TÁI PHÁT"):
+    if needle not in all_src: fails.append(f"gom loi Rustrak thieu {needle}")
 print(f"nút: {len(buttons)} · x:Name: {len(names)} · trùng: {len(dups)}")
 print("lớp Core không ai gọi ngoài file:", ", ".join(dead) if dead else "không có")
 for f in fails: print("FAIL", f)

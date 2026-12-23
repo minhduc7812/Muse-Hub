@@ -140,7 +140,7 @@
       <Setter Property="BorderBrush" Value="Transparent"/>
       <Setter Property="HorizontalContentAlignment" Value="Left"/>
     </Style>
-    <!-- 1.1.36: tiêu đề nhóm là nút sổ/thu gọn các tab nhỏ trong nhóm -->
+    <!-- 1.1.37: tiêu đề nhóm là nút sổ/thu gọn các tab nhỏ trong nhóm -->
     <Style x:Key="NavGroupHeader" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="FontSize" Value="11"/>
       <Setter Property="FontWeight" Value="SemiBold"/>

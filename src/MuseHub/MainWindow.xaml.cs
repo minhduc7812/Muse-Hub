@@ -34,6 +34,8 @@ public partial class MainWindow : Window
     private readonly ApprovalStore _approvalStore;
     private readonly DurableRunStore _runStore;
     private readonly QuotaStore _quotaStore;
+    private readonly ErrorStore _errorStore;
+    private readonly ObservableCollection<ErrorGroup> _errorGroups = new();
     private readonly ObservableCollection<RadarCard> _radarCards = new();
     private readonly ObservableCollection<DecisionItem> _decisions = new();
     private string _approvalSignature = "";
@@ -81,6 +83,7 @@ public partial class MainWindow : Window
         _hallStore = new TailscaleHallStore(Path.Combine(_paths.DataDir, "sanh-tailnet.json"));
         _runStore = new DurableRunStore(Path.Combine(_paths.DataDir, "workflow-ben.json"));
         _quotaStore = new QuotaStore(Path.Combine(_paths.DataDir, "quota-tram.json"));
+        _errorStore = new ErrorStore(Path.Combine(_paths.DataDir, "loi-hub.json"));
         _soStore = new SoProposalStore(Path.Combine(_paths.DataDir, "so-de-xuat.json"));
         _soLocal = new SoLocalStore(Path.Combine(_paths.DataDir, "so"));
         _soFiltered = new SoFilteredStore(Path.Combine(_paths.DataDir, "so"));
@@ -110,7 +113,7 @@ public partial class MainWindow : Window
         NewTaskStation.ItemsSource = TaskBoard.BoardStations; NewTaskStation.Text = "Beacon";
         NewTaskRole.ItemsSource = TaskBoard.BuildRoles; NewTaskRole.Text = "";
         RefreshBoard();
-        RadarGrid.ItemsSource = _radarCards; DecisionGrid.ItemsSource = _decisions; ReloadRadar();
+        RadarGrid.ItemsSource = _radarCards; DecisionGrid.ItemsSource = _decisions; ErrorGrid.ItemsSource = _errorGroups; ReloadRadar();
         QueueGrid.ItemsSource = _jobs; SeriesGrid.ItemsSource = _series; ApprovalGrid.ItemsSource = _approvals; ReloadApprovals(force: true); SoGrid.ItemsSource = _soProposals; ReloadSo(force: true);
         ArchifyList.ItemsSource = ArchifyMap.Links.Select(l => $"{l.From} → {l.To}").ToList();
         RefreshKeys(); RefreshQueueStatus();
@@ -339,7 +342,7 @@ public partial class MainWindow : Window
                 _runStore,
                 (r, kind) => Dispatcher.Invoke(() => { ReloadRadar();
                     Log($"{kind} [{r.RunId}] {r.Station}: {r.Title} → {r.StateLabel}."); }),
-                _quotaStore);
+                _quotaStore, _errorStore);
             _server.Start(bind);
             Log(TailscaleHall.Describe(bind.ToString(), true));
         }
@@ -1044,10 +1047,24 @@ public partial class MainWindow : Window
             DecisionGrid.SelectedIndex = 0;
         RadarSummary.Text = RadarQuota.Summary(cards, decisions) +
             " · quota chưa báo ghi chưa đo, không bịa số.";
+        _errorGroups.Clear();
+        foreach (var g in _errorStore.Load().OrderByDescending(g => g.LastSeen)) _errorGroups.Add(g);
+        ErrorGrid.Items.Refresh();
+        ErrorSummary.Text = _errorStore.Summary() + " Sức khỏe bản: " +
+            string.Join(" · ", _errorStore.ReleaseHealth().Select(h => $"{h.Version}: {h.Groups} nhóm/{h.Events} lượt/{h.Open} mở"));
         NavRadar.Content = decisions.Count > 0
             ? $"Radar & Quyết định ({decisions.Count} chờ)" : "Radar & Quyết định";
         RailRadar.Content = $"Radar: {decisions.Count} chờ phán · " +
             $"{cards.Count(c => c.State == "co-the-ket")} có thể kẹt";
+    }
+    private void ResolveError_Click(object sender, RoutedEventArgs e)
+    {
+        if (ErrorGrid.SelectedItem is not ErrorGroup g)
+        { RadarStatus.Text = "Chọn một nhóm lỗi trước."; return; }
+        RadarStatus.Text = _errorStore.Resolve(g.Fingerprint)
+            ? $"Đã đóng lỗi [{g.Fingerprint}] {g.Title}; gặp lại sẽ cắm cờ tái phát."
+            : "Không thấy nhóm lỗi để đóng.";
+        ReloadRadar();
     }
     private void RefreshRadar_Click(object sender, RoutedEventArgs e)
     { ReloadRadar(); RadarStatus.Text = "Đã đọc lại radar/hộp quyết định/quota tại máy."; }

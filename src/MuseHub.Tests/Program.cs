@@ -134,9 +134,9 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien sang kieu Muvio", HubTheme.IsLight(HubTheme.Bg) && HubTheme.IsLight(HubTheme.Card) && !HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#2563EB" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.36", Updater.CurrentVersion == "1.1.36" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.37", Updater.CurrentVersion == "1.1.37" && Updater.AutoCheckIntervalMinutes == 15);
 Check("updater khong tu cap nhat vong lap ban hien tai",
-    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.37"));
+    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.38"));
 Check("chuong 15/30/45 schtasks truc tiep khong cmd",
     AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py").Contains("/Create")
     && AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py")
@@ -235,8 +235,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.37") && !Updater.IsNewer("1.1.36") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.37") && !Updater.IsAcceptableUpdate("1.1.36") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.38") && !Updater.IsNewer("1.1.37") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.38") && !Updater.IsAcceptableUpdate("1.1.37") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -1153,6 +1153,24 @@ new HubSettings { CollapsedNavGroups = new() { "tram", "he-thong" } }.Save(navSe
 Check("menu thu gon nho ben settings",
     HubSettings.Load(navSettingsFile).CollapsedNavGroups
         .OrderBy(x => x).SequenceEqual(new[] { "he-thong", "tram" }));
+
+
+// 1.1.37 gom loi y Rustrak: fingerprint gom trung khac so, loc bi mat,
+// dong loi roi gap lai = tai phat, suc khoe theo version.
+var errStore = new ErrorStore(Path.Combine(tmp, "loi-hub.json"));
+var (eg1, eNew1, _) = errStore.Report("Hub", "Khong nap duoc So 123",
+    "token=abcsecret123 tai C:\\Users\\pc\\so.json ma 1234567890", version: "1.1.36", station: "Quan");
+var (eg2, eNew2, _) = errStore.Report("Hub", "Khong nap duoc So 456",
+    "token=xyzsecret456 tai C:\\Users\\pc\\so.json ma 9876543210", version: "1.1.37", station: "Milo");
+Check("gom loi fingerprint trung + loc bi mat", eNew1 && !eNew2
+    && eg1.Fingerprint == eg2.Fingerprint && eg2.Count == 2
+    && !eg2.Sample.Contains("xyzsecret") && !eg2.Sample.Contains("9876543210")
+    && File.Exists(Path.Combine(tmp, "loi-tho.jsonl")));
+Check("dong loi roi tai phat", errStore.Resolve(eg1.Fingerprint)
+    && errStore.Report("Hub", "Khong nap duoc So 789", "lai loi",
+        version: "1.1.37", station: "Quan").IsRegression
+    && errStore.ReleaseHealth().Count == 2
+    && errStore.Summary().Contains("tái phát"));
 
 Console.WriteLine($"TONG: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;

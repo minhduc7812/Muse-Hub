@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
-        Title="Muse Hub 1.1.36" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
+        Title="Muse Hub 1.1.37" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
         Background="{StaticResource Bg}" PreviewKeyDown="Window_PreviewKeyDown">
   <Grid>
     <Grid.ColumnDefinitions>
@@ -16,12 +16,12 @@
                   VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel x:Name="NavPanel">
       <TextBlock Text="✦  Muse Hub" FontSize="24" FontWeight="SemiBold" Margin="18,20,18,2"/>
-      <TextBlock Text="Điều hành trạm nhà · 1.1.36" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="18,0,18,10"/>
+      <TextBlock Text="Điều hành trạm nhà · 1.1.37" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="18,0,18,10"/>
       <TextBox x:Name="NavSearch" Margin="12,0,12,4" MinHeight="38" Padding="10,6"
                TextChanged="NavSearch_TextChanged" PreviewKeyDown="NavSearch_PreviewKeyDown"
                ToolTip="Gõ để lọc mục menu (Ctrl+K). Enter mở mục đầu tiên khớp, Esc xoá lọc."/>
       <TextBlock Text="Tìm mục menu… (Ctrl+K)" Foreground="{StaticResource TextMuted}" FontSize="11" Margin="22,0,18,2"/>
-      <!-- 1.1.36: menu 5 nhóm theo việc; bấm tiêu đề nhóm để sổ/thu gọn tab nhỏ -->
+      <!-- 1.1.37: menu 5 nhóm theo việc; bấm tiêu đề nhóm để sổ/thu gọn tab nhỏ -->
       <Button x:Name="NavCollapseAll" Content="Thu gọn tất cả nhóm" Click="NavCollapseAll_Click"
               Margin="12,2,12,0" MinHeight="30" FontSize="12"
               ToolTip="Thu gọn mọi nhóm menu cho gọn; bấm lại để sổ tất cả"/>
@@ -177,6 +177,19 @@
           <Button Content="Mở đúng chỗ xử lý việc đã chọn" Click="OpenDecision_Click"/>
           <Button Content="Mở chat trạm của việc đã chọn" Click="OpenDecisionChat_Click"/>
           <Button Content="Chuyển việc trạm chạm trần sang trạm còn quota" Click="TransferAtCap_Click"/>
+        </WrapPanel>
+        <TextBlock Text="Gom lỗi Hub/trạm (ý Rustrak, lọc bí mật trước ghi)" FontWeight="Bold" Margin="4,12,4,4"/>
+        <TextBlock x:Name="ErrorSummary" Text="Lỗi gom: chưa tải"/>
+        <DataGrid x:Name="ErrorGrid" Height="220">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="Lỗi" Binding="{Binding Label}" Width="*"/>
+            <DataGridTextColumn Header="Lần đầu" Binding="{Binding FirstSeen}" Width="150"/>
+            <DataGridTextColumn Header="Lần cuối" Binding="{Binding LastSeen}" Width="150"/>
+            <DataGridTextColumn Header="Mẫu đã lọc" Binding="{Binding Sample}" Width="*"/>
+          </DataGrid.Columns>
+        </DataGrid>
+        <WrapPanel>
+          <Button Content="Đóng lỗi đã chọn" Click="ResolveError_Click" ToolTip="Đóng nhóm lỗi; gặp lại Hub cắm cờ tái phát và báo sảnh"/>
         </WrapPanel>
         <TextBlock x:Name="RadarStatus" Text=""/>
       </StackPanel>
@@ -490,7 +503,7 @@
       <ScrollViewer x:Name="Page_cai_dat" Visibility="Collapsed" VerticalScrollBarVisibility="Visible">
         <StackPanel>
           <TextBlock Text="Cài đặt" FontSize="24" FontWeight="SemiBold"/>
-          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.1.36 — điện thoại: mở Tailscale rồi vào http://100.83.33.62:8765/phone"/>
+          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.1.37 — điện thoại: mở Tailscale rồi vào http://100.83.33.62:8765/phone"/>
           <WrapPanel>
             <Button Content="Kiểm bản mới ngay" Click="CheckUpdate_Click"/>
             <Button Content="Bật kênh Tailscale 8765" Click="ConnectTailnet_Click"/>
@@ -524,7 +537,7 @@
       <Button Content="Tailnet 8765: chưa kiểm" x:Name="RailTailnet" Tag="cai-dat" Click="Nav_Click"/>
       <Button Content="ShardBrowser: chưa kiểm" x:Name="RailShard" Tag="tai-khoan" Click="Nav_Click"/>
       <Button Content="Hermes/n8n: chưa kiểm" x:Name="RailAiLocal" Tag="ai-local" Click="Nav_Click"/>
-      <Button Content="Cập nhật: 1.1.36" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
+      <Button Content="Cập nhật: 1.1.37" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
       <TextBlock x:Name="RailLog" Text="" Margin="12"/>
     </StackPanel>
   </Grid>

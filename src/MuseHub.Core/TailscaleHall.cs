@@ -315,6 +315,7 @@ public sealed class TailscaleHallServer : IDisposable
     private readonly DurableRunStore? _runs; // workflow bền: run/checkpoint/duyệt/trace
     private readonly Action<DurableRun, string>? _onRun;
     private readonly QuotaStore? _quota; // quota/reset tung tram (1.1.34)
+    private readonly ErrorStore? _errors; // gom loi fingerprint (1.1.37, y Rustrak)
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
 
@@ -329,8 +330,8 @@ public sealed class TailscaleHallServer : IDisposable
         ApprovalStore? approvals = null, Action<ApprovalItem, string>? onApproval = null,
         SoProposalStore? soProposals = null, Action<SoProposalItem, string>? onSoProposal = null,
         SoLocalStore? soLocal = null, SoFilteredStore? soFiltered = null, SoPkgStore? soPkg = null,
-        DurableRunStore? runs = null, Action<DurableRun, string>? onRun = null, QuotaStore? quota = null)
-    { _store = store; _token = token ?? ""; _onMessage = onMessage; _stations = stations; _library = library; _pairing = pairing; _onPairRequest = onPairRequest; _tasks = tasks; _onTask = onTask; _approvals = approvals; _onApproval = onApproval; _soProposals = soProposals; _onSoProposal = onSoProposal; _soLocal = soLocal; _soFiltered = soFiltered; _soPkg = soPkg; _runs = runs; _onRun = onRun; _quota = quota; }
+        DurableRunStore? runs = null, Action<DurableRun, string>? onRun = null, QuotaStore? quota = null, ErrorStore? errors = null)
+    { _store = store; _token = token ?? ""; _onMessage = onMessage; _stations = stations; _library = library; _pairing = pairing; _onPairRequest = onPairRequest; _tasks = tasks; _onTask = onTask; _approvals = approvals; _onApproval = onApproval; _soProposals = soProposals; _onSoProposal = onSoProposal; _soLocal = soLocal; _soFiltered = soFiltered; _soPkg = soPkg; _runs = runs; _onRun = onRun; _quota = quota; _errors = errors; }
 
     public void Start(IPAddress bindIp, int port = TailscaleHall.Port)
     {
@@ -433,7 +434,7 @@ public sealed class TailscaleHallServer : IDisposable
 
     private (string Status, string ContentType, string Payload) Route(
         string method, string rawPath, Dictionary<string, string> headers, string body)
-        => RouteRequest(_store, _token, method, rawPath, headers, body, _onMessage, _stations, _library, _pairing, _onPairRequest, _tasks, _onTask, _approvals, _onApproval, _soProposals, _onSoProposal, _soLocal, _soFiltered, _soPkg, _runs, _onRun, _quota);
+        => RouteRequest(_store, _token, method, rawPath, headers, body, _onMessage, _stations, _library, _pairing, _onPairRequest, _tasks, _onTask, _approvals, _onApproval, _soProposals, _onSoProposal, _soLocal, _soFiltered, _soPkg, _runs, _onRun, _quota, _errors);
 
     /// <summary>Định tuyến HTTP kênh chung (tách khỏi socket để test thật
     /// routing/auth/store/callback ngay cả khi máy build chặn TCP).</summary>
@@ -445,7 +446,7 @@ public sealed class TailscaleHallServer : IDisposable
         ApprovalStore? approvals = null, Action<ApprovalItem, string>? onApproval = null,
         SoProposalStore? soProposals = null, Action<SoProposalItem, string>? onSoProposal = null,
         SoLocalStore? soLocal = null, SoFilteredStore? soFiltered = null, SoPkgStore? soPkg = null,
-        DurableRunStore? runs = null, Action<DurableRun, string>? onRun = null, QuotaStore? quota = null)
+        DurableRunStore? runs = null, Action<DurableRun, string>? onRun = null, QuotaStore? quota = null, ErrorStore? errors = null)
     {
         headers.TryGetValue("X-Hub-Token", out var presented);
         // V43: khóa riêng trạm -> danh tính trạm; khóa chung -> Cậu/điện thoại.
@@ -484,6 +485,8 @@ public sealed class TailscaleHallServer : IDisposable
               activeRuns = runs?.ActiveCount ?? 0,
               silenceAlerts = runs?.SilenceAlerts().Count ?? 0,
               quotaAtCap = quota?.Load().Count(q => q.AtCap) ?? 0,
+              openErrors = errors?.Load().Count(g => g.Status == "open") ?? 0,
+              regressionErrors = errors?.Load().Count(g => g.Regression) ?? 0,
               decisionsWaiting = (approvals?.PendingCount ?? 0) + (soProposals?.PendingCount ?? 0) + (runs?.Load().Count(r => r.State == "cho-duyet") ?? 0),
               soFilteredRecords = soFiltered?.Status().Records ?? 0 }));
         if (method == "POST" && path == "/pair/request")
@@ -636,6 +639,51 @@ public sealed class TailscaleHallServer : IDisposable
             return ("404 Not Found", "application/json", Json(new { ok = false, error = "không có đường này" }));
         }
 
+        if (path.StartsWith("/errors"))
+        {
+            // Gom loi fingerprint (y Rustrak, 1.1.37): tram bao loi da loc
+            // bi mat truoc ghi; staff Quan doc/dong loi. Khong gui ra ngoai.
+            if (!Authorized() || identityStation is null)
+                return ("403 Forbidden", "application/json", Json(new { ok = false, error = "API lỗi cần khóa riêng của trạm" }));
+            if (errors is null)
+                return ("503 Service Unavailable", "application/json", Json(new { ok = false, error = "kho lỗi chưa nối tại Hub" }));
+            string ES(string name) { try { using var d = JsonDocument.Parse(body ?? ""); return d.RootElement.TryGetProperty(name, out var v) ? v.GetString() ?? "" : ""; } catch { return ""; } }
+            object ErrJson(ErrorGroup g) => new { fingerprint = g.Fingerprint, title = g.Title,
+                source = g.Source, level = g.Level, count = g.Count, firstSeen = g.FirstSeen,
+                lastSeen = g.LastSeen, firstVersion = g.FirstVersion, lastVersion = g.LastVersion,
+                versions = g.Versions, stations = g.Stations, status = g.Status,
+                regression = g.Regression, sample = g.Sample };
+            if (method == "POST" && path == "/errors/report")
+            {
+                var src = ES("source"); if (src.Length == 0) src = identityStation;
+                var (g, isNew, isReg) = errors.Report(src, ES("title"), ES("detail"),
+                    ES("level") is { Length: > 0 } lv ? lv : "error",
+                    ES("version") is { Length: > 0 } vv ? vv : null, identityStation);
+                if (isNew || isReg)
+                    store.Add("Hub", "Quan", (isReg ? "LỖI TÁI PHÁT: " : "LỖI MỚI: ") + g.Label,
+                        "gom-loi", "tailscale", $"loi-{g.Fingerprint}-{g.Count}");
+                return ("200 OK", "application/json", Json(new { ok = true, isNew, isRegression = isReg, group = ErrJson(g) }));
+            }
+            if (method == "GET" && path == "/errors")
+            {
+                if (identityStation != "Quan")
+                    return ("403 Forbidden", "application/json", Json(new { ok = false, error = "đọc bảng lỗi cần quyền staff (Quan)" }));
+                return ("200 OK", "application/json", Json(new { ok = true,
+                    summary = errors.Summary(),
+                    groups = errors.Load().OrderByDescending(g => g.LastSeen).Select(ErrJson).ToList(),
+                    releaseHealth = errors.ReleaseHealth().Select(h => new
+                        { version = h.Version, groups = h.Groups, events = h.Events, open = h.Open }).ToList() }));
+            }
+            if (method == "POST" && path == "/errors/resolve")
+            {
+                if (identityStation != "Quan")
+                    return ("403 Forbidden", "application/json", Json(new { ok = false, error = "đóng lỗi cần quyền staff (Quan)" }));
+                return errors.Resolve(ES("fingerprint"))
+                    ? ("200 OK", "application/json", Json(new { ok = true }))
+                    : ("404 Not Found", "application/json", Json(new { ok = false, error = "không thấy fingerprint" }));
+            }
+            return ("404 Not Found", "application/json", Json(new { ok = false, error = "đường lỗi chưa có" }));
+        }
         if (path.StartsWith("/jobs") || path.StartsWith("/radar") || path.StartsWith("/quota"))
         {
             // 1.1.34 chưng cất 3 ý repo: API việc theo ghế quyền mức

@@ -285,7 +285,7 @@ public sealed class HubSettings
     /// <summary>V26 nút Tự động thật: bật = đọc trả lời sảnh mỗi 10 giây, tắt = ngừng đọc tự động.
     /// Mặc định bật giữ đúng hành vi thật v23 (v23 nhãn tắt nhưng vẫn đọc).</summary>
     public bool AutoMode { get; set; } = true;
-    /// <summary>1.1.36: các nhóm menu trái Cậu đã thu gọn (id nhóm
+    /// <summary>1.1.37: các nhóm menu trái Cậu đã thu gọn (id nhóm
     /// HubNav), lưu bền để mở lại Hub vẫn gọn như lần trước.</summary>
     public List<string> CollapsedNavGroups { get; set; } = new();
     public static HubSettings Load(string file)
@@ -346,7 +346,7 @@ public static class HallQueue
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "1.1.36";
+    public const string CurrentVersion = "1.1.37";
     public const string DefaultLatestUrl =
         "https://github.com/minhduc7812/Muse-Hub/releases/latest/download/latest.json";
     // Chỉ tin đường latest.json của đúng repo nhà; URL đã lưu cũ/lạ bị bỏ, dùng mặc định.
