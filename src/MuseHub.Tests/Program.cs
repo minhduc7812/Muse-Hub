@@ -134,9 +134,9 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien sang kieu Muvio", HubTheme.IsLight(HubTheme.Bg) && HubTheme.IsLight(HubTheme.Card) && !HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#2563EB" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.34", Updater.CurrentVersion == "1.1.34" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.35", Updater.CurrentVersion == "1.1.35" && Updater.AutoCheckIntervalMinutes == 15);
 Check("updater khong tu cap nhat vong lap ban hien tai",
-    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.35"));
+    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.36"));
 Check("chuong 15/30/45 schtasks truc tiep khong cmd",
     AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py").Contains("/Create")
     && AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py")
@@ -235,8 +235,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.34") && !Updater.IsNewer("1.1.33"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.35") && !Updater.IsAcceptableUpdate("1.1.34") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.36") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.36") && !Updater.IsAcceptableUpdate("1.1.35") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -1126,6 +1126,16 @@ Check("module radar-quota trong catalog/profile quan",
     HubModules.Catalog.Any(m => m.Id == "radar-quota" && m.ServiceKey == "hub:radar")
     && HubModules.ResolveProfile("quan").Any(m => m.Id == "radar-quota")
     && HubModules.Validate().Count == 0);
+
+// 1.1.35: menu 5 nhóm phủ đúng 15 trang, hằng ngày trước hệ thống cuối
+Check("menu 5 nhom phu dung 15 trang khong trung",
+    HubNav.Groups.Length == 5 && HubNav.Validate().Count == 0
+    && HubNav.Groups.SelectMany(g => g.PageIds).Count() == 15);
+Check("menu thu tu viec hang ngay truoc he thong cuoi",
+    HubNav.Groups[0].PageIds[0] == "tong-quan"
+    && HubNav.GroupOf("so-da-loc") == "Sổ & duyệt"
+    && HubNav.GroupOf("sanh-chat") == "Điều hành"
+    && HubNav.Groups[^1].PageIds[^1] == "cai-dat");
 
 Console.WriteLine($"TONG: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;

@@ -2,8 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
-        Title="Muse Hub 1.1.34" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
-        Background="{StaticResource Bg}">
+        Title="Muse Hub 1.1.35" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
+        Background="{StaticResource Bg}" PreviewKeyDown="Window_PreviewKeyDown">
   <Grid>
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="232"/>
@@ -14,24 +14,34 @@
     <!-- Cột trái: cuộn dọc để tới được mọi mục kể cả Cài đặt -->
     <ScrollViewer Grid.Column="0" Background="{StaticResource Panel}" Margin="0,0,1,0"
                   VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <StackPanel>
+    <StackPanel x:Name="NavPanel">
       <TextBlock Text="✦  Muse Hub" FontSize="24" FontWeight="SemiBold" Margin="18,20,18,2"/>
-      <TextBlock Text="Điều hành trạm nhà · 1.1.34" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="18,0,18,14"/>
-      <Button Style="{StaticResource NavButton}" Content="Tổng quan" Tag="tong-quan" Click="Nav_Click"/>
+      <TextBlock Text="Điều hành trạm nhà · 1.1.35" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="18,0,18,10"/>
+      <TextBox x:Name="NavSearch" Margin="12,0,12,4" MinHeight="38" Padding="10,6"
+               TextChanged="NavSearch_TextChanged" PreviewKeyDown="NavSearch_PreviewKeyDown"
+               ToolTip="Gõ để lọc mục menu (Ctrl+K). Enter mở mục đầu tiên khớp, Esc xoá lọc."/>
+      <TextBlock Text="Tìm mục menu… (Ctrl+K)" Foreground="{StaticResource TextMuted}" FontSize="11" Margin="22,0,18,2"/>
+      <!-- 1.1.35: menu 5 nhóm theo việc, hằng ngày trước, hệ thống cuối -->
+      <TextBlock Style="{StaticResource NavGroupHeader}" Text="ĐIỀU HÀNH"/>
+      <Button Style="{StaticResource NavButton}" Content="Tổng quan" Tag="tong-quan" Click="Nav_Click" ToolTip="Trạng thái trạm, kênh, phiên đăng nhập"/>
+      <Button Style="{StaticResource NavButton}" Content="Radar &amp; Quyết định" x:Name="NavRadar" Tag="radar-quyet-dinh" Click="Nav_Click" ToolTip="Trạm đang chạy/kẹt, việc chờ Cậu phán, quota"/>
+      <Button Style="{StaticResource NavButton}" Content="Bảng phân việc" Tag="dieu-phoi" Click="Nav_Click" ToolTip="Giao việc từng trạm, CLAIM, biên nhận, nghiệm thu"/>
+      <Button Style="{StaticResource NavButton}" Content="Sảnh &amp; Chat trạm ▾" Tag="sanh-chat" Click="Nav_Click" ToolTip="Tin chung @tatca và chat riêng từng trạm, luôn trong Hub"/>
+      <TextBlock Style="{StaticResource NavGroupHeader}" Text="SỔ &amp; DUYỆT"/>
       <Button Style="{StaticResource NavButton}" Content="Sổ" Tag="so-da-loc" Click="Nav_Click" ToolTip="Sổ nhúng nguyên xi trong Hub, không mở trình duyệt web; sửa qua kiểm duyệt"/>
-      <Button Style="{StaticResource NavButton}" Content="Bảng phân việc" Tag="dieu-phoi" Click="Nav_Click"/>
-      <Button Style="{StaticResource NavButton}" Content="Radar &amp; Quyết định" x:Name="NavRadar" Tag="radar-quyet-dinh" Click="Nav_Click"/>
-      <Button Style="{StaticResource NavButton}" Content="Duyệt quyền" x:Name="NavApprovals" Tag="duyet-quyen" Click="Nav_Click"/>
-      <Button Style="{StaticResource NavButton}" Content="Kiểm duyệt Sổ" x:Name="NavSo" Tag="kiem-duyet-so" Click="Nav_Click"/>
-      <Button Style="{StaticResource NavButton}" Content="Sảnh &amp; Chat trạm ▾" Tag="sanh-chat" Click="Nav_Click"/>
-      <Button Style="{StaticResource NavButton}" Content="Mạng trạm" Tag="mang-tram" Click="Nav_Click"/>
-      <Button Style="{StaticResource NavButton}" Content="Tài khoản &amp; Proxy" Tag="tai-khoan" Click="Nav_Click"/>
-      <Button Style="{StaticResource NavButton}" Content="Thư viện" Tag="thu-vien" Click="Nav_Click"/>
-      <Button Style="{StaticResource NavButton}" Content="Bộ truyện / Dự án Video" Tag="bo-truyen" Click="Nav_Click"/>
-      <Button Style="{StaticResource NavButton}" Content="Xưởng" Tag="xuong" Click="Nav_Click"/>
-      <Button Style="{StaticResource NavButton}" Content="AI Local" Tag="ai-local" Click="Nav_Click"/>
-      <Button Style="{StaticResource NavButton}" Content="Kho khóa" Tag="kho-khoa" Click="Nav_Click"/>
-      <Button Style="{StaticResource NavButton}" Content="Cài đặt" Tag="cai-dat" Click="Nav_Click"/>
+      <Button Style="{StaticResource NavButton}" Content="Kiểm duyệt Sổ" x:Name="NavSo" Tag="kiem-duyet-so" Click="Nav_Click" ToolTip="Đề xuất sửa Sổ chờ Cậu duyệt"/>
+      <Button Style="{StaticResource NavButton}" Content="Duyệt quyền" x:Name="NavApprovals" Tag="duyet-quyen" Click="Nav_Click" ToolTip="Yêu cầu quyền của trạm chờ Cậu duyệt"/>
+      <TextBlock Style="{StaticResource NavGroupHeader}" Text="TRẠM"/>
+      <Button Style="{StaticResource NavButton}" Content="Mạng trạm" Tag="mang-tram" Click="Nav_Click" ToolTip="Muse Network và kênh Tailnet từng trạm"/>
+      <Button Style="{StaticResource NavButton}" Content="Tài khoản &amp; Proxy" Tag="tai-khoan" Click="Nav_Click" ToolTip="Hồ sơ đăng nhập từng trạm, proxy mặc định tắt"/>
+      <Button Style="{StaticResource NavButton}" Content="AI Local" Tag="ai-local" Click="Nav_Click" ToolTip="Hermes và n8n tại máy văn phòng"/>
+      <TextBlock Style="{StaticResource NavGroupHeader}" Text="NỘI DUNG"/>
+      <Button Style="{StaticResource NavButton}" Content="Thư viện" Tag="thu-vien" Click="Nav_Click" ToolTip="Vault, ZeroMem, Bộ não 1/2, file trạm gửi nhau"/>
+      <Button Style="{StaticResource NavButton}" Content="Bộ truyện / Dự án Video" Tag="bo-truyen" Click="Nav_Click" ToolTip="Hồ sơ bộ truyện và dự án video"/>
+      <Button Style="{StaticResource NavButton}" Content="Xưởng" Tag="xuong" Click="Nav_Click" ToolTip="Hàng đợi việc, chuông 15/30/45"/>
+      <TextBlock Style="{StaticResource NavGroupHeader}" Text="HỆ THỐNG"/>
+      <Button Style="{StaticResource NavButton}" Content="Kho khóa" Tag="kho-khoa" Click="Nav_Click" ToolTip="Khóa kênh từng trạm tại máy, duyệt ghép trạm"/>
+      <Button Style="{StaticResource NavButton}" Content="Cài đặt" Tag="cai-dat" Click="Nav_Click" ToolTip="Cập nhật Hub, điện thoại, kênh Tailnet"/>
       <TextBlock x:Name="NavStationSummary" Text="Trạm có phiên: chưa kiểm" Margin="12"/>
     </StackPanel>
     </ScrollViewer>
@@ -131,7 +141,7 @@
       </ScrollViewer>
 
 
-      <!-- Radar & Quyết định 1.1.34: radar 4 trạng thái + hộp quyết định
+      <!-- Radar & Quyết định: radar 4 trạng thái + hộp quyết định
            gom chờ Cậu phán + quota/reset; API việc /jobs quyền mức. -->
       <ScrollViewer x:Name="Page_radar_quyet_dinh" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
       <StackPanel>
@@ -156,7 +166,10 @@
             <DataGridTextColumn Header="Chi tiết" Binding="{Binding Detail}" Width="*"/>
           </DataGrid.Columns>
         </DataGrid>
+        <TextBox x:Name="DecisionNote" Margin="4,6,4,2" ToolTip="Ghi chú kèm quyết định (không bắt buộc)"/>
         <WrapPanel>
+          <Button Content="✔ Duyệt việc đã chọn" Click="ApproveDecision_Click" ToolTip="Duyệt ngay tại đây: lượt bền chạy tiếp, duyệt quyền/Sổ ghi kết quả vào sảnh gọi đúng trạm"/>
+          <Button Content="✘ Từ chối việc đã chọn" Click="RejectDecision_Click" ToolTip="Từ chối ngay tại đây, kết quả ghi vào sảnh gọi đúng trạm"/>
           <Button Content="Làm mới radar" Click="RefreshRadar_Click"/>
           <Button Content="Mở đúng chỗ xử lý việc đã chọn" Click="OpenDecision_Click"/>
           <Button Content="Mở chat trạm của việc đã chọn" Click="OpenDecisionChat_Click"/>
@@ -474,7 +487,7 @@
       <ScrollViewer x:Name="Page_cai_dat" Visibility="Collapsed" VerticalScrollBarVisibility="Visible">
         <StackPanel>
           <TextBlock Text="Cài đặt" FontSize="24" FontWeight="SemiBold"/>
-          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.1.34 — điện thoại: mở Tailscale rồi vào http://100.83.33.62:8765/phone"/>
+          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.1.35 — điện thoại: mở Tailscale rồi vào http://100.83.33.62:8765/phone"/>
           <WrapPanel>
             <Button Content="Kiểm bản mới ngay" Click="CheckUpdate_Click"/>
             <Button Content="Bật kênh Tailscale 8765" Click="ConnectTailnet_Click"/>
@@ -508,7 +521,7 @@
       <Button Content="Tailnet 8765: chưa kiểm" x:Name="RailTailnet" Tag="cai-dat" Click="Nav_Click"/>
       <Button Content="ShardBrowser: chưa kiểm" x:Name="RailShard" Tag="tai-khoan" Click="Nav_Click"/>
       <Button Content="Hermes/n8n: chưa kiểm" x:Name="RailAiLocal" Tag="ai-local" Click="Nav_Click"/>
-      <Button Content="Cập nhật: 1.1.34" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
+      <Button Content="Cập nhật: 1.1.35" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
       <TextBlock x:Name="RailLog" Text="" Margin="12"/>
     </StackPanel>
   </Grid>

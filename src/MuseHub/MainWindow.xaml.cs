@@ -150,9 +150,70 @@ public partial class MainWindow : Window
             ["cai-dat"] = Page_cai_dat,
         };
         foreach (var (k, v) in pages) v.Visibility = k == id ? Visibility.Visible : Visibility.Collapsed;
+        MarkActiveNav(id);
         // Sổ nhúng thật trong Hub: chỉ khởi tạo WebView2 khi trang Sổ hiện
         // (khởi tạo lúc trang ẩn dễ trắng/lỗi rồi phải mở web ngoài).
         if (id == "so-da-loc" && !_soLiveReady) _ = InitSoLiveAsync();
+    }
+
+    /// <summary>Mục menu đang mở nổi nền xanh nhạt + chữ đậm để Cậu
+    /// luôn biết mình đang ở đâu trong 5 nhóm.</summary>
+    private void MarkActiveNav(string id)
+    {
+        foreach (var b in NavPanel.Children.OfType<Button>())
+        {
+            bool active = (b.Tag as string) == id;
+            b.Background = active
+                ? (System.Windows.Media.Brush)FindResource("AccentSoft")
+                : System.Windows.Media.Brushes.Transparent;
+            b.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
+        }
+    }
+    private static string Fold(string s)
+    {
+        var norm = s.Normalize(System.Text.NormalizationForm.FormD);
+        var chars = norm.Where(ch => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch)
+            != System.Globalization.UnicodeCategory.NonSpacingMark).ToArray();
+        return new string(chars).Replace('đ', 'd').Replace('Đ', 'D').ToLowerInvariant();
+    }
+    /// <summary>Lọc menu theo chữ gõ, không dấu cũng khớp; nhóm nào
+    /// không còn mục khớp thì ẩn cả tiêu đề nhóm.</summary>
+    private void NavSearch_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        var q = Fold(NavSearch.Text.Trim());
+        TextBlock? header = null; bool headerHasVisible = false;
+        void FlushHeader()
+        { if (header is not null) header.Visibility = headerHasVisible ? Visibility.Visible : Visibility.Collapsed; }
+        foreach (var child in NavPanel.Children)
+        {
+            if (child is TextBlock tb && tb.Style == (Style)FindResource("NavGroupHeader"))
+            { FlushHeader(); header = tb; headerHasVisible = false; }
+            else if (child is Button b && b.Tag is string)
+            {
+                bool show = q.Length == 0 || Fold(b.Content?.ToString() ?? "").Contains(q);
+                b.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+                if (show) headerHasVisible = true;
+            }
+        }
+        FlushHeader();
+    }
+    private void NavSearch_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape)
+        { NavSearch.Clear(); e.Handled = true; }
+        else if (e.Key == System.Windows.Input.Key.Enter)
+        {
+            var first = NavPanel.Children.OfType<Button>()
+                .FirstOrDefault(b => b.Visibility == Visibility.Visible && b.Tag is string);
+            if (first?.Tag is string id) { ShowPage(id); NavSearch.Clear(); }
+            e.Handled = true;
+        }
+    }
+    private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.K
+            && (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Control) != 0)
+        { NavSearch.Focus(); NavSearch.SelectAll(); e.Handled = true; }
     }
 
     // ---- Trạng thái thật ----
@@ -922,6 +983,11 @@ public partial class MainWindow : Window
         _radarCards.Clear(); foreach (var c in cards) _radarCards.Add(c);
         _decisions.Clear(); foreach (var d in decisions) _decisions.Add(d);
         RadarGrid.Items.Refresh(); DecisionGrid.Items.Refresh();
+        // Chọn sẵn việc chờ đầu tiên để Cậu bấm Duyệt/Từ chối ngay,
+        // không phải mò chọn dòng trước (lỗi 1.1.34: hộp quyết định
+        // không có nút duyệt, Cậu không bấm duyệt được).
+        if (DecisionGrid.SelectedItem is null && _decisions.Count > 0)
+            DecisionGrid.SelectedIndex = 0;
         RadarSummary.Text = RadarQuota.Summary(cards, decisions) +
             " · quota chưa báo ghi chưa đo, không bịa số.";
         NavRadar.Content = decisions.Count > 0
@@ -943,6 +1009,53 @@ public partial class MainWindow : Window
         if (DecisionGrid.SelectedItem is not DecisionItem d)
         { RadarStatus.Text = "Chọn một việc trong hộp quyết định trước."; return; }
         _chatStation = d.Station; RenderChat(); ShowPage("sanh-chat");
+    }
+    private void ApproveDecision_Click(object sender, RoutedEventArgs e) => DecideDecision(true);
+    private void RejectDecision_Click(object sender, RoutedEventArgs e) => DecideDecision(false);
+    // Quyết ngay trong hộp quyết định theo đúng nguồn việc: lượt bền
+    // chờ duyệt (human block), duyệt quyền, đề xuất sửa Sổ. Kết quả
+    // ghi sảnh gọi đúng trạm như các trang duyệt riêng.
+    private void DecideDecision(bool approve)
+    {
+        if (DecisionGrid.SelectedItem is not DecisionItem d)
+        { RadarStatus.Text = "Chưa có việc nào chờ phán trong hộp quyết định."; return; }
+        var note = DecisionNote.Text.Trim();
+        string text;
+        if (d.Source == "workflow-ben")
+        {
+            var (run, error) = _runStore.DecideApproval(d.Id, approve, note, "Cậu");
+            if (run is null) { RadarStatus.Text = error ?? "Không quyết được."; ReloadRadar(); return; }
+            text = $"DUYET-LUOT-BEN [{run.RunId}] {(approve ? "ĐÃ DUYỆT, chạy tiếp từ checkpoint" : "ĐÃ TỪ CHỐI")}: {d.Title}" +
+                (note.Length > 0 ? ". Ghi chú: " + note : "");
+        }
+        else if (d.Source == "duyet-quyen")
+        {
+            var (item, error) = _approvalStore.Decide(d.Id, approve, note, "Cậu");
+            if (item is null) { RadarStatus.Text = error ?? "Không quyết được."; ReloadRadar(); return; }
+            text = $"DUYET-QUYEN [{item.Id}] {item.StateLabel}: {item.Title}" +
+                (note.Length > 0 ? ". Ghi chú: " + note : "") +
+                ". Trạm thi hành theo quyết định này.";
+            ReloadApprovals(force: true);
+        }
+        else if (d.Source == "kiem-duyet-so")
+        {
+            var (item, error) = _soStore.Decide(d.Id, approve, note, "Cậu");
+            if (item is null) { RadarStatus.Text = error ?? "Không quyết được."; ReloadRadar(); return; }
+            text = $"SO-KIEM-DUYET [{item.Id}] {item.StateLabel}: tab {item.Tab} ô {item.Range}: {item.OldValue} → {item.NewValue}" +
+                (note.Length > 0 ? ". Ghi chú: " + note : "") +
+                (approve
+                    ? ". Quản gia sửa Google Sổ gốc kèm sao lưu/mã băm/nhật ký, AI Local đồng bộ kho Hub rồi biên nhận."
+                    : ". Không ghi Sổ.");
+            ReloadSo(force: true);
+        }
+        else { RadarStatus.Text = $"Nguồn việc lạ «{d.Source}», chưa quyết tại đây được."; return; }
+        _hallStore.Add("Cậu", d.Station, text, "radar-quyet-dinh", "local", Guid.NewGuid().ToString("N"));
+        new ChatStore(_paths.HallFile).Append("Cậu", text, "radar-quyet-dinh", "local");
+        HallList.Items.Add(HallSources.Format("Cậu", d.Station, text, "local", "radar-quyet-dinh"));
+        DecisionNote.Clear();
+        ReloadRadar();
+        RadarStatus.Text = $"Đã {(approve ? "duyệt" : "từ chối")} [{d.Id}] của {d.Station}, kết quả đã ghi sảnh gọi đúng trạm đó.";
+        Log(RadarStatus.Text);
     }
     private void TransferAtCap_Click(object sender, RoutedEventArgs e)
     {

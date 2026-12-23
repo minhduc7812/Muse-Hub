@@ -20,6 +20,37 @@ public static class HubPages
     public static bool IsValid(string? id) => All.Any(p => p.Id == id);
 }
 
+/// <summary>Menu trái 1.1.35: 15 trang gom 5 nhóm theo việc Cậu làm,
+/// việc dùng hằng ngày lên trước, hệ thống xuống cuối. Thứ tự trong
+/// nhóm là thứ tự hiện trên menu; mỗi trang đúng một nhóm.</summary>
+public sealed record NavGroup(string Title, string[] PageIds);
+public static class HubNav
+{
+    public static readonly NavGroup[] Groups =
+    {
+        new("Điều hành", new[] { "tong-quan", "radar-quyet-dinh", "dieu-phoi", "sanh-chat" }),
+        new("Sổ & duyệt", new[] { "so-da-loc", "kiem-duyet-so", "duyet-quyen" }),
+        new("Trạm", new[] { "mang-tram", "tai-khoan", "ai-local" }),
+        new("Nội dung", new[] { "thu-vien", "bo-truyen", "xuong" }),
+        new("Hệ thống", new[] { "kho-khoa", "cai-dat" }),
+    };
+    /// <summary>Rỗng = menu phủ đúng 15 trang, không trùng, không trang lạ.</summary>
+    public static List<string> Validate()
+    {
+        var ids = Groups.SelectMany(g => g.PageIds).ToList();
+        var errs = new List<string>();
+        foreach (var dup in ids.GroupBy(i => i).Where(g => g.Count() > 1))
+            errs.Add("trang trùng nhóm: " + dup.Key);
+        foreach (var id in ids.Where(i => !HubPages.IsValid(i)))
+            errs.Add("trang lạ trong menu: " + id);
+        foreach (var p in HubPages.All.Where(p => !ids.Contains(p.Id)))
+            errs.Add("trang chưa vào nhóm menu: " + p.Id);
+        return errs;
+    }
+    public static string GroupOf(string pageId) =>
+        Groups.FirstOrDefault(g => g.PageIds.Contains(pageId))?.Title ?? "";
+}
+
 public sealed class StationRow : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -230,7 +261,7 @@ public static class HarnessGate
         return new[]
         {
             new HarnessItem("Phiên bản Hub", version == Updater.CurrentVersion ? "ĐẠT" : "LỖI", version),
-            new HarnessItem("15 trang điều hướng", HubPages.All.Length == 15 ? "ĐẠT" : "LỖI", "15 mục cột trái"),
+            new HarnessItem("Menu 5 nhóm 15 trang", HubNav.Validate().Count == 0 ? "ĐẠT" : "LỖI", string.Join(" · ", HubNav.Groups.Select(g => g.Title))),
             new HarnessItem("ShardBrowser cookie trạm", shardOk ? "ĐẠT" : "CẢNH BÁO",
                 shardOk ? "API cục bộ trả lời" : "chưa cài/chưa chạy, ghi rõ chưa kiểm"),
             Port("Kênh Tailscale 8765", tailnetRunning),

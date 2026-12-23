@@ -50,7 +50,7 @@ _m = _re.search(r'CurrentVersion = "([^"]+)"', (root/"MuseHub.Core/Logic.cs").re
 if _m: _versions.add(_m.group(1))
 if len(_versions) != 1: fails.append(f"version Hub lech nhau: {_versions}")
 elif next(iter(_versions)) not in xaml: fails.append("nhan version giao dien lech ban")
-for _old in ("1.1.27", "1.1.28", "1.1.29", "1.1.30", "1.1.31", "1.1.32", "1.1.33"):
+for _old in ("1.1.27", "1.1.28", "1.1.29", "1.1.30", "1.1.31", "1.1.32", "1.1.33", "1.1.34"):
     if _old in xaml: fails.append(f"giao dien con nhan version cu {_old}")
 for needle in ("MonitorTaskArgs", "DescribeMonitorResult", "schtasks.exe",
                "_monitorBusy", "Hub vẫn chạy, không thoát"):
@@ -86,6 +86,17 @@ for needle in ("RadarQuota", "DecisionBox", "JobApiPolicy", "QuotaStore",
                "hub:radar", "radar-quyet-dinh", "quota-tram.json",
                "TransferAtCap_Click", "chưa đo"):
     if needle not in all_src: fails.append(f"radar/quota/jobs thieu {needle}")
+# 1.1.35: menu 5 nhom theo viec + o tim muc + muc dang mo noi ro.
+for needle in ("HubNav", "NavGroupHeader", "NavSearch", "MarkActiveNav",
+               "ĐIỀU HÀNH", "SỔ &amp; DUYỆT", "HỆ THỐNG", "Ctrl+K"):
+    if needle not in all_src: fails.append(f"menu nhom thieu {needle}")
+# 1.1.35 sua nut duyet: hop quyet dinh phai co nut Duyet/Tu choi bam
+# that (1.1.34 chi mo trang/chat, Cậu khong bam duyet duoc) + chon san
+# viec cho dau tien + handler quyet dung 3 nguon viec.
+for needle in ("ApproveDecision_Click", "RejectDecision_Click",
+               "DecideDecision", "DecisionNote", "SelectedIndex = 0",
+               "_runStore.DecideApproval", "DUYET-LUOT-BEN"):
+    if needle not in all_src: fails.append(f"nut duyet hop quyet dinh thieu {needle}")
 print(f"nút: {len(buttons)} · x:Name: {len(names)} · trùng: {len(dups)}")
 print("lớp Core không ai gọi ngoài file:", ", ".join(dead) if dead else "không có")
 for f in fails: print("FAIL", f)
