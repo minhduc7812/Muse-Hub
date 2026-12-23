@@ -4,6 +4,6 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>MuseHub.Core</RootNamespace>
-    <Version>1.1.33</Version>
+    <Version>1.1.34</Version>
   </PropertyGroup>
 </Project>

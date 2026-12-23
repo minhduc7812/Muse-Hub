@@ -11,7 +11,7 @@ public static class HubPages
 {
     public static readonly PageDef[] All =
     {
-        new("tong-quan", "Tổng quan"), new("dieu-phoi", "Điều phối"), new("duyet-quyen", "Duyệt quyền"), new("so-da-loc", "Sổ đã lọc"), new("kiem-duyet-so", "Kiểm duyệt Sổ"), new("sanh-chat", "Sảnh & Chat trạm"), new("mang-tram", "Mạng trạm"),
+        new("tong-quan", "Tổng quan"), new("dieu-phoi", "Điều phối"), new("radar-quyet-dinh", "Radar & Quyết định"), new("duyet-quyen", "Duyệt quyền"), new("so-da-loc", "Sổ đã lọc"), new("kiem-duyet-so", "Kiểm duyệt Sổ"), new("sanh-chat", "Sảnh & Chat trạm"), new("mang-tram", "Mạng trạm"),
         new("tai-khoan", "Tài khoản & Proxy"), new("thu-vien", "Thư viện"),
         new("bo-truyen", "Bộ truyện / Dự án Video"), new("xuong", "Xưởng"),
         new("ai-local", "AI Local"), new("kho-khoa", "Kho khóa"),
@@ -206,6 +206,7 @@ public static class ArchifyMap
         ("Thư viện", "Vault/ZeroMem/Bộ não 1/2 → file trạm ⇄ thư viện", "thu-vien"),
         ("Bộ truyện", "hồ sơ nhân vật → Xưởng hàng đợi → Milo ký → Kệ", "bo-truyen"),
         ("Xưởng", "việc lỗi thử lại riêng, chuông 15/30/45", "xuong"),
+        ("Radar & Quyết định", "radar 4 trạng thái + hộp quyết định + quota/reset + API /jobs quyền mức", "radar-quyet-dinh"),
         ("AI Local", "Hermes 8642 + n8n 5678, script cơ học 0 lượt Bee", "ai-local"),
         ("GitHub Releases", "latest.json → SHA-256 → sao lưu .old → thay exe", "cai-dat"),
     };
@@ -229,13 +230,17 @@ public static class HarnessGate
         return new[]
         {
             new HarnessItem("Phiên bản Hub", version == Updater.CurrentVersion ? "ĐẠT" : "LỖI", version),
-            new HarnessItem("13 trang điều hướng", HubPages.All.Length == 13 ? "ĐẠT" : "LỖI", "13 mục cột trái"),
+            new HarnessItem("15 trang điều hướng", HubPages.All.Length == 15 ? "ĐẠT" : "LỖI", "15 mục cột trái"),
             new HarnessItem("ShardBrowser cookie trạm", shardOk ? "ĐẠT" : "CẢNH BÁO",
                 shardOk ? "API cục bộ trả lời" : "chưa cài/chưa chạy, ghi rõ chưa kiểm"),
             Port("Kênh Tailscale 8765", tailnetRunning),
             Port("Hermes 8642", hermesOpen), Port("n8n 5678", n8nOpen),
             new HarnessItem("Số mẫu trình số thật", "ĐẠT", "chưa đọc được ghi chưa kiểm"),
             new HarnessItem("Tự cập nhật 15 phút + SHA-256", "ĐẠT", "latest.json, sao lưu .old"),
+            new HarnessItem("Radar/quota/API việc quyền mức",
+                JobApiPolicy.Allows("Quan", JobApiPolicy.Staff)
+                && !JobApiPolicy.Allows("Ember", JobApiPolicy.Staff)
+                ? "ĐẠT" : "LỖI", "read/generate/staff, quota chưa đo không bịa"),
             new HarnessItem("Module/profile vòng đời tự dọn",
                 HubModules.Validate().Count == 0 ? "ĐẠT" : "LỖI", HubModules.Summary("quan")),
         };

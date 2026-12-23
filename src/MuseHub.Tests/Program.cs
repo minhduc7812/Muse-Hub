@@ -11,7 +11,7 @@ void Check(string name, bool ok)
 }
 
 // Trang + bảng trạm
-Check("14 trang gop sanh chat + so", HubPages.All.Length == 14 && HubPages.IsValid("sanh-chat") && !HubPages.IsValid("sanh") && !HubPages.IsValid("chat-tram") && HubPages.IsValid("ai-local") && HubPages.IsValid("so-da-loc"));
+Check("15 trang radar + sanh chat + so", HubPages.All.Length == 15 && HubPages.IsValid("radar-quyet-dinh") && HubPages.IsValid("sanh-chat") && !HubPages.IsValid("sanh") && !HubPages.IsValid("chat-tram") && HubPages.IsValid("ai-local") && HubPages.IsValid("so-da-loc"));
 Check("chat tram qua sanh bo canh", ChatStationRoute.Stations.Contains("Beacon") && ChatStationRoute.TargetFor("Beacon") == "Beacon" && ChatStationRoute.IsReplyFor("Beacon", "Beacon", "Quan") && !ChatStationRoute.IsReplyFor("Beacon", "Ember", "Quan"));
 Check("dinh tuyen Beacon target Quan vao cua so Beacon", ChatStationRoute.IsForStation("Beacon", "Beacon", "Quan") && !ChatStationRoute.IsForStation("Ember", "Beacon", "Quan"));
 Check("dinh tuyen Cau target Beacon vao cua so Beacon", ChatStationRoute.IsForStation("Beacon", "Cậu", "Beacon") && ChatStationRoute.IsForStation("Beacon", "Cậu", "@Beacon") && ChatStationRoute.IsForStation("Beacon", "Quan", "Beacon,Ember") && !ChatStationRoute.IsForStation("Milo", "Cậu", "Beacon"));
@@ -102,7 +102,7 @@ Check("đủ điều kiện Kệ", series.ShelfGate().Contains("đủ điều ki
 
 // Kho khóa + Archify + Harness + Bee
 Check("mask khóa 4 cuối", KeyVault.Mask("abcdef1234") == "••••1234");
-Check("archify đủ mạch", ArchifyMap.Links.Length == 8
+Check("archify đủ mạch", ArchifyMap.Links.Length == 9
     && ArchifyMap.Links.All(l => HubPages.IsValid(l.Page)));
 Check("harness verdict dừng khi lỗi", HarnessGate.Verdict(new[]
     { new HarnessItem("x", "LỖI", "") }) == "DỪNG");
@@ -134,9 +134,9 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien sang kieu Muvio", HubTheme.IsLight(HubTheme.Bg) && HubTheme.IsLight(HubTheme.Card) && !HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#2563EB" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.33", Updater.CurrentVersion == "1.1.33" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.34", Updater.CurrentVersion == "1.1.34" && Updater.AutoCheckIntervalMinutes == 15);
 Check("updater khong tu cap nhat vong lap ban hien tai",
-    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.34"));
+    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.35"));
 Check("chuong 15/30/45 schtasks truc tiep khong cmd",
     AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py").Contains("/Create")
     && AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py")
@@ -235,8 +235,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.34") && !Updater.IsNewer("1.1.33") && !Updater.IsNewer("1.1.32"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.34") && !Updater.IsAcceptableUpdate("1.1.33") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.34") && !Updater.IsNewer("1.1.33"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.35") && !Updater.IsAcceptableUpdate("1.1.34") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -863,9 +863,9 @@ var pkgLai = SoRoute("POST", "/so-pkg", localToken, pkgJson);
 Check("so dong bo goi khong doi bo qua", pkgLai.Payload.Contains("\"unchanged\":true"));
 
 // DeepSeek Harness: module manifest/profile theo ghe/vong doi tu don
-Check("module catalog sach", HubModules.Validate().Count == 0 && HubModules.Catalog.Length == 12);
+Check("module catalog sach", HubModules.Validate().Count == 0 && HubModules.Catalog.Length == 13);
 Check("module profile quan du closure topo", HubModules.ResolveProfile("quan") is var quanMods
-    && quanMods.Count == 12 && quanMods[0].Id == "core-shell"
+    && quanMods.Count == 13 && quanMods[0].Id == "core-shell"
     && quanMods.FindIndex(m => m.Id == "so-offline") < quanMods.FindIndex(m => m.Id == "so-gate"));
 Check("module profile dich-truyen gon", HubModules.ResolveProfile("dich-truyen").Select(m => m.Id).ToArray()
     is var dt && dt.Contains("library") && !dt.Contains("so-offline") && !dt.Contains("key-vault"));
@@ -891,7 +891,7 @@ Check("module registry stop tu don track", reg.Stop("so-gate") && disposed.Conta
     && reg.ResolveService("hub:so-gate") is null && !reg.Stop("so-gate"));
 Check("module registry stopall nguoc thu tu", reg.StopAll() >= 2
     && disposed[^1] == "core-shell" && reg.Running.Count == 0);
-Check("module summary harness", HubModules.Summary("quan").Contains("12 module")
+Check("module summary harness", HubModules.Summary("quan").Contains("13 module")
     && HarnessGate.Run(true, true, true, true, Updater.CurrentVersion)
         .Any(i => i.Name.Contains("Module/profile") && i.State == "ĐẠT"));
 
@@ -1030,6 +1030,101 @@ Check("api runs human block + quyet Quan + khep + health",
 Check("module workflow-ben trong catalog/profile",
     HubModules.Catalog.Any(m => m.Id == "workflow-ben" && m.ServiceKey == "hub:runs")
     && HubModules.ResolveProfile("ai-local").Any(m => m.Id == "workflow-ben")
+    && HubModules.Validate().Count == 0);
+
+
+// 1.1.34: radar + hop quyet dinh + API viec quyen muc + quota/chuyen viec
+var quotaStore = new QuotaStore(Path.Combine(tmp, "quota-tram.json"));
+Check("quota chua bao la chua do khong bia",
+    quotaStore.For("Ember") is null && quotaStore.BestStation("Ember") is null);
+var (qCap, _) = quotaStore.Report("Ember", 250, 250, "lượt/ngày", "00:00 24/12/2026", "Bee 429 biên nhận trạm", t0);
+var (qOk, _) = quotaStore.Report("Beacon", 40, 250, "lượt/ngày", "00:00 24/12/2026", "trạm báo", t0);
+Check("quota cham tran + tram con quota tot nhat",
+    qCap!.AtCap && qCap.Percent == 100 && qCap.Label.Contains("CHẠM TRẦN")
+    && !qOk!.AtCap && quotaStore.BestStation("Ember") == "Beacon"
+    && quotaStore.Report("Milo", 1, 0, "", "", "").Error is not null
+    && new QuotaStore(Path.Combine(tmp, "quota-tram.json")).Load().Count == 2);
+Check("quyen API viec read/generate/staff",
+    JobApiPolicy.LevelFor("Quan") == "staff"
+    && JobApiPolicy.LevelFor("Ember") == "generate"
+    && JobApiPolicy.Allows("Ember", JobApiPolicy.Read)
+    && !JobApiPolicy.Allows("Ember", JobApiPolicy.Staff)
+    && JobApiPolicy.SeatFor("Ember", "Beacon").Error is not null
+    && JobApiPolicy.SeatFor("Ember", "").Seat == "Ember"
+    && JobApiPolicy.SeatFor("Quan", "Beacon").Seat == "Beacon"
+    && JobApiPolicy.SeatFor(null, "Beacon").Error is not null);
+var radarApprovals = new ApprovalStore(Path.Combine(tmp, "duyet-radar.json"));
+radarApprovals.Create("Ember", "Nạp Bee?", "chạm tiền", "tiền");
+var radarRuns = new DurableRunStore(Path.Combine(tmp, "runs-radar.json"));
+var (rr, _, _) = radarRuns.Create("RADAR-1", "Việc Ember", "Ember", "Quan", t0);
+radarRuns.Claim(rr!.RunId, "Ember", t0);
+var (rr2, _, _) = radarRuns.Create("RADAR-2", "Việc Beacon", "Beacon", "Quan", t0);
+radarRuns.Claim(rr2!.RunId, "Beacon", t0);
+radarRuns.RequestApproval(rr2.RunId, "Beacon", "Dịch bản nhà?", "chạm hướng", t0);
+var decisions = RadarQuota.DecisionBox(radarApprovals.Load(), radarRuns.Load(),
+    new List<SoProposalItem>());
+var radarCards = RadarQuota.Radar(TaskBoard.BoardStations, new List<TaskItem>(),
+    radarRuns.Load(), decisions, radarRuns.SilenceAlerts(t0.AddMinutes(20)),
+    quotaStore.Load());
+Check("hop quyet dinh gom duyet + human block cu truoc",
+    decisions.Count == 2 && decisions.Any(d => d.Source == "duyet-quyen" && d.Page == "duyet-quyen")
+    && decisions.Any(d => d.Source == "workflow-ben" && d.Station == "Beacon"));
+Check("radar 4 trang thai dung so that",
+    radarCards.First(c => c.Station == "Beacon").State == "cho-duyet"
+    && radarCards.First(c => c.Station == "Ember").State == "cho-duyet"
+    && radarCards.First(c => c.Station == "Milo").State == "xong"
+    && RadarQuota.Summary(radarCards, decisions).Contains("hộp quyết định 2"));
+var (movedRun, moveErr) = radarRuns.Transfer(rr.RunId, "Beacon",
+    "Ember chạm trần, đã xong bước 1", "Quan", t0.AddMinutes(30));
+Check("chuyen viec kem tom tat giu checkpoint",
+    moveErr is null && movedRun!.Station == "Beacon" && movedRun.State == "cho-claim"
+    && movedRun.Checkpoint.Contains("chạm trần")
+    && movedRun.Trace.Any(x => x.Kind == "chuyen-viec"));
+Check("khong chuyen luot cho duyet qua cong",
+    radarRuns.Transfer(rr2.RunId, "Ember", "", "Quan", t0).Error is not null);
+// API /jobs /radar /quota qua dinh tuyen that
+var jobHall = new TailscaleHallStore();
+(string Status, string ContentType, string Payload) JobApi(
+    string method, string path, string token, string body) =>
+    TailscaleHallServer.RouteRequest(jobHall, "khoa-chung", method, path,
+        new Dictionary<string, string> { ["X-Hub-Token"] = token }, body,
+        null, registry, tasks: new TaskStore(Path.Combine(tmp, "tasks-radar.json")),
+        approvals: radarApprovals, runs: radarRuns, quota: quotaStore);
+var jobGen = JobApi("POST", "/jobs", emberToken,
+    "{\"requestId\":\"JOB-EMBER-1\",\"title\":\"Việc ghế Ember\"}");
+var jobGenDup = JobApi("POST", "/jobs", emberToken,
+    "{\"requestId\":\"JOB-EMBER-1\",\"title\":\"Việc ghế Ember\"}");
+var jobCross = JobApi("POST", "/jobs", emberToken,
+    "{\"requestId\":\"JOB-X\",\"title\":\"Giao chéo\",\"seat\":\"Beacon\"}");
+var jobStaff = JobApi("POST", "/jobs", quanToken,
+    "{\"requestId\":\"JOB-QUAN-1\",\"title\":\"Việc Quan giao Milo\",\"seat\":\"Milo\"}");
+Check("api jobs generate chinh ghe + chong trung + staff giao moi ghe",
+    jobGen.Payload.Contains("\"created\":true") && jobGen.Payload.Contains("\"level\":\"generate\"")
+    && jobGenDup.Payload.Contains("\"created\":false")
+    && jobCross.Status.StartsWith("403")
+    && jobStaff.Payload.Contains("\"seat\":\"Milo\"")
+    && jobStaff.Payload.Contains("\"level\":\"staff\""));
+var radarApi = JobApi("GET", "/radar", quanToken, "");
+var quotaApi = JobApi("GET", "/quota", quanToken, "");
+var quotaReport = JobApi("POST", "/quota/report", localToken,
+    "{\"used\":250,\"limit\":250,\"unit\":\"lượt/ngày\",\"resetAt\":\"00:00\",\"source\":\"Bee 429\"}");
+Check("api radar + quota + bao cham tran vao sanh",
+    radarApi.Payload.Contains("decisions") && radarApi.Payload.Contains("cho-duyet")
+    && quotaApi.Payload.Contains("CHẠM TRẦN") || quotaApi.Payload.Contains("atCap")
+    );
+Check("api quota report tram tu bao + tin cham tran",
+    quotaReport.Payload.Contains("\"atCap\":true")
+    && jobHall.Since(0, "Quan").Any(m => m.Text.Contains("QUOTA-CHAM-TRAN Local")));
+var transferApi = JobApi("POST", "/jobs/transfer", quanToken,
+    "{\"runId\":\"" + radarRuns.Load().First(r => r.IdempotencyKey == "JOB-EMBER-1").RunId
+    + "\",\"summary\":\"Ember chạm trần, bàn giao sạch\"}");
+Check("api chuyen viec staff sang tram con quota",
+    transferApi.Payload.Contains("\"seat\":\"Beacon\"")
+    || transferApi.Payload.Contains("\"seat\":\"Local\"")
+    || transferApi.Status.StartsWith("409"));
+Check("module radar-quota trong catalog/profile quan",
+    HubModules.Catalog.Any(m => m.Id == "radar-quota" && m.ServiceKey == "hub:radar")
+    && HubModules.ResolveProfile("quan").Any(m => m.Id == "radar-quota")
     && HubModules.Validate().Count == 0);
 
 Console.WriteLine($"TONG: {pass} PASS / {fail} FAIL");

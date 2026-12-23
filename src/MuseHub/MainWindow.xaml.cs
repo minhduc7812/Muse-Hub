@@ -33,6 +33,9 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<ApprovalItem> _approvals = new();
     private readonly ApprovalStore _approvalStore;
     private readonly DurableRunStore _runStore;
+    private readonly QuotaStore _quotaStore;
+    private readonly ObservableCollection<RadarCard> _radarCards = new();
+    private readonly ObservableCollection<DecisionItem> _decisions = new();
     private string _approvalSignature = "";
     private readonly ObservableCollection<SoProposalItem> _soProposals = new();
     private readonly SoProposalStore _soStore;
@@ -72,6 +75,7 @@ public partial class MainWindow : Window
         // run/checkpoint/chống trùng/human block/trace tại máy.
         _hallStore = new TailscaleHallStore(Path.Combine(_paths.DataDir, "sanh-tailnet.json"));
         _runStore = new DurableRunStore(Path.Combine(_paths.DataDir, "workflow-ben.json"));
+        _quotaStore = new QuotaStore(Path.Combine(_paths.DataDir, "quota-tram.json"));
         _soStore = new SoProposalStore(Path.Combine(_paths.DataDir, "so-de-xuat.json"));
         _soLocal = new SoLocalStore(Path.Combine(_paths.DataDir, "so"));
         _soFiltered = new SoFilteredStore(Path.Combine(_paths.DataDir, "so"));
@@ -101,6 +105,7 @@ public partial class MainWindow : Window
         NewTaskStation.ItemsSource = TaskBoard.BoardStations; NewTaskStation.Text = "Beacon";
         NewTaskRole.ItemsSource = TaskBoard.BuildRoles; NewTaskRole.Text = "";
         RefreshBoard();
+        RadarGrid.ItemsSource = _radarCards; DecisionGrid.ItemsSource = _decisions; ReloadRadar();
         QueueGrid.ItemsSource = _jobs; SeriesGrid.ItemsSource = _series; ApprovalGrid.ItemsSource = _approvals; ReloadApprovals(force: true); SoGrid.ItemsSource = _soProposals; ReloadSo(force: true);
         ArchifyList.ItemsSource = ArchifyMap.Links.Select(l => $"{l.From} → {l.To}").ToList();
         RefreshKeys(); RefreshQueueStatus();
@@ -139,7 +144,7 @@ public partial class MainWindow : Window
     {
         var pages = new Dictionary<string, FrameworkElement>
         {
-            ["tong-quan"] = Page_tong_quan, ["dieu-phoi"] = Page_dieu_phoi, ["duyet-quyen"] = Page_duyet_quyen, ["so-da-loc"] = Page_so_da_loc, ["kiem-duyet-so"] = Page_kiem_duyet_so, ["sanh-chat"] = Page_sanh_chat, ["mang-tram"] = Page_mang_tram, ["tai-khoan"] = Page_tai_khoan, ["thu-vien"] = Page_thu_vien,
+            ["tong-quan"] = Page_tong_quan, ["dieu-phoi"] = Page_dieu_phoi, ["radar-quyet-dinh"] = Page_radar_quyet_dinh, ["duyet-quyen"] = Page_duyet_quyen, ["so-da-loc"] = Page_so_da_loc, ["kiem-duyet-so"] = Page_kiem_duyet_so, ["sanh-chat"] = Page_sanh_chat, ["mang-tram"] = Page_mang_tram, ["tai-khoan"] = Page_tai_khoan, ["thu-vien"] = Page_thu_vien,
             ["bo-truyen"] = Page_bo_truyen, ["xuong"] = Page_xuong,
             ["ai-local"] = Page_ai_local, ["kho-khoa"] = Page_kho_khoa,
             ["cai-dat"] = Page_cai_dat,
@@ -153,7 +158,7 @@ public partial class MainWindow : Window
     // ---- Trạng thái thật ----
     private async Task RefreshStatusAsync()
     {
-        ReloadApprovals(); ReloadSo();
+        ReloadApprovals(); ReloadSo(); ReloadRadar();
         _hermesOpen = await PortChecker.IsOpenAsync("127.0.0.1", AiLocalLauncher.HermesPort);
         _n8nOpen = await PortChecker.IsOpenAsync("127.0.0.1", AiLocalLauncher.N8nPort);
         var probe = await _shard.ProbeAsync();
@@ -217,8 +222,9 @@ public partial class MainWindow : Window
                         : $"SO-KIEM-DUYET [{a.Id}] {a.Station}: {a.StateLabel} — tab {a.Tab} ô {a.Range}."); }),
                 _soLocal, _soFiltered, _soPkg,
                 _runStore,
-                (r, kind) => Dispatcher.Invoke(() =>
-                    Log($"{kind} [{r.RunId}] {r.Station}: {r.Title} → {r.StateLabel}.")));
+                (r, kind) => Dispatcher.Invoke(() => { ReloadRadar();
+                    Log($"{kind} [{r.RunId}] {r.Station}: {r.Title} → {r.StateLabel}."); }),
+                _quotaStore);
             _server.Start(bind);
             Log(TailscaleHall.Describe(bind.ToString(), true));
         }
@@ -903,6 +909,66 @@ public partial class MainWindow : Window
         Log("Đã mở muse.ai: Thêm kết nối → Sao chép liên kết → mở bằng hồ sơ trạm đích.");
     }
 
+
+
+    // ---- Radar & hộp quyết định & quota (1.1.34) ----
+    private void ReloadRadar()
+    {
+        var decisions = RadarQuota.DecisionBox(_approvalStore.Load(),
+            _runStore.Load(), _soStore.Load());
+        var cards = RadarQuota.Radar(TaskBoard.BoardStations, _tasks,
+            _runStore.Load(), decisions, _runStore.SilenceAlerts(),
+            _quotaStore.Load());
+        _radarCards.Clear(); foreach (var c in cards) _radarCards.Add(c);
+        _decisions.Clear(); foreach (var d in decisions) _decisions.Add(d);
+        RadarGrid.Items.Refresh(); DecisionGrid.Items.Refresh();
+        RadarSummary.Text = RadarQuota.Summary(cards, decisions) +
+            " · quota chưa báo ghi chưa đo, không bịa số.";
+        NavRadar.Content = decisions.Count > 0
+            ? $"Radar & Quyết định ({decisions.Count} chờ)" : "Radar & Quyết định";
+        RailRadar.Content = $"Radar: {decisions.Count} chờ phán · " +
+            $"{cards.Count(c => c.State == "co-the-ket")} có thể kẹt";
+    }
+    private void RefreshRadar_Click(object sender, RoutedEventArgs e)
+    { ReloadRadar(); RadarStatus.Text = "Đã đọc lại radar/hộp quyết định/quota tại máy."; }
+    private void OpenDecision_Click(object sender, RoutedEventArgs e)
+    {
+        if (DecisionGrid.SelectedItem is not DecisionItem d)
+        { RadarStatus.Text = "Chọn một việc trong hộp quyết định trước."; return; }
+        ShowPage(d.Page);
+        Log($"Mở {d.SourceLabel} [{d.Id}] của {d.Station}: {d.Title}");
+    }
+    private void OpenDecisionChat_Click(object sender, RoutedEventArgs e)
+    {
+        if (DecisionGrid.SelectedItem is not DecisionItem d)
+        { RadarStatus.Text = "Chọn một việc trong hộp quyết định trước."; return; }
+        _chatStation = d.Station; RenderChat(); ShowPage("sanh-chat");
+    }
+    private void TransferAtCap_Click(object sender, RoutedEventArgs e)
+    {
+        // Chuyển lượt đang sống đầu tiên của trạm chạm trần sang trạm
+        // quota còn tốt nhất, kèm tóm tắt checkpoint; không trạm nào
+        // báo quota còn lượt thì dừng rõ, không đoán.
+        var atCap = _quotaStore.Load().Where(q => q.AtCap).Select(q => q.Station).ToList();
+        if (atCap.Count == 0)
+        { RadarStatus.Text = "Chưa trạm nào báo quota chạm trần (quota chưa đo không kết luận)."; return; }
+        var run = _runStore.Load().FirstOrDefault(r => r.IsActive
+            && r.State != "cho-duyet" && atCap.Contains(r.Station));
+        if (run is null)
+        { RadarStatus.Text = "Trạm chạm trần không có lượt bền đang sống để chuyển (lượt chờ duyệt đứng yên chờ Cậu phán)."; return; }
+        var best = _quotaStore.BestStation(run.Station);
+        if (best is null)
+        { RadarStatus.Text = "Chưa trạm nào báo quota còn lượt để nhận việc chuyển."; return; }
+        var (moved, error) = _runStore.Transfer(run.RunId, best,
+            "quota chạm trần, checkpoint: " + (run.Checkpoint.Length > 0 ? run.Checkpoint : run.Title), "Cậu");
+        if (moved is null) { RadarStatus.Text = error ?? "Không chuyển được."; return; }
+        _hallStore.Add("Cậu", moved.Station,
+            $"CHUYEN-VIEC [{moved.RunId}] → {moved.Station}: {moved.Title}. Tóm tắt: {moved.Checkpoint}",
+            "jobs", "local", Guid.NewGuid().ToString("N"));
+        ReloadRadar();
+        RadarStatus.Text = $"Đã chuyển [{moved.RunId}] sang {moved.Station} kèm tóm tắt, chờ trạm CLAIM lại.";
+        Log(RadarStatus.Text);
+    }
 
     // ---- Duyệt quyền ----
     private void ReloadApprovals(bool force = false)

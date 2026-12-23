@@ -50,7 +50,7 @@ _m = _re.search(r'CurrentVersion = "([^"]+)"', (root/"MuseHub.Core/Logic.cs").re
 if _m: _versions.add(_m.group(1))
 if len(_versions) != 1: fails.append(f"version Hub lech nhau: {_versions}")
 elif next(iter(_versions)) not in xaml: fails.append("nhan version giao dien lech ban")
-for _old in ("1.1.27", "1.1.28", "1.1.29", "1.1.30", "1.1.31", "1.1.32"):
+for _old in ("1.1.27", "1.1.28", "1.1.29", "1.1.30", "1.1.31", "1.1.32", "1.1.33"):
     if _old in xaml: fails.append(f"giao dien con nhan version cu {_old}")
 for needle in ("MonitorTaskArgs", "DescribeMonitorResult", "schtasks.exe",
                "_monitorBusy", "Hub vẫn chạy, không thoát"):
@@ -79,6 +79,13 @@ if "postMessage(JSON.stringify" in (root/"MuseHub.Core/SoLiveBridge.cs").read_te
 for needle in ("startPreload", "['lp','ccht','vnvc','phieu']",
                "blockCache", "MutationObserver", "focusCap"):
     if needle not in all_src: fails.append(f"shim tim kiem So thieu {needle}")
+# 1.1.34: 3 diem repo (radar/ho quyet dinh, API viec quyen muc,
+# quota/reset + chuyen viec) — cam bo co che khi sua ban sau.
+for needle in ("RadarQuota", "DecisionBox", "JobApiPolicy", "QuotaStore",
+               '"/jobs"', '"/jobs/transfer"', '"/radar"', '"/quota/report"',
+               "hub:radar", "radar-quyet-dinh", "quota-tram.json",
+               "TransferAtCap_Click", "chưa đo"):
+    if needle not in all_src: fails.append(f"radar/quota/jobs thieu {needle}")
 print(f"nút: {len(buttons)} · x:Name: {len(names)} · trùng: {len(dups)}")
 print("lớp Core không ai gọi ngoài file:", ", ".join(dead) if dead else "không có")
 for f in fails: print("FAIL", f)

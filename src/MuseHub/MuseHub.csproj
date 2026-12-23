@@ -13,7 +13,7 @@
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <Version>1.1.33</Version>
+    <Version>1.1.34</Version>
   </PropertyGroup>
   <ItemGroup>
     <!-- WinForms chỉ dùng NotifyIcon thông báo Windows, gọi tường minh;

@@ -314,6 +314,7 @@ public sealed class TailscaleHallServer : IDisposable
     private readonly SoPkgStore? _soPkg;
     private readonly DurableRunStore? _runs; // workflow bền: run/checkpoint/duyệt/trace
     private readonly Action<DurableRun, string>? _onRun;
+    private readonly QuotaStore? _quota; // quota/reset tung tram (1.1.34)
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
 
@@ -328,8 +329,8 @@ public sealed class TailscaleHallServer : IDisposable
         ApprovalStore? approvals = null, Action<ApprovalItem, string>? onApproval = null,
         SoProposalStore? soProposals = null, Action<SoProposalItem, string>? onSoProposal = null,
         SoLocalStore? soLocal = null, SoFilteredStore? soFiltered = null, SoPkgStore? soPkg = null,
-        DurableRunStore? runs = null, Action<DurableRun, string>? onRun = null)
-    { _store = store; _token = token ?? ""; _onMessage = onMessage; _stations = stations; _library = library; _pairing = pairing; _onPairRequest = onPairRequest; _tasks = tasks; _onTask = onTask; _approvals = approvals; _onApproval = onApproval; _soProposals = soProposals; _onSoProposal = onSoProposal; _soLocal = soLocal; _soFiltered = soFiltered; _soPkg = soPkg; _runs = runs; _onRun = onRun; }
+        DurableRunStore? runs = null, Action<DurableRun, string>? onRun = null, QuotaStore? quota = null)
+    { _store = store; _token = token ?? ""; _onMessage = onMessage; _stations = stations; _library = library; _pairing = pairing; _onPairRequest = onPairRequest; _tasks = tasks; _onTask = onTask; _approvals = approvals; _onApproval = onApproval; _soProposals = soProposals; _onSoProposal = onSoProposal; _soLocal = soLocal; _soFiltered = soFiltered; _soPkg = soPkg; _runs = runs; _onRun = onRun; _quota = quota; }
 
     public void Start(IPAddress bindIp, int port = TailscaleHall.Port)
     {
@@ -432,7 +433,7 @@ public sealed class TailscaleHallServer : IDisposable
 
     private (string Status, string ContentType, string Payload) Route(
         string method, string rawPath, Dictionary<string, string> headers, string body)
-        => RouteRequest(_store, _token, method, rawPath, headers, body, _onMessage, _stations, _library, _pairing, _onPairRequest, _tasks, _onTask, _approvals, _onApproval, _soProposals, _onSoProposal, _soLocal, _soFiltered, _soPkg, _runs, _onRun);
+        => RouteRequest(_store, _token, method, rawPath, headers, body, _onMessage, _stations, _library, _pairing, _onPairRequest, _tasks, _onTask, _approvals, _onApproval, _soProposals, _onSoProposal, _soLocal, _soFiltered, _soPkg, _runs, _onRun, _quota);
 
     /// <summary>Định tuyến HTTP kênh chung (tách khỏi socket để test thật
     /// routing/auth/store/callback ngay cả khi máy build chặn TCP).</summary>
@@ -444,7 +445,7 @@ public sealed class TailscaleHallServer : IDisposable
         ApprovalStore? approvals = null, Action<ApprovalItem, string>? onApproval = null,
         SoProposalStore? soProposals = null, Action<SoProposalItem, string>? onSoProposal = null,
         SoLocalStore? soLocal = null, SoFilteredStore? soFiltered = null, SoPkgStore? soPkg = null,
-        DurableRunStore? runs = null, Action<DurableRun, string>? onRun = null)
+        DurableRunStore? runs = null, Action<DurableRun, string>? onRun = null, QuotaStore? quota = null)
     {
         headers.TryGetValue("X-Hub-Token", out var presented);
         // V43: khóa riêng trạm -> danh tính trạm; khóa chung -> Cậu/điện thoại.
@@ -482,6 +483,8 @@ public sealed class TailscaleHallServer : IDisposable
               pendingSo = soProposals?.PendingCount ?? 0,
               activeRuns = runs?.ActiveCount ?? 0,
               silenceAlerts = runs?.SilenceAlerts().Count ?? 0,
+              quotaAtCap = quota?.Load().Count(q => q.AtCap) ?? 0,
+              decisionsWaiting = (approvals?.PendingCount ?? 0) + (soProposals?.PendingCount ?? 0) + (runs?.Load().Count(r => r.State == "cho-duyet") ?? 0),
               soFilteredRecords = soFiltered?.Status().Records ?? 0 }));
         if (method == "POST" && path == "/pair/request")
         {
@@ -633,6 +636,164 @@ public sealed class TailscaleHallServer : IDisposable
             return ("404 Not Found", "application/json", Json(new { ok = false, error = "không có đường này" }));
         }
 
+        if (path.StartsWith("/jobs") || path.StartsWith("/radar") || path.StartsWith("/quota"))
+        {
+            // 1.1.34 chưng cất 3 ý repo: API việc theo ghế quyền mức
+            // read/generate/staff (ý muse4ai) chạy trên lượt bền sẵn có;
+            // radar + hộp quyết định (ý muse-deck); quota/reset + chuyển
+            // việc khi chạm trần (ý muse-switcher). Khóa riêng bắt buộc.
+            if (!Authorized())
+                return ("401 Unauthorized", "application/json", Json(new { ok = false, error = "thiếu/sai X-Hub-Token" }));
+            if (identityStation is null)
+                return ("403 Forbidden", "application/json", Json(new { ok = false, error = "API việc/radar/quota cần khóa riêng của trạm" }));
+            stations!.Touch(identityStation);
+            var level = JobApiPolicy.LevelFor(identityStation);
+            string JGet(string n)
+            {
+                try { using var doc = JsonDocument.Parse(body ?? "");
+                    return doc.RootElement.TryGetProperty(n, out var v)
+                        && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+                } catch { return ""; }
+            }
+            long JNum(string n)
+            {
+                try { using var doc = JsonDocument.Parse(body ?? "");
+                    return doc.RootElement.TryGetProperty(n, out var v)
+                        && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var x) ? x : -1;
+                } catch { return -1; }
+            }
+            object QuotaJson(StationQuota q) => new { station = q.Station, used = q.Used,
+                limit = q.Limit, unit = q.Unit, percent = q.Percent, atCap = q.AtCap,
+                nearCap = q.NearCap, resetAt = q.ResetAt, updatedAt = q.UpdatedAt,
+                source = q.Source, label = q.Label };
+            object JobJson(DurableRun r) => new { runId = r.RunId, title = r.Title,
+                seat = r.Station, station = r.Station, state = r.State,
+                stateLabel = r.StateLabel, createdBy = r.CreatedBy,
+                requestId = r.IdempotencyKey, checkpointStep = r.CheckpointStep,
+                checkpoint = r.Checkpoint, receipt = r.Receipt,
+                updatedAt = r.UpdatedAt, lastSignalAt = r.LastSignalAt };
+            if (method == "GET" && path == "/quota")
+            {
+                var all = quota?.Load() ?? new List<StationQuota>();
+                var visible = identityStation == "Quan" ? all
+                    : all.Where(q => q.Station == identityStation).ToList();
+                return ("200 OK", "application/json", Json(new { ok = true, level,
+                    quotas = visible.Select(QuotaJson).ToList(),
+                    bestStation = identityStation == "Quan" ? quota?.BestStation("") : null }));
+            }
+            if (method == "POST" && path == "/quota/report")
+            {
+                if (quota is null)
+                    return ("503 Service Unavailable", "application/json", Json(new { ok = false, error = "kho quota chưa nối tại Hub" }));
+                var target = identityStation == "Quan"
+                    ? Stations.Canonical(JGet("station")) ?? identityStation
+                    : identityStation;
+                var (q, error) = quota.Report(target, JNum("used"), JNum("limit"),
+                    JGet("unit"), JGet("resetAt"), JGet("source"));
+                if (q is null)
+                    return ("400 Bad Request", "application/json", Json(new { ok = false, error }));
+                if (q.AtCap)
+                {
+                    var (msg, added) = store.Add(target, "Quan",
+                        $"QUOTA-CHAM-TRAN {target}: {q.Label}. Chuyển việc kèm tóm tắt qua POST /jobs/transfer hoặc chờ reset.",
+                        "quota", "tailscale", $"quota-cap-{target}-{q.UpdatedAt}");
+                    if (added) { try { onMessage?.Invoke(msg); } catch { } }
+                }
+                return ("200 OK", "application/json", Json(new { ok = true, level, quota = QuotaJson(q) }));
+            }
+            if (method == "GET" && path == "/radar")
+            {
+                var decisions = RadarQuota.DecisionBox(
+                    approvals?.Load() ?? new List<ApprovalItem>(),
+                    runs?.Load() ?? new List<DurableRun>(),
+                    soProposals?.Load() ?? new List<SoProposalItem>());
+                var cards = RadarQuota.Radar(TaskBoard.BoardStations,
+                    tasks?.Load() ?? new List<TaskItem>(),
+                    runs?.Load() ?? new List<DurableRun>(), decisions,
+                    runs?.SilenceAlerts() ?? new List<SilenceAlert>(),
+                    quota?.Load() ?? new List<StationQuota>());
+                if (identityStation != "Quan")
+                {
+                    cards = cards.Where(c => c.Station == identityStation).ToList();
+                    decisions = decisions.Where(d => d.Station == identityStation).ToList();
+                }
+                return ("200 OK", "application/json", Json(new { ok = true, level,
+                    summary = RadarQuota.Summary(cards, decisions),
+                    radar = cards.Select(c => new { station = c.Station, state = c.State,
+                        stateLabel = c.StateLabel, openRuns = c.OpenRuns,
+                        waitingDecision = c.WaitingDecision, silenceLevel = c.SilenceLevel,
+                        quotaLabel = c.QuotaLabel, detail = c.Detail }).ToList(),
+                    decisions = decisions.Select(d => new { source = d.Source,
+                        sourceLabel = d.SourceLabel, id = d.Id, station = d.Station,
+                        title = d.Title, detail = d.Detail, createdAt = d.CreatedAt,
+                        page = d.Page }).ToList() }));
+            }
+            if (path.StartsWith("/jobs"))
+            {
+                if (runs is null)
+                    return ("503 Service Unavailable", "application/json", Json(new { ok = false, error = "kho lượt chạy bền chưa nối tại Hub" }));
+                if (method == "GET" && path == "/jobs")
+                {
+                    var list = runs.VisibleFor(identityStation);
+                    return ("200 OK", "application/json", Json(new { ok = true, level,
+                        jobs = list.Select(JobJson).ToList(),
+                        summary = DurableRunStore.Summary(list) }));
+                }
+                if (method == "POST" && path == "/jobs")
+                {
+                    if (!JobApiPolicy.Allows(identityStation, JobApiPolicy.Generate))
+                        return ("403 Forbidden", "application/json", Json(new { ok = false, error = "giao việc cần quyền generate trở lên" }));
+                    var requested = JGet("seat").Length > 0 ? JGet("seat") : JGet("station");
+                    var (seat, seatError) = JobApiPolicy.SeatFor(identityStation, requested);
+                    if (seat is null)
+                        return ("403 Forbidden", "application/json", Json(new { ok = false, error = seatError }));
+                    var requestId = JGet("requestId").Length > 0
+                        ? JGet("requestId") : JGet("idempotencyKey");
+                    var (run, created, error) = runs.Create(requestId, JGet("title"), seat, identityStation);
+                    if (run is null)
+                        return ("400 Bad Request", "application/json", Json(new { ok = false, error }));
+                    if (created)
+                    {
+                        var (msg, added) = store.Add(identityStation, seat,
+                            $"GIAO-VIEC [{run.RunId}] {seat}: {run.Title} (requestId {run.IdempotencyKey})",
+                            "jobs", "tailscale", $"job-{run.RunId}-tao");
+                        if (added) { try { onMessage?.Invoke(msg); } catch { } }
+                        try { onRun?.Invoke(run, "TAO-LUOT"); } catch { }
+                    }
+                    return ("200 OK", "application/json", Json(new { ok = true, level,
+                        created, job = JobJson(run) }));
+                }
+                if (method == "POST" && path == "/jobs/transfer")
+                {
+                    // Chuyển việc: staff (Quan) chuyển mọi lượt; trạm tự
+                    // chuyển lượt của mình khi quota chạm trần đã báo.
+                    var runId = JGet("runId");
+                    var current = runs.Load().FirstOrDefault(r => r.RunId == runId.Trim());
+                    if (current is null)
+                        return ("404 Not Found", "application/json", Json(new { ok = false, error = "không thấy lượt chạy " + runId }));
+                    var ownAtCap = current.Station == identityStation
+                        && quota?.For(identityStation)?.AtCap == true;
+                    if (identityStation != "Quan" && !ownAtCap)
+                        return ("403 Forbidden", "application/json", Json(new { ok = false, error = "chuyển việc cần quyền staff, hoặc trạm tự chuyển lượt của mình khi quota chạm trần đã báo" }));
+                    var to = JGet("toStation").Length > 0 ? JGet("toStation") : JGet("seat");
+                    if (to.Length == 0) to = quota?.BestStation(current.Station) ?? "";
+                    if (to.Length == 0)
+                        return ("409 Conflict", "application/json", Json(new { ok = false, error = "chưa trạm nào báo quota còn lượt để nhận việc chuyển" }));
+                    var (run, error) = runs.Transfer(runId, to, JGet("summary"), identityStation);
+                    if (run is null)
+                        return ("409 Conflict", "application/json", Json(new { ok = false, error }));
+                    var (msg, added) = store.Add(identityStation, run.Station,
+                        $"CHUYEN-VIEC [{run.RunId}] → {run.Station}: {run.Title}. Tóm tắt: {run.Checkpoint}",
+                        "jobs", "tailscale", $"job-{run.RunId}-chuyen-{run.UpdatedAt}");
+                    if (added) { try { onMessage?.Invoke(msg); } catch { } }
+                    try { onRun?.Invoke(run, "CHUYEN-VIEC"); } catch { }
+                    return ("200 OK", "application/json", Json(new { ok = true, level, job = JobJson(run) }));
+                }
+                return ("404 Not Found", "application/json", Json(new { ok = false, error = "không có đường này" }));
+            }
+            return ("404 Not Found", "application/json", Json(new { ok = false, error = "không có đường này" }));
+        }
+
         if (path.StartsWith("/runs"))
         {
             // Workflow bền (chưng cất Sim): run ID + checkpoint + chống
@@ -648,7 +809,7 @@ public sealed class TailscaleHallServer : IDisposable
             stations!.Touch(identityStation);
             object RunJson(DurableRun r) => new { runId = r.RunId, title = r.Title,
                 station = r.Station, state = r.State, stateLabel = r.StateLabel,
-                createdBy = r.CreatedBy, createdAt = r.CreatedAt, updatedAt = r.UpdatedAt,
+                createdBy = r.CreatedBy, idempotencyKey = r.IdempotencyKey, createdAt = r.CreatedAt, updatedAt = r.UpdatedAt,
                 lastSignalAt = r.LastSignalAt, checkpointStep = r.CheckpointStep,
                 checkpoint = r.Checkpoint, approvalTitle = r.ApprovalTitle,
                 approvalDetail = r.ApprovalDetail, receipt = r.Receipt,

@@ -42,6 +42,7 @@ public sealed class DurableRun
     public string Station { get; set; } = "";
     public string State { get; set; } = "cho-claim";
     public string CreatedBy { get; set; } = "";
+    public string IdempotencyKey { get; set; } = ""; // request-id người gửi, chống trùng
     public string CreatedAt { get; set; } = "";
     public string UpdatedAt { get; set; } = "";
     public string LastSignalAt { get; set; } = ""; // mốc tín hiệu cuối, đo im lặng
@@ -154,7 +155,8 @@ public sealed class DurableRunStore(string file)
             var run = new DurableRun
             {
                 RunId = runId, Title = t, Station = station.Trim(),
-                CreatedBy = createdBy, CreatedAt = Stamp(at),
+                CreatedBy = createdBy, IdempotencyKey = Clip(idempotencyKey, 120),
+                CreatedAt = Stamp(at),
             };
             AddTrace(run, at, "tao", createdBy, t);
             all.Add(run);
@@ -331,6 +333,39 @@ public sealed class DurableRunStore(string file)
             run.State = target;
             run.Receipt = Clip(receipt, 4000);
             AddTrace(run, at, ok ? "xong" : "that-bai", station, run.Receipt);
+            return null;
+        });
+    }
+
+    /// <summary>Chuyển việc sang trạm khác kèm tóm tắt ngữ cảnh (ý
+    /// muse-switcher: trạm chạm trần/đóng băng thì chuyển, không mất
+    /// checkpoint/bước đã xong). Chỉ lượt chờ CLAIM/đang chạy; lượt chờ
+    /// duyệt đứng yên chờ Cậu phán, không chuyển lén qua cổng duyệt.
+    /// Trạm nhận CLAIM lại từ đầu lượt, bước đã xong giữ nguyên.</summary>
+    public (DurableRun? Run, string? Error) Transfer(
+        string? runId, string? toStation, string? summary, string by,
+        DateTime? now = null)
+    {
+        var to = Stations.Canonical(toStation ?? "");
+        if (to is null) return (null, "trạm nhận việc chuyển không hợp lệ");
+        var at = now ?? DateTime.Now;
+        return Mutate(runId, run =>
+        {
+            if (run.State == "cho-duyet")
+                return "lượt đang chờ Cậu duyệt, không chuyển qua cổng duyệt";
+            if (!run.IsActive)
+                return $"lượt đã khép ({run.StateLabel}), không chuyển được";
+            if (run.Station == to)
+                return $"lượt đã ở trạm {to}";
+            var from = run.Station;
+            run.Station = to;
+            run.State = "cho-claim";
+            var note = Clip(summary, 4000);
+            if (note.Length > 0)
+                run.Checkpoint = (run.Checkpoint.Length > 0
+                    ? run.Checkpoint + " | " : "") + "Chuyển từ " + from + ": " + note;
+            AddTrace(run, at, "chuyen-viec", by,
+                $"chuyển {from} → {to}" + (note.Length > 0 ? ": " + note : ""));
             return null;
         });
     }
