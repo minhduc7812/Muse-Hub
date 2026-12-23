@@ -11,6 +11,10 @@ using System.Net.Sockets;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using Microsoft.Win32;
+using System.Reflection;
+using System.Text.Json;
+using Microsoft.Web.WebView2.Core;
 using MuseHub.Core;
 
 namespace MuseHub;
@@ -32,6 +36,9 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<SoProposalItem> _soProposals = new();
     private readonly SoProposalStore _soStore;
     private readonly SoLocalStore _soLocal;
+    private readonly SoFilteredStore _soFiltered;
+    private readonly SoPkgStore _soPkg;
+    private bool _soLiveReady;
     private string _soSignature = "";
     private readonly ObservableCollection<SeriesItem> _series = new();
     private readonly ShardBrowserClient _shard = new();
@@ -60,6 +67,8 @@ public partial class MainWindow : Window
         _approvalStore = new ApprovalStore(Path.Combine(_paths.DataDir, "duyet-quyen.json"));
         _soStore = new SoProposalStore(Path.Combine(_paths.DataDir, "so-de-xuat.json"));
         _soLocal = new SoLocalStore(Path.Combine(_paths.DataDir, "so"));
+        _soFiltered = new SoFilteredStore(Path.Combine(_paths.DataDir, "so"));
+        _soPkg = new SoPkgStore(Path.Combine(_paths.DataDir, "so"));
         Stations.SetCustom(CustomStationStore.Load(_paths.CustomStationsFile));
         _registry = StationTailnetRegistry.LoadOrCreate(_paths.DataDir,
             Stations.All.Select(s => s.Name));
@@ -77,7 +86,7 @@ public partial class MainWindow : Window
         NewTaskStation.ItemsSource = TaskBoard.BoardStations; NewTaskStation.Text = "Beacon";
         NewTaskRole.ItemsSource = TaskBoard.BuildRoles; NewTaskRole.Text = "";
         RefreshBoard();
-        QueueGrid.ItemsSource = _jobs; SeriesGrid.ItemsSource = _series; ApprovalGrid.ItemsSource = _approvals; ReloadApprovals(force: true); SoGrid.ItemsSource = _soProposals; ReloadSo(force: true);
+        QueueGrid.ItemsSource = _jobs; SeriesGrid.ItemsSource = _series; ApprovalGrid.ItemsSource = _approvals; ReloadApprovals(force: true); SoGrid.ItemsSource = _soProposals; ReloadSo(force: true); _ = InitSoLiveAsync();
         ArchifyList.ItemsSource = ArchifyMap.Links.Select(l => $"{l.From} → {l.To}").ToList();
         RefreshKeys(); RefreshQueueStatus();
         foreach (var m in new ChatStore(_paths.HallFile).Load())
@@ -115,7 +124,7 @@ public partial class MainWindow : Window
     {
         var pages = new Dictionary<string, FrameworkElement>
         {
-            ["tong-quan"] = Page_tong_quan, ["dieu-phoi"] = Page_dieu_phoi, ["duyet-quyen"] = Page_duyet_quyen, ["kiem-duyet-so"] = Page_kiem_duyet_so, ["sanh-chat"] = Page_sanh_chat, ["mang-tram"] = Page_mang_tram, ["tai-khoan"] = Page_tai_khoan, ["thu-vien"] = Page_thu_vien,
+            ["tong-quan"] = Page_tong_quan, ["dieu-phoi"] = Page_dieu_phoi, ["duyet-quyen"] = Page_duyet_quyen, ["so-da-loc"] = Page_so_da_loc, ["kiem-duyet-so"] = Page_kiem_duyet_so, ["sanh-chat"] = Page_sanh_chat, ["mang-tram"] = Page_mang_tram, ["tai-khoan"] = Page_tai_khoan, ["thu-vien"] = Page_thu_vien,
             ["bo-truyen"] = Page_bo_truyen, ["xuong"] = Page_xuong,
             ["ai-local"] = Page_ai_local, ["kho-khoa"] = Page_kho_khoa,
             ["cai-dat"] = Page_cai_dat,
@@ -188,7 +197,7 @@ public partial class MainWindow : Window
                     Log(kind == "SO-DE-XUAT"
                         ? $"SO-DE-XUAT [{a.Id}] {a.Station}: tab {a.Tab} ô {a.Range} — AI Local vào trang Kiểm duyệt Sổ quyết."
                         : $"SO-KIEM-DUYET [{a.Id}] {a.Station}: {a.StateLabel} — tab {a.Tab} ô {a.Range}."); }),
-                _soLocal);
+                _soLocal, _soFiltered, _soPkg);
             _server.Start(bind);
             Log(TailscaleHall.Describe(bind.ToString(), true));
         }
@@ -911,6 +920,96 @@ public partial class MainWindow : Window
         SoStatus.Text = $"Đã {item.StateLabel.ToLowerInvariant()} [{item.Id}] của {item.Station}, " +
             "kết quả đã ghi sảnh gọi đúng trạm đó.";
         Log(SoStatus.Text);
+    }
+    // ---- Sổ Live nguyên xi trong Hub (WebView2 + cầu nối dữ liệu Hub) ----
+    private async Task InitSoLiveAsync()
+    {
+        try
+        {
+            var env = await CoreWebView2Environment.CreateAsync(null,
+                Path.Combine(_paths.DataDir, "webview2-so"));
+            await SoLiveView.EnsureCoreWebView2Async(env);
+            SoLiveView.CoreWebView2.Settings.AreDevToolsEnabled = false;
+            await SoLiveView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
+                SoLiveBridge.ShimJs);
+            SoLiveView.CoreWebView2.WebMessageReceived += OnSoLiveMessage;
+            NavigateSoLive();
+            _soLiveReady = true;
+        }
+        catch (Exception ex)
+        {
+            SoLiveStatus.Text = "Chưa mở được WebView2 tại máy: " + ex.Message
+                + " — bấm Mở App Sổ Live (web) để dùng bản web.";
+        }
+    }
+    private void NavigateSoLive()
+    {
+        var asm = Assembly.GetExecutingAssembly();
+        using var stream = asm.GetManifestResourceStream("MuseHub.SoLive.index.html");
+        if (stream is null) { SoLiveStatus.Text = "Thiếu index.html Sổ Live trong gói Hub."; return; }
+        using var reader = new StreamReader(stream);
+        SoLiveView.NavigateToString(reader.ReadToEnd());
+        var st = _soPkg.Status();
+        SoLiveStatus.Text = st.Exists && st.Error.Length == 0
+            ? $"Giao diện/logic App Script Sổ v{st.Version} nguyên xi · dữ liệu Hub mốc {st.MetaUpdated} · SHA-256 {st.Sha256}. Hàm ghi chuyển qua cổng kiểm duyệt."
+            : "Giao diện/logic App Script Sổ nguyên xi · Hub chưa có gói dữ liệu Sổ — AI Local nạp POST /so-pkg bằng khóa Local hoặc bấm Nạp gói dữ liệu Sổ.";
+    }
+    private void ReloadSoLive_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_soLiveReady) { _ = InitSoLiveAsync(); return; }
+        NavigateSoLive(); Log("Đã tải lại Sổ Live trong Hub từ gói dữ liệu tại máy.");
+    }
+    private void ImportSoPkg_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog { Filter = "Gói dữ liệu Sổ JSON|*.json", Title = "Chọn so-pkg.json" };
+        if (dlg.ShowDialog() != true) return;
+        var (st, backup, error) = _soPkg.Save(File.ReadAllText(dlg.FileName));
+        if (st is null) { SoLiveStatus.Text = "Không nạp được gói Sổ: " + error + " Bản cũ giữ nguyên."; return; }
+        SoLiveStatus.Text = $"Đã nạp gói Sổ v{st.Version} mốc {st.MetaUpdated} · SHA-256 {st.Sha256}"
+            + (backup is null ? "." : $"; bản cũ sao lưu data/so/sao-luu-pkg/{backup}.");
+        Log(SoLiveStatus.Text);
+        if (_soLiveReady) NavigateSoLive();
+    }
+    private async void OnSoLiveMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        string id = "0", fn = "", argsJson = "[]";
+        try
+        {
+            using var doc = JsonDocument.Parse(e.WebMessageAsJson);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("id", out var idEl)) id = idEl.GetRawText();
+            if (root.TryGetProperty("fn", out var fnEl)) fn = fnEl.GetString() ?? "";
+            if (root.TryGetProperty("args", out var argsEl)) argsJson = argsEl.GetRawText();
+        }
+        catch { return; }
+        var result = SoLiveBridge.Dispatch(_soPkg, fn, argsJson);
+        // Hàm ghi -> đề xuất kiểm duyệt thật trong Hub, không ghi Sổ gốc.
+        try
+        {
+            using var doc = JsonDocument.Parse(result);
+            if (doc.RootElement.TryGetProperty("__hubProposal", out var prop))
+            {
+                string G(string n) => prop.TryGetProperty(n, out var v)
+                    && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+                var (item, _) = _soStore.Create("Quan", G("tab"), G("range"),
+                    G("oldValue"), G("newValue"), G("source"), G("reason"));
+                if (item is not null)
+                {
+                    var text = $"SO-DE-XUAT [{item.Id}] {item.Range}: {item.NewValue}. "
+                        + "AI Local kiểm duyệt trong Hub trang Kiểm duyệt Sổ; Hub không ghi thẳng Google Sổ.";
+                    _hallStore.Add("Quan", "Local", text, "so-de-xuat", "local",
+                        Guid.NewGuid().ToString("N"));
+                    new ChatStore(_paths.HallFile).Append("Quan", text, "so-de-xuat", "local");
+                    HallList.Items.Add(HallSources.Format("Quan", "Local", text, "local", "so-de-xuat"));
+                    ReloadSo(force: true);
+                    Log($"Sổ Live gọi {fn}: đã chuyển đề xuất [{item.Id}] qua cổng kiểm duyệt.");
+                }
+            }
+        }
+        catch { }
+        var payload = JsonSerializer.Serialize(result);
+        await SoLiveView.CoreWebView2.ExecuteScriptAsync(
+            $"window.__hubSoReply({id},{payload})");
     }
     private void OpenSoFolder_Click(object sender, RoutedEventArgs e)
     {

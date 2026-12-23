@@ -12,9 +12,12 @@
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <Version>1.1.23</Version>
+    <Version>1.1.24</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../MuseHub.Core/MuseHub.Core.csproj" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <!-- Giao diện/logic App Script Sổ v107 bê nguyên xi (SHA-256 khớp nguồn) -->
+    <EmbeddedResource Include="SoLive\index.html" LogicalName="MuseHub.SoLive.index.html" />
   </ItemGroup>
 </Project>

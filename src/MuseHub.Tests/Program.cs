@@ -11,7 +11,7 @@ void Check(string name, bool ok)
 }
 
 // Trang + bảng trạm
-Check("13 trang gop sanh chat", HubPages.All.Length == 13 && HubPages.IsValid("sanh-chat") && !HubPages.IsValid("sanh") && !HubPages.IsValid("chat-tram") && HubPages.IsValid("ai-local"));
+Check("14 trang gop sanh chat + so", HubPages.All.Length == 14 && HubPages.IsValid("sanh-chat") && !HubPages.IsValid("sanh") && !HubPages.IsValid("chat-tram") && HubPages.IsValid("ai-local") && HubPages.IsValid("so-da-loc"));
 Check("chat tram qua sanh bo canh", ChatStationRoute.Stations.Contains("Beacon") && ChatStationRoute.TargetFor("Beacon") == "Beacon" && ChatStationRoute.IsReplyFor("Beacon", "Beacon", "Quan") && !ChatStationRoute.IsReplyFor("Beacon", "Ember", "Quan"));
 Check("dinh tuyen Beacon target Quan vao cua so Beacon", ChatStationRoute.IsForStation("Beacon", "Beacon", "Quan") && !ChatStationRoute.IsForStation("Ember", "Beacon", "Quan"));
 Check("dinh tuyen Cau target Beacon vao cua so Beacon", ChatStationRoute.IsForStation("Beacon", "Cậu", "Beacon") && ChatStationRoute.IsForStation("Beacon", "Cậu", "@Beacon") && ChatStationRoute.IsForStation("Beacon", "Quan", "Beacon,Ember") && !ChatStationRoute.IsForStation("Milo", "Cậu", "Beacon"));
@@ -134,7 +134,7 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien sang kieu Muvio", HubTheme.IsLight(HubTheme.Bg) && HubTheme.IsLight(HubTheme.Card) && !HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#2563EB" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.23", Updater.CurrentVersion == "1.1.23" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.24", Updater.CurrentVersion == "1.1.24" && Updater.AutoCheckIntervalMinutes == 15);
 Check("bang dieu phoi", TaskBoard.Seed().Count == 3 && TaskBoard.Summary(TaskBoard.Seed()).Contains("đạt 1")
     && TaskBoard.Seed().Any(t => t.Station == "Ember" && t.State == "chờ CLAIM"));
 // Bảng phân việc trạm 1.1.22: thẻ 7 trạm, lọc trạm, ẩn việc xong
@@ -227,8 +227,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.24") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.23"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.24") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.25") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.24"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.25") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -605,13 +605,15 @@ Check("duyet quyen tu choi + tin sanh", tuChoi.Status.StartsWith("200")
 var soFile = Path.Combine(tmp, "so-de-xuat.json");
 var soStore = new SoProposalStore(soFile);
 var soLocal = new SoLocalStore(Path.Combine(tmp, "so"));
+var soFiltered = new SoFilteredStore(Path.Combine(tmp, "so"));
+var soPkg = new SoPkgStore(Path.Combine(tmp, "so"));
 var soHall = new TailscaleHallStore();
 SoProposalItem? soEvent = null;
 (string Status, string ContentType, string Payload) SoRoute(string method, string path, string token, string body) =>
     TailscaleHallServer.RouteRequest(soHall, "khoa-chung", method, path,
         new Dictionary<string, string> { ["X-Hub-Token"] = token }, body,
         null, registry, gate, null, null, taskStore, null, approvalStore, null,
-        soStore, (a, k) => soEvent = a, soLocal);
+        soStore, (a, k) => soEvent = a, soLocal, soFiltered, soPkg);
 var soXin = SoRoute("POST", "/so-de-xuat", miloToken,
     "{\"tab\":\"LPBank – Hợp đồng LPBank\",\"range\":\"O395\",\"oldValue\":\"01/01-07/2026\",\"newValue\":\"02/01-07/2026\",\"source\":\"PL gốc\",\"reason\":\"sửa số PL\"}");
 Check("so tram gui de xuat + tin sanh Local", soXin.Status.StartsWith("200")
@@ -667,6 +669,86 @@ Check("so local ghi de co sao luu ban cu", soNap2.Status.StartsWith("200")
 Check("so local sha lech 400", SoRoute("POST", "/so-local/file", localToken,
     "{\"contentBase64\":\"" + Convert.ToBase64String(xlsx1) + "\",\"sha256\":\"" + new string('0', 64) + "\"}")
     .Status.StartsWith("400"));
+
+// Sổ đã lọc trong Hub 1.1.24 (dữ liệu lọc, cổng kiểm duyệt giữ nguyên)
+var soDataJson = """
+{"updatedAt":"2026-12-23","source":"so-da-loc","records":[
+ {"id":"lp-505","tab":"LPBank","code":"505","name":"PGD Đô Thành","branch":"TP Hồ Chí Minh","status":"Có HĐ/PL","expiry":"","fields":{"PL mới nhất":"04/02-05/2026/HĐ-AH/PGDĐT"}},
+ {"id":"hd-1","tab":"Hợp đồng","code":"","name":"Indovina gia hạn","status":"Hết hạn 31/12/2026","expiry":"2026-12-31","fields":{}},
+ {"id":"vnvc-1","tab":"VNVC","code":"","name":"VNVC An Tây","status":"Tăng 1 vị trí","expiry":"","fields":{}}]}
+""";
+Check("so da loc chua co file", SoRoute("GET", "/so-da-loc/status", miloToken, "").Payload.Contains("\"records\":0"));
+Check("so da loc khoa chung doc bi chan 403", SoRoute("GET", "/so-da-loc", "khoa-chung", "").Status.StartsWith("403"));
+Check("so da loc tram thuong nap bi chan 403", SoRoute("POST", "/so-da-loc", miloToken, soDataJson).Status.StartsWith("403"));
+var soNapLoc = SoRoute("POST", "/so-da-loc", localToken, soDataJson);
+Check("so da loc Local nap + tin sanh", soNapLoc.Status.StartsWith("200")
+    && soNapLoc.Payload.Contains("\"records\":3")
+    && soHall.Since(0, "Quan").Any(m => m.Text.Contains("SO-DA-LOC")));
+Check("so da loc tram doc + tim khong dau", SoRoute("GET", "/so-da-loc?q=do%20thanh", miloToken, "")
+    .Payload.Contains("Đô Thành"));
+Check("so da loc loc tab VNVC", SoRoute("GET", "/so-da-loc?tab=VNVC", emberToken, "")
+    .Payload.Contains("An Tây") && !SoRoute("GET", "/so-da-loc?tab=VNVC", emberToken, "").Payload.Contains("Đô Thành"));
+Check("so da loc stats + tabs", SoRoute("GET", "/so-da-loc", quanToken, "").Payload.Contains("\"total\":3"));
+Check("so da loc truong cam bi chan, ban cu giu", SoRoute("POST", "/so-da-loc", localToken,
+    """
+{"records":[{"id":"x","name":"y","fields":{"token":"z"}}]}
+""").Status.StartsWith("400")
+    && soFiltered.Status().Records == 3);
+Check("so da loc trung id bi chan", SoRoute("POST", "/so-da-loc", quanToken,
+    """
+{"records":[{"id":"a","name":"A"},{"id":"a","name":"B"}]}
+""").Status.StartsWith("400"));
+Check("so da loc han sai dinh dang bi chan", SoRoute("POST", "/so-da-loc", quanToken,
+    """
+{"records":[{"id":"a","name":"A","expiry":"31/12/2026"}]}
+""").Status.StartsWith("400"));
+var soNapLoc2 = SoRoute("POST", "/so-da-loc", quanToken,
+    "{\"content\":" + System.Text.Json.JsonSerializer.Serialize(soDataJson) + "}");
+Check("so da loc nap lai co sao luu ban cu", soNapLoc2.Status.StartsWith("200")
+    && Directory.GetFiles(soFiltered.BackupDir, "*.json").Length == 1);
+Check("so da loc logic tim ma xep dau + stats", SoFilteredLogic.Search(
+        SoFilteredLogic.Parse(soDataJson).Records, "505")[0].Code == "505"
+    && SoFilteredLogic.Stats(SoFilteredLogic.Parse(soDataJson).Records,
+        new DateOnly(2026, 12, 23)).Expiring30 == 1);
+Check("so health soFilteredRecords", SoRoute("GET", "/health", "khoa-chung", "")
+    .Payload.Contains("\"soFilteredRecords\":3"));
+
+// Sổ Live nguyên xi trong Hub: cầu nối google.script.run -> gói Hub
+Check("so live chua co goi bao ro", SoLiveBridge.Dispatch(soPkg, "getBoot", "[]")
+    .Contains("HUB-NO-DATA"));
+var pkgJson = "{\"pkg\":{\"version\":107,\"metaFp\":\"fp1\",\"metaUpdated\":\"08:00 23/12/2026\",\"thangPhi\":\"T12/2026\",\"thangPhiVnvc\":\"T12/2026\",\"totals\":{},\"col\":{},\"lpbank\":[[\"505\",\"PGD Đô Thành\"]],\"hopdong\":[],\"ccht\":[],\"vnvc\":[],\"phieu\":[]},\"plan\":{\"block\":\"plan\",\"data\":{\"items\":[],\"journal\":[]}},\"suadoi\":{\"block\":\"suadoi\",\"data\":{\"items\":[]}}}";
+Check("so pkg tram thuong nap bi chan 403", SoRoute("POST", "/so-pkg", miloToken, pkgJson).Status.StartsWith("403"));
+Check("so pkg sai luoc do bi chan", SoRoute("POST", "/so-pkg", localToken, """
+{"x":1}
+""").Status.StartsWith("400"));
+var pkgNap = SoRoute("POST", "/so-pkg", localToken, pkgJson);
+Check("so pkg Local nap + tin sanh", pkgNap.Status.StartsWith("200")
+    && pkgNap.Payload.Contains("\"version\":\"107\"")
+    && soHall.Since(0, "Quan").Any(m => m.Text.Contains("SO-PKG")));
+Check("so live getBoot head+meta+plan", SoLiveBridge.Dispatch(soPkg, "getBoot", "[]")
+    is var boot && boot.Contains("\"block\":\"head\"") && boot.Contains("fp1")
+    && boot.Contains("\"block\":\"plan\""));
+Check("so live getBlocks lp chua lpbank", SoLiveBridge.Dispatch(soPkg, "getBlocks",
+    """
+[["lp","vnvc"],false]
+""").Contains("Đô Thành"));
+Check("so live getBlock suadoi", SoLiveBridge.Dispatch(soPkg, "getBlock",
+    """
+["suadoi",false]
+""").Contains("\"block\":\"suadoi\""));
+Check("so live getMeta", SoLiveBridge.Dispatch(soPkg, "getMeta", "[]").Contains("T12/2026"));
+Check("so live ham ghi thanh de xuat kiem duyet", SoLiveBridge.Dispatch(soPkg,
+    "markTaskDone", """
+["12"]
+""") is var wr && wr.Contains("__hubProposal")
+    && wr.Contains("không ghi thẳng"));
+Check("so live exportPdf bao chua noi", SoLiveBridge.Dispatch(soPkg, "exportPdf", "[]")
+    .Contains("__hubError"));
+Check("so live shim google.script.run", SoLiveBridge.ShimJs.Contains("google")
+    && SoLiveBridge.ShimJs.Contains("withSuccessHandler"));
+var pkgNap2 = SoRoute("POST", "/so-pkg", quanToken, pkgJson);
+Check("so pkg nap lai co sao luu", pkgNap2.Status.StartsWith("200")
+    && Directory.GetFiles(soPkg.BackupDir, "*.json").Length == 1);
 Console.WriteLine($"TONG: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 
