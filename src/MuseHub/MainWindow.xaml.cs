@@ -39,6 +39,7 @@ public partial class MainWindow : Window
     private readonly SoFilteredStore _soFiltered;
     private readonly SoPkgStore _soPkg;
     private bool _soLiveReady;
+    private bool _soLiveIniting;
     private string _soSignature = "";
     private readonly ObservableCollection<SeriesItem> _series = new();
     private readonly ShardBrowserClient _shard = new();
@@ -69,6 +70,14 @@ public partial class MainWindow : Window
         _soLocal = new SoLocalStore(Path.Combine(_paths.DataDir, "so"));
         _soFiltered = new SoFilteredStore(Path.Combine(_paths.DataDir, "so"));
         _soPkg = new SoPkgStore(Path.Combine(_paths.DataDir, "so"));
+        // Du lieu So co dinh offline: gieo hat giong nhung trong Hub
+        // lan dau, khong ghi de kho da co tai may.
+        using (var seedStream = Assembly.GetExecutingAssembly()
+                   .GetManifestResourceStream("MuseHub.SoLive.so-pkg-offline.json"))
+        {
+            if (seedStream is not null)
+                _soPkg.EnsureOfflineSeed(new StreamReader(seedStream).ReadToEnd());
+        }
         Stations.SetCustom(CustomStationStore.Load(_paths.CustomStationsFile));
         _registry = StationTailnetRegistry.LoadOrCreate(_paths.DataDir,
             Stations.All.Select(s => s.Name));
@@ -86,7 +95,7 @@ public partial class MainWindow : Window
         NewTaskStation.ItemsSource = TaskBoard.BoardStations; NewTaskStation.Text = "Beacon";
         NewTaskRole.ItemsSource = TaskBoard.BuildRoles; NewTaskRole.Text = "";
         RefreshBoard();
-        QueueGrid.ItemsSource = _jobs; SeriesGrid.ItemsSource = _series; ApprovalGrid.ItemsSource = _approvals; ReloadApprovals(force: true); SoGrid.ItemsSource = _soProposals; ReloadSo(force: true); _ = InitSoLiveAsync();
+        QueueGrid.ItemsSource = _jobs; SeriesGrid.ItemsSource = _series; ApprovalGrid.ItemsSource = _approvals; ReloadApprovals(force: true); SoGrid.ItemsSource = _soProposals; ReloadSo(force: true);
         ArchifyList.ItemsSource = ArchifyMap.Links.Select(l => $"{l.From} → {l.To}").ToList();
         RefreshKeys(); RefreshQueueStatus();
         foreach (var m in new ChatStore(_paths.HallFile).Load())
@@ -130,6 +139,9 @@ public partial class MainWindow : Window
             ["cai-dat"] = Page_cai_dat,
         };
         foreach (var (k, v) in pages) v.Visibility = k == id ? Visibility.Visible : Visibility.Collapsed;
+        // Sổ nhúng thật trong Hub: chỉ khởi tạo WebView2 khi trang Sổ hiện
+        // (khởi tạo lúc trang ẩn dễ trắng/lỗi rồi phải mở web ngoài).
+        if (id == "so-da-loc" && !_soLiveReady) _ = InitSoLiveAsync();
     }
 
     // ---- Trạng thái thật ----
@@ -740,8 +752,6 @@ public partial class MainWindow : Window
     }
 
     // ---- Cài đặt / cập nhật / Archify / Harness ----
-    private void OpenSo_Click(object sender, RoutedEventArgs e) =>
-        Process.Start(new ProcessStartInfo("https://script.google.com/macros/s/AKfycbwxANQTgnPsOZw5L2eV0FTo9IpeLbyShRGxSrOoanMKNE0treqhO7xwsGiyZAIXm3Cu/exec") { UseShellExecute = true });
     private async void CheckUpdate_Click(object sender, RoutedEventArgs e) =>
         await CheckUpdateAsync(silent: false);
     private async Task CheckUpdateAsync(bool silent)
@@ -924,6 +934,8 @@ public partial class MainWindow : Window
     // ---- Sổ Live nguyên xi trong Hub (WebView2 + cầu nối dữ liệu Hub) ----
     private async Task InitSoLiveAsync()
     {
+        if (_soLiveReady || _soLiveIniting) return;
+        _soLiveIniting = true;
         try
         {
             var env = await CoreWebView2Environment.CreateAsync(null,
@@ -933,14 +945,31 @@ public partial class MainWindow : Window
             await SoLiveView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
                 SoLiveBridge.ShimJs);
             SoLiveView.CoreWebView2.WebMessageReceived += OnSoLiveMessage;
+            // Nhúng thật trong Hub: không cửa sổ mới, không điều hướng ra
+            // web App Script/trình duyệt ngoài từ trang Sổ.
+            SoLiveView.CoreWebView2.NewWindowRequested += (_, e) =>
+            {
+                e.Handled = true;
+                SoLiveStatus.Text = "Sổ chạy trong Hub — đã chặn mở cửa sổ/trình duyệt ngoài.";
+            };
+            SoLiveView.CoreWebView2.NavigationStarting += (_, e) =>
+            {
+                if (e.Uri.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                    || e.Uri.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                {
+                    e.Cancel = true;
+                    SoLiveStatus.Text = "Sổ chạy trong Hub — đã chặn điều hướng ra web ngoài.";
+                }
+            };
             NavigateSoLive();
             _soLiveReady = true;
         }
         catch (Exception ex)
         {
-            SoLiveStatus.Text = "Chưa mở được WebView2 tại máy: " + ex.Message
-                + " — bấm Mở App Sổ Live (web) để dùng bản web.";
+            SoLiveStatus.Text = "Chưa mở được Sổ nhúng trong Hub: " + ex.Message
+                + " — bấm Tải lại Sổ; Hub không mở trình duyệt web ngoài.";
         }
+        finally { _soLiveIniting = false; }
     }
     private void NavigateSoLive()
     {
@@ -950,9 +979,11 @@ public partial class MainWindow : Window
         using var reader = new StreamReader(stream);
         SoLiveView.NavigateToString(reader.ReadToEnd());
         var st = _soPkg.Status();
-        SoLiveStatus.Text = st.Exists && st.Error.Length == 0
-            ? $"Giao diện/logic App Script Sổ v{st.Version} nguyên xi · dữ liệu Hub mốc {st.MetaUpdated} · SHA-256 {st.Sha256}. Hàm ghi chuyển qua cổng kiểm duyệt."
-            : "Giao diện/logic App Script Sổ nguyên xi · Hub chưa có gói dữ liệu Sổ — AI Local nạp POST /so-pkg bằng khóa Local hoặc bấm Nạp gói dữ liệu Sổ.";
+        SoLiveStatus.Text = st.Exists && st.Error.Length == 0 && !st.IsSeed
+            ? $"Giao diện/logic App Script Sổ v{st.Version} nguyên xi · dữ liệu cố định offline trong Hub, mốc {st.MetaUpdated} · SHA-256 {st.Sha256}. Hàm ghi chuyển qua cổng kiểm duyệt."
+            : st.IsSeed
+            ? "Giao diện/logic App Script Sổ nguyên xi · đang là hạt giống offline (cấu trúc đầy đủ, chưa có dữ liệu thật) — AI Local nạp gói Sổ thật một lần qua POST /so-pkg là cố định offline tại máy."
+            : "Giao diện/logic App Script Sổ nguyên xi · Hub chưa có kho dữ liệu Sổ offline tại máy.";
     }
     private void ReloadSoLive_Click(object sender, RoutedEventArgs e)
     {

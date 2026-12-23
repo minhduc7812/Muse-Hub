@@ -1,0 +1,57 @@
+{
+ "pkg": {
+  "version": 107,
+  "metaFp": "hub-offline-seed",
+  "metaUpdated": "hat giong offline - chua nap du lieu that",
+  "thangPhi": "",
+  "thangPhiVnvc": "",
+  "chuanbi": null,
+  "stringWarnings": [],
+  "totals": {},
+  "ovSummary": {},
+  "ovCounts": {},
+  "col": {},
+  "invLabels": {},
+  "vnvcKpi": {},
+  "tasks": [],
+  "states": [],
+  "recallTrees": {},
+  "khle": [],
+  "lpbank": [],
+  "hopdong": [],
+  "ccht": [],
+  "vnvc": [],
+  "phieu": [],
+  "gocLp": [],
+  "lsLp": [],
+  "baoCao": {},
+  "plCounts": {},
+  "link": {},
+  "lsCcht": [],
+  "trasoat": [],
+  "unitTrees": {},
+  "stockTrees": {},
+  "treeUnit": {},
+  "vnvcCenters": [],
+  "vnvcBc": {},
+  "vnvcLs": [],
+  "vnvcChiphi": {}
+ },
+ "plan": {
+  "block": "plan",
+  "metaFp": "hub-offline-seed",
+  "version": 107,
+  "data": {
+   "items": [],
+   "journal": []
+  }
+ },
+ "suadoi": {
+  "block": "suadoi",
+  "metaFp": "hub-offline-seed",
+  "version": 107,
+  "data": {
+   "items": []
+  }
+ }
+}

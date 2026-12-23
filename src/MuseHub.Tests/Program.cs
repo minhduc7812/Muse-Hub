@@ -134,7 +134,7 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien sang kieu Muvio", HubTheme.IsLight(HubTheme.Bg) && HubTheme.IsLight(HubTheme.Card) && !HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#2563EB" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.24", Updater.CurrentVersion == "1.1.24" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.26", Updater.CurrentVersion == "1.1.26" && Updater.AutoCheckIntervalMinutes == 15);
 Check("bang dieu phoi", TaskBoard.Seed().Count == 3 && TaskBoard.Summary(TaskBoard.Seed()).Contains("đạt 1")
     && TaskBoard.Seed().Any(t => t.Station == "Ember" && t.State == "chờ CLAIM"));
 // Bảng phân việc trạm 1.1.22: thẻ 7 trạm, lọc trạm, ẩn việc xong
@@ -227,8 +227,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.25") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.24"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.25") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.27") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.26"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.27") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -670,7 +670,7 @@ Check("so local sha lech 400", SoRoute("POST", "/so-local/file", localToken,
     "{\"contentBase64\":\"" + Convert.ToBase64String(xlsx1) + "\",\"sha256\":\"" + new string('0', 64) + "\"}")
     .Status.StartsWith("400"));
 
-// Sổ đã lọc trong Hub 1.1.24 (dữ liệu lọc, cổng kiểm duyệt giữ nguyên)
+// Sổ đã lọc trong Hub 1.1.25 (dữ liệu lọc, cổng kiểm duyệt giữ nguyên)
 var soDataJson = """
 {"updatedAt":"2026-12-23","source":"so-da-loc","records":[
  {"id":"lp-505","tab":"LPBank","code":"505","name":"PGD Đô Thành","branch":"TP Hồ Chí Minh","status":"Có HĐ/PL","expiry":"","fields":{"PL mới nhất":"04/02-05/2026/HĐ-AH/PGDĐT"}},
@@ -749,6 +749,25 @@ Check("so live shim google.script.run", SoLiveBridge.ShimJs.Contains("google")
 var pkgNap2 = SoRoute("POST", "/so-pkg", quanToken, pkgJson);
 Check("so pkg nap lai co sao luu", pkgNap2.Status.StartsWith("200")
     && Directory.GetFiles(soPkg.BackupDir, "*.json").Length == 1);
+// Du lieu So co dinh offline: hat giong nhung Hub, khong ghi de, cache snapshot
+var seedDir = Path.Combine(Path.GetTempPath(), "hub-so-seed-" + Guid.NewGuid().ToString("N"));
+var seedStore = new SoPkgStore(seedDir);
+var seedJson = "{\"pkg\":{\"version\":107,\"metaFp\":\"hub-offline-seed\",\"metaUpdated\":\"hat giong\",\"lpbank\":[],\"ccht\":[],\"vnvc\":[],\"phieu\":[]},\"plan\":{\"block\":\"plan\",\"data\":{\"items\":[],\"journal\":[]}},\"suadoi\":{\"block\":\"suadoi\",\"data\":{\"items\":[]}}}";
+var seedSt = seedStore.EnsureOfflineSeed(seedJson);
+Check("so offline gieo hat giong lan dau", seedSt.Exists && seedSt.IsSeed
+    && File.Exists(seedStore.FilePath));
+Check("so offline mo duoc khong HUB-NO-DATA", SoLiveBridge.Dispatch(seedStore, "getBoot", "[]")
+    .Contains("hub-offline-seed"));
+var seedSt2 = seedStore.EnsureOfflineSeed(pkgJson);
+Check("so offline khong ghi de kho da co", seedSt2.IsSeed
+    && File.ReadAllText(seedStore.FilePath).Contains("hub-offline-seed"));
+var (realSt, _, _) = seedStore.Save(pkgJson);
+Check("so offline AI Local nap that thay hat giong", realSt is { IsSeed: false }
+    && SoLiveBridge.Dispatch(seedStore, "getMeta", "[]").Contains("fp1"));
+Check("so offline cache snapshot doc lai sau Save", seedStore.Status().MetaFp == "fp1");
+Check("so offline hat giong sai luoc do khong gieo",
+    new SoPkgStore(Path.Combine(seedDir, "x")).EnsureOfflineSeed("{\"x\":1}").Exists == false);
+
 Console.WriteLine($"TONG: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 

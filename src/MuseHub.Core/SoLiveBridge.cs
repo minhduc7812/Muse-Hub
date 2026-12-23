@@ -14,7 +14,12 @@ using System.Text.Json;
 namespace MuseHub.Core;
 
 public sealed record SoPkgStatus(bool Exists, long Bytes, string Sha256,
-    string ModifiedAt, string Version, string MetaFp, string MetaUpdated, string Error);
+    string ModifiedAt, string Version, string MetaFp, string MetaUpdated, string Error)
+{
+    /// <summary>true khi kho dang la hat giong offline nhung trong Hub
+    /// (cau truc day du, chua co du lieu So that).</summary>
+    public bool IsSeed => MetaFp == SoLiveBridge.OfflineSeedMetaFp;
+}
 
 /// <summary>Kho gói dữ liệu Sổ tại Hub: data/so/so-pkg.json chứa
 /// {pkg, plan, suadoi} (pkg = gói getData của App Script) hoặc pkg
@@ -26,6 +31,10 @@ public sealed class SoPkgStore(string soDir)
     public string FilePath => Path.Combine(soDir, "so-pkg.json");
     public string BackupDir => Path.Combine(soDir, "sao-luu-pkg");
     private readonly object _lock = new();
+    // Anh chup co dinh offline trong bo nho: Dispatch doc tu day,
+    // chi doc lai dia khi file doi (mtime+kich thuoc) hoac Save.
+    private (JsonElement? Root, SoPkgStatus Status)? _cache;
+    private (long Ticks, long Length) _cacheStamp;
 
     public (JsonElement? Root, SoPkgStatus Status) Load()
     {
@@ -35,7 +44,13 @@ public sealed class SoPkgStore(string soDir)
     private (JsonElement? Root, SoPkgStatus Status) LoadLocked()
     {
         if (!File.Exists(FilePath))
+        {
+            _cache = null;
             return (null, new SoPkgStatus(false, 0, "", "", "", "", "", ""));
+        }
+        var info = new FileInfo(FilePath);
+        var stamp = (info.LastWriteTimeUtc.Ticks, info.Length);
+        if (_cache is { } hit && _cacheStamp == stamp) return hit;
         var bytes = File.ReadAllBytes(FilePath);
         var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
         var modified = File.GetLastWriteTime(FilePath).ToString("yyyy-MM-dd HH:mm:ss");
@@ -44,9 +59,11 @@ public sealed class SoPkgStore(string soDir)
             using var doc = JsonDocument.Parse(bytes);
             var root = doc.RootElement.Clone();
             var pkg = SoLiveBridge.PkgOf(root);
-            return (root, new SoPkgStatus(true, bytes.LongLength, sha, modified,
+            var ok = (root, new SoPkgStatus(true, bytes.LongLength, sha, modified,
                 SoLiveBridge.Str(pkg, "version"), SoLiveBridge.Str(pkg, "metaFp"),
                 SoLiveBridge.Str(pkg, "metaUpdated"), ""));
+            _cache = ok; _cacheStamp = stamp;
+            return ok;
         }
         catch (Exception ex)
         {
@@ -56,6 +73,35 @@ public sealed class SoPkgStore(string soDir)
     }
 
     public SoPkgStatus Status() => Load().Status;
+
+    /// <summary>Du lieu So co dinh offline: lan dau mo Hub, gieo hat
+    /// giong nhung trong exe xuong data/so/so-pkg.json de So mo offline
+    /// ngay, khong can mang/web/nap tay. Da co file (hat giong hay du
+    /// lieu that AI Local nap) thi khong bao gio ghi de; cap nhat Hub
+    /// giu nguyen kho tai may.</summary>
+    public SoPkgStatus EnsureOfflineSeed(string seedJson)
+    {
+        lock (_lock)
+        {
+            if (File.Exists(FilePath)) return LoadLocked().Status;
+            try
+            {
+                using var doc = JsonDocument.Parse(seedJson);
+                var pkg = SoLiveBridge.PkgOf(doc.RootElement);
+                if (pkg.ValueKind != JsonValueKind.Object
+                    || !pkg.TryGetProperty("metaFp", out _)
+                    || !pkg.TryGetProperty("lpbank", out _))
+                    return LoadLocked().Status;
+            }
+            catch { return LoadLocked().Status; }
+            Directory.CreateDirectory(soDir);
+            var tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, seedJson, new UTF8Encoding(false));
+            File.Move(tmp, FilePath, overwrite: false);
+            _cache = null;
+            return LoadLocked().Status;
+        }
+    }
 
     public (SoPkgStatus? Status, string? BackupName, string? Error) Save(string json)
     {
@@ -92,6 +138,7 @@ public sealed class SoPkgStore(string soDir)
             var tmp = FilePath + ".tmp";
             File.WriteAllText(tmp, json, new UTF8Encoding(false));
             File.Move(tmp, FilePath, overwrite: true);
+            _cache = null;
             return (LoadLocked().Status, backupName, null);
         }
     }
@@ -99,6 +146,8 @@ public sealed class SoPkgStore(string soDir)
 
 public static class SoLiveBridge
 {
+    public const string OfflineSeedMetaFp = "hub-offline-seed";
+
     // Đúng BLOCK_FIELDS_ trong Code.gs v107.
     public static readonly Dictionary<string, string[]> BlockFields = new()
     {
@@ -230,7 +279,7 @@ public static class SoLiveBridge
         }
         if (fn is "exportPdf" or "previewMonthRollover")
             return Json(new { __hubError =
-                "Chức năng này chưa nối trong Hub — mở App Sổ Live trên web để dùng." });
+                "Chức năng này chưa nối trong Hub; Sổ chạy trong Hub, không mở web ngoài." });
         if (fn == "warmNudge_") return Json(new { ran = false });
 
         var (root, status) = store.Load();
@@ -238,8 +287,8 @@ public static class SoLiveBridge
         {
             var msg = status.Exists
                 ? "Gói dữ liệu Sổ tại Hub lỗi đọc: " + status.Error
-                : "Hub chưa có gói dữ liệu Sổ — AI Local nạp qua POST /so-pkg "
-                  + "bằng khóa Local, hoặc bấm Nạp gói dữ liệu Sổ trên thanh Hub.";
+                : "Hub chưa có gói dữ liệu Sổ cố định offline — AI Local nạp "
+                  + "qua POST /so-pkg bằng khóa Local để cố định tại máy.";
             object err = new { error = "HUB-NO-DATA", message = msg, detail = msg };
             return fn switch
             {

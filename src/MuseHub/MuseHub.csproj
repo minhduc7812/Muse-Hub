@@ -12,12 +12,14 @@
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <Version>1.1.24</Version>
+    <Version>1.1.26</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../MuseHub.Core/MuseHub.Core.csproj" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
     <!-- Giao diện/logic App Script Sổ v107 bê nguyên xi (SHA-256 khớp nguồn) -->
     <EmbeddedResource Include="SoLive\index.html" LogicalName="MuseHub.SoLive.index.html" />
+    <!-- Hat giong du lieu So co dinh offline (cau truc day du, khong du lieu that) -->
+    <EmbeddedResource Include="SoLive\so-pkg-offline.json" LogicalName="MuseHub.SoLive.so-pkg-offline.json" />
   </ItemGroup>
 </Project>

@@ -24,6 +24,17 @@ for p, s in allcs.items():
     for cls in re.findall(r"public (?:static |sealed )?(?:class|record) (\w+)", s):
         used = any(cls in t for q,t in allcs.items() if q != p)
         if not used: dead.append(f"{cls} ({p.name})")
+
+# Sổ nhúng thật trong Hub: cấm đường mở web App Script/trình duyệt ngoài,
+# bắt buộc chặn cửa sổ mới + điều hướng http(s) trong WebView2 Sổ.
+all_src = xaml + code + "".join(
+    p.read_text() for p in root.rglob("*.cs") if "obj" not in p.parts)
+if "script.google.com" in all_src: fails.append("Sổ còn đường mở web App Script ngoài")
+if "OpenSo_Click" in all_src: fails.append("còn nút/handler mở Sổ web ngoài")
+for needle in ("NewWindowRequested", "NavigationStarting", "NavigateToString",
+               'Content="Sổ" Tag="so-da-loc"', "EnsureOfflineSeed",
+               "so-pkg-offline.json"):
+    if needle not in all_src: fails.append(f"Sổ nhúng thiếu {needle}")
 print(f"nút: {len(buttons)} · x:Name: {len(names)} · trùng: {len(dups)}")
 print("lớp Core không ai gọi ngoài file:", ", ".join(dead) if dead else "không có")
 for f in fails: print("FAIL", f)
