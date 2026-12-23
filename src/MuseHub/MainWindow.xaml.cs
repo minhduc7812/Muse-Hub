@@ -60,11 +60,16 @@ public partial class MainWindow : Window
     private string _portCheckNote = "";
     private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(15) };
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(30) };
+    // 1.1.36: nhóm menu trái đang thu gọn, nhớ bền trong settings tại máy.
+    private HashSet<string> _collapsedNavGroups = new();
 
     public MainWindow()
     {
         InitializeComponent();
         Directory.CreateDirectory(_paths.DataDir);
+        _collapsedNavGroups = new HashSet<string>(
+            Settings.CollapsedNavGroups.Where(HubNav.IsGroup));
+        ApplyNavState();
         var shardTokenFile = Path.Combine(_paths.DataDir, "shardbrowser-token.txt");
         if (File.Exists(shardTokenFile)) _shard.SetToken(File.ReadAllText(shardTokenFile));
         _taskStore = new TaskStore(Path.Combine(_paths.DataDir, "dieu-phoi.json"));
@@ -150,6 +155,10 @@ public partial class MainWindow : Window
             ["cai-dat"] = Page_cai_dat,
         };
         foreach (var (k, v) in pages) v.Visibility = k == id ? Visibility.Visible : Visibility.Collapsed;
+        // Mở trang trong nhóm đang thu (vd qua ô tìm) thì sổ nhóm đó
+        // ra để Cậu thấy mình đang ở đâu; thu tay sau vẫn được.
+        if (_collapsedNavGroups.Remove(HubNav.GroupIdOf(id)))
+        { SaveCollapsedNavGroups(); ApplyNavState(); }
         MarkActiveNav(id);
         // Sổ nhúng thật trong Hub: chỉ khởi tạo WebView2 khi trang Sổ hiện
         // (khởi tạo lúc trang ẩn dễ trắng/lỗi rồi phải mở web ngoài).
@@ -158,9 +167,11 @@ public partial class MainWindow : Window
 
     /// <summary>Mục menu đang mở nổi nền xanh nhạt + chữ đậm để Cậu
     /// luôn biết mình đang ở đâu trong 5 nhóm.</summary>
+    private static bool IsNavPageButton(Button b) =>
+        b.Tag is string tag && !tag.StartsWith("nav-group:", StringComparison.Ordinal);
     private void MarkActiveNav(string id)
     {
-        foreach (var b in NavPanel.Children.OfType<Button>())
+        foreach (var b in NavPanel.Children.OfType<Button>().Where(IsNavPageButton))
         {
             bool active = (b.Tag as string) == id;
             b.Background = active
@@ -176,27 +187,70 @@ public partial class MainWindow : Window
             != System.Globalization.UnicodeCategory.NonSpacingMark).ToArray();
         return new string(chars).Replace('đ', 'd').Replace('Đ', 'D').ToLowerInvariant();
     }
-    /// <summary>Lọc menu theo chữ gõ, không dấu cũng khớp; nhóm nào
-    /// không còn mục khớp thì ẩn cả tiêu đề nhóm.</summary>
-    private void NavSearch_TextChanged(object sender, TextChangedEventArgs e)
+    private void SaveCollapsedNavGroups()
+    {
+        var settings = Settings;
+        settings.CollapsedNavGroups = _collapsedNavGroups.OrderBy(x => x).ToList();
+        settings.Save(_paths.SettingsFile);
+    }
+    /// <summary>1.1.36 sổ/thu gọn nhóm menu: bấm tiêu đề nhóm ẩn/hiện
+    /// các tab nhỏ trong nhóm, nhớ bền tại máy. Đang gõ tìm thì tạm
+    /// sổ mọi nhóm để mục khớp không bị nhóm thu che mất; xoá tìm
+    /// khôi phục đúng trạng thái thu gọn đã nhớ.</summary>
+    private void NavGroup_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button b || b.Tag is not string tag
+            || !tag.StartsWith("nav-group:", StringComparison.Ordinal)) return;
+        _collapsedNavGroups = HubNav.ToggleCollapsed(
+            _collapsedNavGroups, tag["nav-group:".Length..]);
+        SaveCollapsedNavGroups();
+        ApplyNavState();
+    }
+    private void NavCollapseAll_Click(object sender, RoutedEventArgs e)
+    {
+        _collapsedNavGroups = _collapsedNavGroups.Count >= HubNav.Groups.Length
+            ? new HashSet<string>()
+            : HubNav.Groups.Select(g => g.Id).ToHashSet();
+        SaveCollapsedNavGroups();
+        ApplyNavState();
+    }
+    private void ApplyNavState()
     {
         var q = Fold(NavSearch.Text.Trim());
-        TextBlock? header = null; bool headerHasVisible = false;
-        void FlushHeader()
-        { if (header is not null) header.Visibility = headerHasVisible ? Visibility.Visible : Visibility.Collapsed; }
+        var searching = q.Length > 0;
+        var matchGroups = new HashSet<string>();
+        foreach (var b in NavPanel.Children.OfType<Button>().Where(IsNavPageButton))
+            if (!searching || Fold(b.Content?.ToString() ?? "").Contains(q))
+                matchGroups.Add(HubNav.GroupIdOf((string)b.Tag!));
+        string groupId = "";
         foreach (var child in NavPanel.Children)
         {
-            if (child is TextBlock tb && tb.Style == (Style)FindResource("NavGroupHeader"))
-            { FlushHeader(); header = tb; headerHasVisible = false; }
-            else if (child is Button b && b.Tag is string)
+            if (child is Button h && h.Tag is string tag
+                && tag.StartsWith("nav-group:", StringComparison.Ordinal))
             {
-                bool show = q.Length == 0 || Fold(b.Content?.ToString() ?? "").Contains(q);
+                groupId = tag["nav-group:".Length..];
+                var group = HubNav.Groups.First(g => g.Id == groupId);
+                var collapsed = !searching && _collapsedNavGroups.Contains(groupId);
+                h.Content = HubNav.HeaderLabel(group, collapsed);
+                h.ToolTip = collapsed
+                    ? "Bấm để sổ các mục trong nhóm"
+                    : "Bấm để thu gọn các mục trong nhóm";
+                h.Visibility = !searching || matchGroups.Contains(groupId)
+                    ? Visibility.Visible : Visibility.Collapsed;
+            }
+            else if (child is Button b && IsNavPageButton(b))
+            {
+                bool show = searching
+                    ? Fold(b.Content?.ToString() ?? "").Contains(q)
+                    : !_collapsedNavGroups.Contains(groupId);
                 b.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-                if (show) headerHasVisible = true;
             }
         }
-        FlushHeader();
+        NavCollapseAll.Visibility = searching ? Visibility.Collapsed : Visibility.Visible;
+        NavCollapseAll.Content = _collapsedNavGroups.Count >= HubNav.Groups.Length
+            ? "Sổ tất cả nhóm" : "Thu gọn tất cả nhóm";
     }
+    private void NavSearch_TextChanged(object sender, TextChangedEventArgs e) => ApplyNavState();
     private void NavSearch_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key == System.Windows.Input.Key.Escape)
@@ -204,7 +258,7 @@ public partial class MainWindow : Window
         else if (e.Key == System.Windows.Input.Key.Enter)
         {
             var first = NavPanel.Children.OfType<Button>()
-                .FirstOrDefault(b => b.Visibility == Visibility.Visible && b.Tag is string);
+                .FirstOrDefault(b => b.Visibility == Visibility.Visible && IsNavPageButton(b));
             if (first?.Tag is string id) { ShowPage(id); NavSearch.Clear(); }
             e.Handled = true;
         }

@@ -20,20 +20,35 @@ public static class HubPages
     public static bool IsValid(string? id) => All.Any(p => p.Id == id);
 }
 
-/// <summary>Menu trái 1.1.35: 15 trang gom 5 nhóm theo việc Cậu làm,
-/// việc dùng hằng ngày lên trước, hệ thống xuống cuối. Thứ tự trong
-/// nhóm là thứ tự hiện trên menu; mỗi trang đúng một nhóm.</summary>
-public sealed record NavGroup(string Title, string[] PageIds);
+/// <summary>Menu trái: 15 trang gom 5 nhóm theo việc Cậu làm, việc
+/// dùng hằng ngày lên trước, hệ thống xuống cuối (1.1.35). 1.1.36:
+/// mỗi nhóm là một nút sổ/thu gọn các tab nhỏ trong nhóm, trạng thái
+/// thu gọn lưu bền tại máy. Thứ tự trong nhóm là thứ tự hiện trên
+/// menu; mỗi trang đúng một nhóm.</summary>
+public sealed record NavGroup(string Id, string Title, string[] PageIds);
 public static class HubNav
 {
     public static readonly NavGroup[] Groups =
     {
-        new("Điều hành", new[] { "tong-quan", "radar-quyet-dinh", "dieu-phoi", "sanh-chat" }),
-        new("Sổ & duyệt", new[] { "so-da-loc", "kiem-duyet-so", "duyet-quyen" }),
-        new("Trạm", new[] { "mang-tram", "tai-khoan", "ai-local" }),
-        new("Nội dung", new[] { "thu-vien", "bo-truyen", "xuong" }),
-        new("Hệ thống", new[] { "kho-khoa", "cai-dat" }),
+        new("dieu-hanh", "Điều hành", new[] { "tong-quan", "radar-quyet-dinh", "dieu-phoi", "sanh-chat" }),
+        new("so-duyet", "Sổ & duyệt", new[] { "so-da-loc", "kiem-duyet-so", "duyet-quyen" }),
+        new("tram", "Trạm", new[] { "mang-tram", "tai-khoan", "ai-local" }),
+        new("noi-dung", "Nội dung", new[] { "thu-vien", "bo-truyen", "xuong" }),
+        new("he-thong", "Hệ thống", new[] { "kho-khoa", "cai-dat" }),
     };
+    public static bool IsGroup(string? id) => Groups.Any(g => g.Id == id);
+    /// <summary>Bấm tiêu đề nhóm: đang sổ thì thu, đang thu thì sổ.
+    /// Id lạ giữ nguyên tập thu gọn, không tự chế nhóm.</summary>
+    public static HashSet<string> ToggleCollapsed(IEnumerable<string>? collapsed, string groupId)
+    {
+        var set = new HashSet<string>((collapsed ?? Enumerable.Empty<string>()).Where(IsGroup));
+        if (!IsGroup(groupId)) return set;
+        if (!set.Remove(groupId)) set.Add(groupId);
+        return set;
+    }
+    /// <summary>Nhãn nút nhóm: ▾ đang sổ, ▸ đang thu gọn.</summary>
+    public static string HeaderLabel(NavGroup group, bool collapsed) =>
+        (collapsed ? "▸  " : "▾  ") + group.Title.ToUpperInvariant();
     /// <summary>Rỗng = menu phủ đúng 15 trang, không trùng, không trang lạ.</summary>
     public static List<string> Validate()
     {
@@ -49,6 +64,8 @@ public static class HubNav
     }
     public static string GroupOf(string pageId) =>
         Groups.FirstOrDefault(g => g.PageIds.Contains(pageId))?.Title ?? "";
+    public static string GroupIdOf(string pageId) =>
+        Groups.FirstOrDefault(g => g.PageIds.Contains(pageId))?.Id ?? "";
 }
 
 public sealed class StationRow : INotifyPropertyChanged

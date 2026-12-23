@@ -140,11 +140,17 @@
       <Setter Property="BorderBrush" Value="Transparent"/>
       <Setter Property="HorizontalContentAlignment" Value="Left"/>
     </Style>
-    <Style x:Key="NavGroupHeader" TargetType="TextBlock">
+    <!-- 1.1.36: tiêu đề nhóm là nút sổ/thu gọn các tab nhỏ trong nhóm -->
+    <Style x:Key="NavGroupHeader" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="FontSize" Value="11"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
-      <Setter Property="Margin" Value="22,14,18,2"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="MinHeight" Value="30"/>
+      <Setter Property="Margin" Value="10,10,10,0"/>
+      <Setter Property="Padding" Value="12,4"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
     </Style>
     <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Background" Value="{StaticResource Accent}"/>

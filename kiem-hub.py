@@ -97,6 +97,12 @@ for needle in ("ApproveDecision_Click", "RejectDecision_Click",
                "DecideDecision", "DecisionNote", "SelectedIndex = 0",
                "_runStore.DecideApproval", "DUYET-LUOT-BEN"):
     if needle not in all_src: fails.append(f"nut duyet hop quyet dinh thieu {needle}")
+# 1.1.36: tieu de nhom menu la nut so/thu gon tab nho, nho ben
+# settings, tim kiem tam so nhom thu, nut thu/so tat ca.
+for needle in ("NavGroup_Click", "NavCollapseAll_Click", "ApplyNavState",
+               "ToggleCollapsed", "CollapsedNavGroups", "nav-group:dieu-hanh",
+               "nav-group:he-thong", "Thu gọn tất cả nhóm", "▸", "▾"):
+    if needle not in all_src: fails.append(f"menu so/thu gon thieu {needle}")
 print(f"nút: {len(buttons)} · x:Name: {len(names)} · trùng: {len(dups)}")
 print("lớp Core không ai gọi ngoài file:", ", ".join(dead) if dead else "không có")
 for f in fails: print("FAIL", f)
