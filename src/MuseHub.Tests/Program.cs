@@ -134,9 +134,9 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien sang kieu Muvio", HubTheme.IsLight(HubTheme.Bg) && HubTheme.IsLight(HubTheme.Card) && !HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#2563EB" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.30", Updater.CurrentVersion == "1.1.30" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.31", Updater.CurrentVersion == "1.1.31" && Updater.AutoCheckIntervalMinutes == 15);
 Check("updater khong tu cap nhat vong lap ban hien tai",
-    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.31"));
+    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.32"));
 Check("chuong 15/30/45 schtasks truc tiep khong cmd",
     AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py").Contains("/Create")
     && AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py")
@@ -235,8 +235,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.31") && !Updater.IsNewer("1.1.30") && !Updater.IsNewer("1.1.29"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.31") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.32") && !Updater.IsNewer("1.1.31") && !Updater.IsNewer("1.1.30"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.32") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -823,9 +823,9 @@ var pkgLai = SoRoute("POST", "/so-pkg", localToken, pkgJson);
 Check("so dong bo goi khong doi bo qua", pkgLai.Payload.Contains("\"unchanged\":true"));
 
 // DeepSeek Harness: module manifest/profile theo ghe/vong doi tu don
-Check("module catalog sach", HubModules.Validate().Count == 0 && HubModules.Catalog.Length == 11);
+Check("module catalog sach", HubModules.Validate().Count == 0 && HubModules.Catalog.Length == 12);
 Check("module profile quan du closure topo", HubModules.ResolveProfile("quan") is var quanMods
-    && quanMods.Count == 11 && quanMods[0].Id == "core-shell"
+    && quanMods.Count == 12 && quanMods[0].Id == "core-shell"
     && quanMods.FindIndex(m => m.Id == "so-offline") < quanMods.FindIndex(m => m.Id == "so-gate"));
 Check("module profile dich-truyen gon", HubModules.ResolveProfile("dich-truyen").Select(m => m.Id).ToArray()
     is var dt && dt.Contains("library") && !dt.Contains("so-offline") && !dt.Contains("key-vault"));
@@ -851,9 +851,146 @@ Check("module registry stop tu don track", reg.Stop("so-gate") && disposed.Conta
     && reg.ResolveService("hub:so-gate") is null && !reg.Stop("so-gate"));
 Check("module registry stopall nguoc thu tu", reg.StopAll() >= 2
     && disposed[^1] == "core-shell" && reg.Running.Count == 0);
-Check("module summary harness", HubModules.Summary("quan").Contains("11 module")
+Check("module summary harness", HubModules.Summary("quan").Contains("12 module")
     && HarnessGate.Run(true, true, true, true, Updater.CurrentVersion)
         .Any(i => i.Name.Contains("Module/profile") && i.State == "ĐẠT"));
+
+
+// Workflow ben (chung cat Sim 23/12/2026): run ID/checkpoint/chong trung/
+// human block/trace/canh bao im lang + sanh luu ben qua khoi dong lai
+var runFile = Path.Combine(tmp, "workflow-ben.json");
+var runStore = new DurableRunStore(runFile);
+var t0 = new DateTime(2026, 12, 23, 10, 0, 0);
+var (run1, created1, _) = runStore.Create("CAI-SO-THAT-2312", "Cài Sổ thật", "Local", "Quan", t0);
+var (runDup, createdDup, _) = runStore.Create("CAI-SO-THAT-2312", "Cài Sổ thật (gửi lại)", "Local", "Quan", t0.AddMinutes(2));
+Check("run id on dinh + chong trung gui lai",
+    created1 && !createdDup && run1!.RunId == runDup!.RunId
+    && run1.RunId == DurableRunStore.RunIdFor("CAI-SO-THAT-2312")
+    && runStore.Load().Count == 1 && run1.State == "cho-claim");
+Check("run claim sai tram bi chan",
+    runStore.Claim(run1.RunId, "Ember", t0).Error is not null);
+var (claimed, claimErr) = runStore.Claim(run1.RunId, "Local", t0.AddMinutes(1));
+var (claimedAgain, claimAgainErr) = runStore.Claim(run1.RunId, "Local", t0.AddMinutes(2));
+Check("run claim + claim lai idempotent",
+    claimErr is null && claimed!.State == "dang-chay"
+    && claimAgainErr is null && claimedAgain!.State == "dang-chay");
+var (cp1, cpAlready1, _) = runStore.Checkpoint(run1.RunId, "Local", "kiem-sha",
+    "SHA khớp d709ac71", "đã kiểm SHA, chờ thay exe", t0.AddMinutes(3));
+var (cp2, cpAlready2, _) = runStore.Checkpoint(run1.RunId, "Local", "kiem-sha",
+    "kết quả khác", "", t0.AddMinutes(4));
+Check("checkpoint ghi ket qua buoc + retry dung lai khong lam lai",
+    !cpAlready1 && cpAlready2 && cp2!.Steps.Count == 1
+    && cp2.Steps[0].Result == "SHA khớp d709ac71"
+    && cp2.CheckpointStep == "kiem-sha" && cp2.Checkpoint.Contains("chờ thay exe"));
+var (waiting, waitErr) = runStore.RequestApproval(run1.RunId, "Local",
+    "Thay exe Hub?", "chạm hướng vận hành", t0.AddMinutes(5));
+Check("human block dung cho duyet",
+    waitErr is null && waiting!.State == "cho-duyet"
+    && waiting.StateLabel.Contains("không tự chạy"));
+Check("cho duyet khong canh bao im lang + khong tu chay sau 2 gio",
+    runStore.SilenceAlerts(t0.AddHours(2)).Count == 0
+    && new DurableRunStore(runFile).Load()[0].State == "cho-duyet");
+Check("tram khong tu duyet luot cua minh",
+    runStore.DecideApproval(run1.RunId, true, "", "Local", t0.AddHours(2)).Error is not null);
+var (resumed, resumeErr) = runStore.DecideApproval(run1.RunId, true, "Cậu gật", "Quan", t0.AddHours(2));
+Check("duyet xong chay tiep tu checkpoint",
+    resumeErr is null && resumed!.State == "dang-chay"
+    && resumed.CheckpointStep == "kiem-sha"
+    && resumed.Trace.Any(x => x.Kind == "duyet" && x.Detail.Contains("kiem-sha")));
+Check("quyet lai khi khong cho duyet bi chan",
+    runStore.DecideApproval(run1.RunId, true, "", "Quan", t0.AddHours(2)).Error is not null);
+var alerts15 = runStore.SilenceAlerts(t0.AddHours(2).AddMinutes(16));
+var alerts45 = runStore.SilenceAlerts(t0.AddHours(2).AddMinutes(46));
+Check("canh bao im lang 15/45 dung muc",
+    alerts15.Count == 1 && alerts15[0].Level == 15
+    && alerts45.Count == 1 && alerts45[0].Level == 45
+    && alerts45[0].Station == "Local");
+var (doneRun, doneErr) = runStore.Complete(run1.RunId, "Local", true,
+    "metaFp fp-mau-2312", t0.AddHours(3));
+var (doneAgain, doneAgainErr) = runStore.Complete(run1.RunId, "Local", true,
+    "gửi lại biên nhận", t0.AddHours(3).AddMinutes(1));
+Check("khep luot + bien nhan gui lai idempotent + trace du",
+    doneErr is null && doneRun!.State == "xong" && doneAgainErr is null
+    && doneAgain!.Receipt == "metaFp fp-mau-2312"
+    && doneAgain.Trace.Select(x => x.Kind).ToArray()
+        is var kinds && kinds.Contains("tao") && kinds.Contains("claim")
+        && kinds.Contains("checkpoint") && kinds.Contains("xin-duyet")
+        && kinds.Contains("xong"));
+Check("luot ben doc lai tu file + summary",
+    new DurableRunStore(runFile).Load()[0].State == "xong"
+    && DurableRunStore.Summary(runStore.Load()).Contains("xong 1")
+    && runStore.ActiveCount == 0);
+var (runReject, _, _) = runStore.Create("PL07-2312", "Đối chiếu PL07", "Local", "Quan", t0);
+runStore.Claim(runReject!.RunId, "Local", t0);
+runStore.RequestApproval(runReject.RunId, "Local", "Sửa Sổ?", "", t0);
+var (rejected, _) = runStore.DecideApproval(runReject.RunId, false, "chưa duyệt", "Quan", t0);
+Check("tu choi cong duyet khep that bai kem ly do",
+    rejected!.State == "that-bai" && rejected.Receipt.Contains("chưa duyệt"));
+
+// Sanh luu ben: khoi dong lai Hub khong reset seq/mat lenh
+var hallFile = Path.Combine(tmp, "sanh-tailnet.json");
+var hallA = new TailscaleHallStore(hallFile);
+hallA.Add("Quan", "Local", "lệnh CAI-SO-THAT", clientId: "lenh-1");
+hallA.Add("Local", "Quan", "CLAIM", clientId: "claim-1");
+var hallB = new TailscaleHallStore(hallFile);
+var (afterRestart, addedAfter) = hallB.Add("Local", "Quan", "BIEN-NHAN", clientId: "bn-1");
+var (_, dupAfterRestart) = hallB.Add("Quan", "Local", "lệnh CAI-SO-THAT", clientId: "lenh-1");
+Check("sanh ben qua khoi dong lai seq khong reset",
+    hallB.LatestSeq == 3 && afterRestart.Seq == 3 && addedAfter
+    && !dupAfterRestart && hallB.Since(1, "Quan").Count == 2
+    && hallB.Since(0, "Local").Count == 3);
+
+// API /runs qua dinh tuyen that: Quan tao, Local claim/checkpoint/duyet
+var apiRunStore = new DurableRunStore(Path.Combine(tmp, "workflow-api.json"));
+var apiHall = new TailscaleHallStore();
+(string Status, string ContentType, string Payload) RunApi(
+    string method, string path, string token, string body) =>
+    TailscaleHallServer.RouteRequest(apiHall, "khoa-chung", method, path,
+        new Dictionary<string, string> { ["X-Hub-Token"] = token }, body,
+        null, registry, runs: apiRunStore);
+var apiCreate = RunApi("POST", "/runs", quanToken,
+    "{\"idempotencyKey\":\"DOI-CHIEU-PL07-2312\",\"title\":\"Đối chiếu PL07\",\"station\":\"Local\"}");
+var apiCreateDup = RunApi("POST", "/runs", quanToken,
+    "{\"idempotencyKey\":\"DOI-CHIEU-PL07-2312\",\"title\":\"Đối chiếu PL07\",\"station\":\"Local\"}");
+var apiRunId = apiRunStore.Load()[0].RunId;
+Check("api runs tao + chong trung",
+    apiCreate.Payload.Contains("\"created\":true")
+    && apiCreateDup.Payload.Contains("\"created\":false")
+    && apiRunStore.Load().Count == 1);
+var apiClaimWrong = RunApi("POST", "/runs/claim", emberToken,
+    "{\"runId\":\"" + apiRunId + "\"}");
+var apiClaim = RunApi("POST", "/runs/claim", localToken,
+    "{\"runId\":\"" + apiRunId + "\"}");
+var apiCp = RunApi("POST", "/runs/checkpoint", localToken,
+    "{\"runId\":\"" + apiRunId + "\",\"step\":\"doc-so\",\"result\":\"An Tây 1 ngày 1 đêm\",\"checkpoint\":\"đã đọc Sổ\"}");
+var apiCpDup = RunApi("POST", "/runs/checkpoint", localToken,
+    "{\"runId\":\"" + apiRunId + "\",\"step\":\"doc-so\",\"result\":\"khác\"}");
+Check("api runs claim/checkpoint/retry",
+    apiClaimWrong.Status.StartsWith("409") && apiClaim.Payload.Contains("dang-chay")
+    && apiCp.Payload.Contains("\"alreadyDone\":false")
+    && apiCpDup.Payload.Contains("\"alreadyDone\":true")
+    && apiRunStore.Load()[0].Steps[0].Result == "An Tây 1 ngày 1 đêm");
+var apiAsk = RunApi("POST", "/runs/approval", localToken,
+    "{\"runId\":\"" + apiRunId + "\",\"title\":\"Chốt PL07?\"}");
+var apiSelfDecide = RunApi("POST", "/runs/decide", localToken,
+    "{\"runId\":\"" + apiRunId + "\",\"approved\":true}");
+var apiDecide = RunApi("POST", "/runs/decide", quanToken,
+    "{\"runId\":\"" + apiRunId + "\",\"approved\":true,\"note\":\"gật\"}");
+var apiDone = RunApi("POST", "/runs/complete", localToken,
+    "{\"runId\":\"" + apiRunId + "\",\"ok\":true,\"receipt\":\"khớp PL07\"}");
+var apiList = RunApi("GET", "/runs", quanToken, "");
+var apiHealth = TailscaleHallServer.RouteRequest(apiHall, "khoa-chung", "GET", "/health",
+    new Dictionary<string, string>(), "", null, registry, runs: apiRunStore);
+Check("api runs human block + quyet Quan + khep + health",
+    apiAsk.Payload.Contains("cho-duyet") && apiSelfDecide.Status.StartsWith("403")
+    && apiDecide.Payload.Contains("dang-chay") && apiDone.Payload.Contains("xong")
+    && apiList.Payload.Contains("silenceAlerts") && apiList.Payload.Contains("trace")
+    && apiHealth.Payload.Contains("\"activeRuns\":0")
+    && apiHall.Since(0, "Quan").Any(m => m.Text.Contains("XIN-DUYET")));
+Check("module workflow-ben trong catalog/profile",
+    HubModules.Catalog.Any(m => m.Id == "workflow-ben" && m.ServiceKey == "hub:runs")
+    && HubModules.ResolveProfile("ai-local").Any(m => m.Id == "workflow-ben")
+    && HubModules.Validate().Count == 0);
 
 Console.WriteLine($"TONG: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;

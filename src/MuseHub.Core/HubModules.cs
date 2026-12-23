@@ -31,11 +31,11 @@ public static class HubProfiles
     public static readonly IReadOnlyDictionary<string, string[]> Bundles =
         new Dictionary<string, string[]>
         {
-            ["quan"] = new[] { "hall-tailnet", "task-board", "approvals", "so-offline", "so-gate", "library", "station-profiles", "ai-local", "key-vault", "updater" },
-            ["dich-truyen"] = new[] { "hall-tailnet", "task-board", "library" },
-            ["build"] = new[] { "hall-tailnet", "task-board", "approvals", "library" },
-            ["ky"] = new[] { "hall-tailnet", "task-board", "library" },
-            ["ai-local"] = new[] { "hall-tailnet", "task-board", "so-offline", "so-gate", "ai-local", "key-vault" },
+            ["quan"] = new[] { "hall-tailnet", "task-board", "workflow-ben", "approvals", "so-offline", "so-gate", "library", "station-profiles", "ai-local", "key-vault", "updater" },
+            ["dich-truyen"] = new[] { "hall-tailnet", "task-board", "workflow-ben", "library" },
+            ["build"] = new[] { "hall-tailnet", "task-board", "workflow-ben", "approvals", "library" },
+            ["ky"] = new[] { "hall-tailnet", "task-board", "workflow-ben", "library" },
+            ["ai-local"] = new[] { "hall-tailnet", "task-board", "workflow-ben", "so-offline", "so-gate", "ai-local", "key-vault" },
             ["so"] = new[] { "so-offline", "so-gate" },
         };
     public static bool IsValid(string? profile) => profile is not null && Bundles.ContainsKey(profile);
@@ -49,6 +49,7 @@ public static class HubModules
         new("core-shell", "hub:shell", new string[] { }, new[] { "quan", "dich-truyen", "build", "ky", "ai-local", "so" }),
         new("hall-tailnet", "hub:hall", new[] { "core-shell" }, new[] { "quan", "dich-truyen", "build", "ky", "ai-local" }),
         new("task-board", "hub:tasks", new[] { "core-shell" }, new[] { "quan", "dich-truyen", "build", "ky", "ai-local" }),
+        new("workflow-ben", "hub:runs", new[] { "hall-tailnet", "task-board" }, new[] { "quan", "dich-truyen", "build", "ky", "ai-local" }),
         new("approvals", "hub:approvals", new[] { "hall-tailnet" }, new[] { "quan", "build" }),
         new("so-offline", "hub:so", new[] { "core-shell" }, new[] { "quan", "ai-local", "so" }),
         new("so-gate", "hub:so-gate", new[] { "so-offline", "hall-tailnet" }, new[] { "quan", "ai-local", "so" }),

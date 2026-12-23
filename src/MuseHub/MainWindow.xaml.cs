@@ -32,6 +32,7 @@ public partial class MainWindow : Window
     private readonly TaskStore _taskStore;
     private readonly ObservableCollection<ApprovalItem> _approvals = new();
     private readonly ApprovalStore _approvalStore;
+    private readonly DurableRunStore _runStore;
     private string _approvalSignature = "";
     private readonly ObservableCollection<SoProposalItem> _soProposals = new();
     private readonly SoProposalStore _soStore;
@@ -43,7 +44,7 @@ public partial class MainWindow : Window
     private string _soSignature = "";
     private readonly ObservableCollection<SeriesItem> _series = new();
     private readonly ShardBrowserClient _shard = new();
-    private readonly TailscaleHallStore _hallStore = new();
+    private TailscaleHallStore _hallStore = new(); // gán file bền trong ctor (workflow bền)
     private StationTailnetRegistry _registry = null!;
     private TailscaleHallServer? _server;
     private HallBridgeCoordinator _bridge = null!;
@@ -66,6 +67,11 @@ public partial class MainWindow : Window
         _taskStore = new TaskStore(Path.Combine(_paths.DataDir, "dieu-phoi.json"));
         foreach (var t in _taskStore.Load()) _tasks.Add(t);
         _approvalStore = new ApprovalStore(Path.Combine(_paths.DataDir, "duyet-quyen.json"));
+        // Workflow bền (chưng cất Sim 23/12/2026): sảnh + seq lưu bền,
+        // Hub khởi động lại không reset seq/mất lệnh; lượt chạy bền
+        // run/checkpoint/chống trùng/human block/trace tại máy.
+        _hallStore = new TailscaleHallStore(Path.Combine(_paths.DataDir, "sanh-tailnet.json"));
+        _runStore = new DurableRunStore(Path.Combine(_paths.DataDir, "workflow-ben.json"));
         _soStore = new SoProposalStore(Path.Combine(_paths.DataDir, "so-de-xuat.json"));
         _soLocal = new SoLocalStore(Path.Combine(_paths.DataDir, "so"));
         _soFiltered = new SoFilteredStore(Path.Combine(_paths.DataDir, "so"));
@@ -209,7 +215,10 @@ public partial class MainWindow : Window
                     Log(kind == "SO-DE-XUAT"
                         ? $"SO-DE-XUAT [{a.Id}] {a.Station}: tab {a.Tab} ô {a.Range} — AI Local vào trang Kiểm duyệt Sổ quyết."
                         : $"SO-KIEM-DUYET [{a.Id}] {a.Station}: {a.StateLabel} — tab {a.Tab} ô {a.Range}."); }),
-                _soLocal, _soFiltered, _soPkg);
+                _soLocal, _soFiltered, _soPkg,
+                _runStore,
+                (r, kind) => Dispatcher.Invoke(() =>
+                    Log($"{kind} [{r.RunId}] {r.Station}: {r.Title} → {r.StateLabel}.")));
             _server.Start(bind);
             Log(TailscaleHall.Describe(bind.ToString(), true));
         }
