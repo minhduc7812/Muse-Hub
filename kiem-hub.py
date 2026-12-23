@@ -37,6 +37,25 @@ for needle in ("NewWindowRequested", "NavigationStarting", "NavigateToString",
                "so-pkg-offline.json", "HubModules", "HubProfiles", "Track(",
                "NotifyWindows", "ShowBalloonTip", "ReportKey", "unchanged"):
     if needle not in all_src: fails.append(f"Sổ nhúng thiếu {needle}")
+
+# 1.1.30: version dong bo moi noi (lech CurrentVersion lam updater tu tai/
+# thay exe/khoi dong lai vong lap, trong nhu sap app); chuong 15/30/45
+# phai chay thang schtasks.exe co boc loi, khong qua cmd, khong bao khong.
+import re as _re
+_versions = set()
+for _f in ("MuseHub/MuseHub.csproj", "MuseHub.Core/MuseHub.Core.csproj"):
+    _m = _re.search(r"<Version>([^<]+)</Version>", (root/_f).read_text())
+    if _m: _versions.add(_m.group(1))
+_m = _re.search(r'CurrentVersion = "([^"]+)"', (root/"MuseHub.Core/Logic.cs").read_text())
+if _m: _versions.add(_m.group(1))
+if len(_versions) != 1: fails.append(f"version Hub lech nhau: {_versions}")
+elif next(iter(_versions)) not in xaml: fails.append("nhan version giao dien lech ban")
+for _old in ("1.1.27", "1.1.28", "1.1.29"):
+    if _old in xaml: fails.append(f"giao dien con nhan version cu {_old}")
+for needle in ("MonitorTaskArgs", "DescribeMonitorResult", "schtasks.exe",
+               "_monitorBusy", "Hub vẫn chạy, không thoát"):
+    if needle not in all_src: fails.append(f"chuong 15/30/45 thieu {needle}")
+if "RunCmd($\"schtasks" in all_src: fails.append("chuong con chay schtasks qua cmd")
 print(f"nút: {len(buttons)} · x:Name: {len(names)} · trùng: {len(dups)}")
 print("lớp Core không ai gọi ngoài file:", ", ".join(dead) if dead else "không có")
 for f in fails: print("FAIL", f)

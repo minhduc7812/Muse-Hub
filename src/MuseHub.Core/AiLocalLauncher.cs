@@ -190,8 +190,26 @@ public static class AiLocalLauncher
         "Write-Output 'N8N_START_SENT'";
 
     // Đăng ký lịch giám sát 5 phút chạy script cơ học 0 Bee (chuông 15/30/45 trong script).
-    public static string SchtasksArgs(string scriptPath) =>
-        $"/Create /TN \"{TaskName}\" /TR \"python \\\"{scriptPath}\\\"\" /SC MINUTE /MO 5 /F";
+    // 1.1.30: chạy thẳng schtasks.exe bằng ArgumentList, không qua cmd.exe /c
+    // (dấu ngoặc đường dẫn qua cmd dễ vỡ; handler cũ không bọc lỗi nên bấm
+    // chuông có thể làm sập/thoát app, lại báo thành công trước khi kiểm mã thoát).
+    public static string[] MonitorTaskArgs(string scriptPath) => new[]
+    {
+        "/Create", "/TN", TaskName,
+        "/TR", $"python \"{scriptPath}\"",
+        "/SC", "MINUTE", "/MO", "5", "/F",
+    };
+    public static string DescribeMonitorResult(int exitCode, string? output)
+    {
+        var detail = (output ?? "").Trim().Replace("\r", " ").Replace("\n", " · ");
+        if (detail.Length > 300) detail = detail[..300];
+        return exitCode == 0
+            ? "Đã đăng ký lịch phát lệnh/giám sát 5 phút, script cơ học 0 lượt Bee, chuông 15/30/45."
+              + (detail.Length > 0 ? " " + detail : "")
+            : $"Đăng ký lịch chuông 15/30/45 chưa được (schtasks thoát mã {exitCode})"
+              + (detail.Length > 0 ? ": " + detail : "")
+              + " — Hub vẫn chạy, không thoát.";
+    }
 
     // Script giám sát nhúng trong exe, Hub tự ghi ra data\ai-local khi bấm nút.
     public const string MonitorScript = """

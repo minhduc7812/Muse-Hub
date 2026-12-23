@@ -696,11 +696,35 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) { AiLocalNote("[AI Local] Kiểm cổng lỗi: " + ex.Message); }
     }
-    private void EnableMonitor_Click(object sender, RoutedEventArgs e)
+    private bool _monitorBusy;
+    private async void EnableMonitor_Click(object sender, RoutedEventArgs e)
     {
-        var script = AiLocalLauncher.EnsureFiles(_paths.DataDir);
-        RunCmd($"schtasks {AiLocalLauncher.SchtasksArgs(script)}");
-        Log("Đã đăng ký lịch phát lệnh/giám sát 5 phút, script cơ học 0 lượt Bee, chuông 15/30/45.");
+        if (_monitorBusy) { Log("Lịch chuông 15/30/45 đang đăng ký, chờ kết quả."); return; }
+        _monitorBusy = true;
+        try
+        {
+            var script = AiLocalLauncher.EnsureFiles(_paths.DataDir);
+            var psi = new ProcessStartInfo("schtasks.exe")
+            { UseShellExecute = false, RedirectStandardOutput = true,
+              RedirectStandardError = true, CreateNoWindow = true };
+            foreach (var arg in AiLocalLauncher.MonitorTaskArgs(script))
+                psi.ArgumentList.Add(arg);
+            using var proc = Process.Start(psi)
+                ?? throw new InvalidOperationException("không khởi động được schtasks.exe");
+            var outTask = proc.StandardOutput.ReadToEndAsync();
+            var errTask = proc.StandardError.ReadToEndAsync();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await proc.WaitForExitAsync(timeout.Token);
+            var text = ((await outTask) + "\n" + (await errTask)).Trim();
+            var msg = AiLocalLauncher.DescribeMonitorResult(proc.ExitCode, text);
+            AiLocalNote("[AI Local] " + msg);
+        }
+        catch (Exception ex)
+        {
+            AiLocalNote("[AI Local] Bật lịch chuông 15/30/45 lỗi: " + ex.Message
+                + " — Hub vẫn chạy, không thoát.");
+        }
+        finally { _monitorBusy = false; }
     }
     private void ResetN8n_Click(object sender, RoutedEventArgs e)
     {
