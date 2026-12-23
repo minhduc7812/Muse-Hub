@@ -1,6 +1,6 @@
 // Cổng kiểm duyệt Sổ 1.1.8: Sổ gốc vẫn Google, trạm chỉ gửi đề xuất sửa
 // qua kênh 8765 bằng khóa riêng; AI Local (khóa Local) hoặc Quan kiểm duyệt.
-// Hub KHÔNG ghi thẳng Google Sổ: AI Local ghi sau duyệt kèm sao lưu/mã băm/
+// Hub KHÔNG ghi thẳng Google Sổ: Cậu duyệt Quản gia mới sửa gốc kèm sao lưu/mã băm/
 // nhật ký. Kho Sổ local data/so/so-goc.xlsx là kho sẵn sàng để AI Local nạp
 // bản sao lưu đã kiểm, trạm thường không tải file Sổ gốc local.
 using System.Security.Cryptography;

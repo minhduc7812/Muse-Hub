@@ -31,9 +31,11 @@ all_src = xaml + code + "".join(
     p.read_text() for p in root.rglob("*.cs") if "obj" not in p.parts)
 if "script.google.com" in all_src: fails.append("Sổ còn đường mở web App Script ngoài")
 if "OpenSo_Click" in all_src: fails.append("còn nút/handler mở Sổ web ngoài")
+if "ImportSoPkg" in all_src or "Nạp gói dữ liệu Sổ" in all_src: fails.append("còn nạp gói Sổ rời")
 for needle in ("NewWindowRequested", "NavigationStarting", "NavigateToString",
-               'Content="Sổ" Tag="so-da-loc"', "EnsureOfflineSeed",
-               "so-pkg-offline.json"):
+               'Content="Sổ" Tag="so-da-loc"', "SyncBundledData", "SoSupervisor", "/so-giam-sat",
+               "so-pkg-offline.json", "HubModules", "HubProfiles", "Track(",
+               "NotifyWindows", "ShowBalloonTip", "ReportKey", "unchanged"):
     if needle not in all_src: fails.append(f"Sổ nhúng thiếu {needle}")
 print(f"nút: {len(buttons)} · x:Name: {len(names)} · trùng: {len(dups)}")
 print("lớp Core không ai gọi ngoài file:", ", ".join(dead) if dead else "không có")

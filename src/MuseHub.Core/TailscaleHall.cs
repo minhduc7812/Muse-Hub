@@ -589,7 +589,7 @@ public sealed class TailscaleHallServer : IDisposable
             return ("404 Not Found", "application/json", Json(new { ok = false, error = "không có đường này" }));
         }
 
-        if (path.StartsWith("/so-de-xuat") || path.StartsWith("/so-local") || path.StartsWith("/so-da-loc") || path.StartsWith("/so-pkg"))
+        if (path.StartsWith("/so-de-xuat") || path.StartsWith("/so-local") || path.StartsWith("/so-da-loc") || path.StartsWith("/so-pkg") || path.StartsWith("/so-giam-sat"))
         {
             if (!Authorized())
                 return ("401 Unauthorized", "application/json", Json(new { ok = false, error = "thiếu/sai X-Hub-Token" }));
@@ -622,6 +622,15 @@ public sealed class TailscaleHallServer : IDisposable
                         soPkg = PkgStatusJson(soPkg.Status()) }));
                 if (method == "POST" && path == "/so-pkg")
                 {
+                    // Đồng bộ tự động sau sửa Sổ gốc: gói không đổi
+                    // (cùng SHA-256 với kho) thì bỏ qua, không sao lưu/
+                    // đăng tin lặp.
+                    var curPkg = soPkg.Status();
+                    var bodySha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                        System.Text.Encoding.UTF8.GetBytes(body ?? ""))).ToLowerInvariant();
+                    if (curPkg.Exists && curPkg.Error.Length == 0 && curPkg.Sha256 == bodySha)
+                        return ("200 OK", "application/json", Json(new { ok = true,
+                            unchanged = true, soPkg = PkgStatusJson(curPkg) }));
                     var (st, backup, error) = soPkg.Save(body ?? "");
                     if (st is null)
                         return ("400 Bad Request", "application/json", Json(new { ok = false, error }));
@@ -633,6 +642,34 @@ public sealed class TailscaleHallServer : IDisposable
                     if (added) { try { onMessage?.Invoke(msg); } catch { } }
                     return ("200 OK", "application/json", Json(new { ok = true,
                         soPkg = PkgStatusJson(st), backup }));
+                }
+                return ("404 Not Found", "application/json", Json(new { ok = false, error = "không có đường này" }));
+            }
+            if (path.StartsWith("/so-giam-sat"))
+            {
+                // AI Local giám sát Sổ: báo cáo việc ngày cơ học từ dữ
+                // liệu kèm update; Local đăng báo cáo vào sảnh cho Quan.
+                if (soPkg is null)
+                    return ("503 Service Unavailable", "application/json", Json(new { ok = false, error = "kho Sổ chưa nối tại Hub" }));
+                if (!gatekeeper)
+                    return ("403 Forbidden", "application/json", Json(new { ok = false, error = "giám sát Sổ chỉ khóa Local/Quan" }));
+                var report = SoSupervisor.DailyReport(soPkg, DateOnly.FromDateTime(DateTime.Today));
+                object ReportJson() => new { date = report.Date, metaFp = report.MetaFp,
+                    metaUpdated = report.MetaUpdated, openTasks = report.OpenTasks,
+                    overdueTasks = report.OverdueTasks, activePlan = report.ActivePlan,
+                    pendingSuadoi = report.PendingSuadoi, warnings = report.Warnings,
+                    lines = report.Lines, text = report.Text };
+                if (method == "GET" && path == "/so-giam-sat")
+                    return ("200 OK", "application/json", Json(new { ok = true, report = ReportJson() }));
+                if (method == "POST" && path == "/so-giam-sat/bao-cao")
+                {
+                    if (identityStation != "Local")
+                        return ("403 Forbidden", "application/json", Json(new { ok = false, error = "báo cáo Sổ ngày do AI Local đăng" }));
+                    var (msg, added) = store.Add("Local", "Quan", report.Text, "so-giam-sat", "tailscale",
+                        SoSupervisor.ReportKey(report));
+                    if (added) { try { onMessage?.Invoke(msg); } catch { } }
+                    return ("200 OK", "application/json", Json(new { ok = true, posted = added,
+                        notification = SoSupervisor.NotificationText(report), report = ReportJson() }));
                 }
                 return ("404 Not Found", "application/json", Json(new { ok = false, error = "không có đường này" }));
             }
@@ -760,7 +797,7 @@ public sealed class TailscaleHallServer : IDisposable
                     $"SO-DE-XUAT [{item.Id}] tab {item.Tab} ô {item.Range}: {item.OldValue} → {item.NewValue}" +
                     (item.Source.Length > 0 ? ". Nguồn: " + item.Source : "") +
                     (item.Reason.Length > 0 ? ". Lý do: " + item.Reason : "") +
-                    ". AI Local kiểm duyệt trong Hub trang Kiểm duyệt Sổ; Hub không ghi thẳng Google Sổ.",
+                    ". Quản gia đề xuất hướng xử lý, Cậu duyệt mới sửa Sổ gốc; Hub không ghi thẳng Google Sổ.",
                     "so-de-xuat", "tailscale");
                 if (added) { try { onMessage?.Invoke(msg); } catch { } }
                 try { onSoProposal?.Invoke(item, "SO-DE-XUAT"); } catch { }
@@ -790,7 +827,7 @@ public sealed class TailscaleHallServer : IDisposable
                     $"SO-KIEM-DUYET [{item.Id}] {item.StateLabel}: tab {item.Tab} ô {item.Range}: {item.OldValue} → {item.NewValue}" +
                     (item.Note.Length > 0 ? ". Ghi chú: " + item.Note : "") +
                     (item.State == "approved"
-                        ? ". AI Local ghi Google Sổ kèm sao lưu/mã băm/nhật ký rồi biên nhận."
+                        ? ". Quản gia sửa Google Sổ gốc kèm sao lưu/mã băm/nhật ký, AI Local đồng bộ kho Hub rồi biên nhận."
                         : ". Không ghi Sổ."),
                     "so-de-xuat", "tailscale");
                 if (added) { try { onMessage?.Invoke(msg); } catch { } }

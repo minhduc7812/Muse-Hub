@@ -70,13 +70,13 @@ public partial class MainWindow : Window
         _soLocal = new SoLocalStore(Path.Combine(_paths.DataDir, "so"));
         _soFiltered = new SoFilteredStore(Path.Combine(_paths.DataDir, "so"));
         _soPkg = new SoPkgStore(Path.Combine(_paths.DataDir, "so"));
-        // Du lieu So co dinh offline: gieo hat giong nhung trong Hub
-        // lan dau, khong ghi de kho da co tai may.
+        // Du lieu So kem ban update: dong bo du lieu nhung trong exe
+        // xuong kho tai may; khong nap goi roi.
         using (var seedStream = Assembly.GetExecutingAssembly()
                    .GetManifestResourceStream("MuseHub.SoLive.so-pkg-offline.json"))
         {
             if (seedStream is not null)
-                _soPkg.EnsureOfflineSeed(new StreamReader(seedStream).ReadToEnd());
+                _soPkg.SyncBundledData(new StreamReader(seedStream).ReadToEnd());
         }
         Stations.SetCustom(CustomStationStore.Load(_paths.CustomStationsFile));
         _registry = StationTailnetRegistry.LoadOrCreate(_paths.DataDir,
@@ -215,6 +215,27 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) { Log("Kênh 8765 chưa mở: " + ex.Message); }
     }
+    private System.Windows.Forms.NotifyIcon? _tray;
+
+    /// <summary>Thông báo Windows (bong bóng khay hệ thống) cho báo
+    /// cáo Sổ ngày/đồng bộ Sổ; trong Hub tin vẫn hiện ở sảnh + Log.</summary>
+    private void NotifyWindows(string title, string text)
+    {
+        Dispatcher.Invoke(() =>
+        {
+            _tray ??= new System.Windows.Forms.NotifyIcon
+            {
+                Icon = System.Drawing.SystemIcons.Application,
+                Visible = true,
+                Text = "Muse Hub",
+            };
+            _tray.ShowBalloonTip(10000, title,
+                text.Length > 240 ? text[..240] : text,
+                System.Windows.Forms.ToolTipIcon.Info);
+            Log(title + " — " + text);
+        });
+    }
+
     private void OnChannelMessage(TailMessage m)
     {
         // Lưu bền sảnh kèm nguồn (muse-network/tailscale) để mở lại còn thấy.
@@ -222,6 +243,10 @@ public partial class MainWindow : Window
         Dispatcher.Invoke(() => HallList.Items.Add(
             HallSources.Format(m.Sender, m.Target, m.Text, m.Source, m.Kind)));
         RouteToChatWindows(m.Sender, m.Target, m.Text);
+        if (m.Kind == "so-giam-sat")
+            NotifyWindows("Báo cáo Sổ ngày — AI Local", m.Text.Split('\n')[0]);
+        else if (m.Kind == "so-pkg")
+            NotifyWindows("Sổ trong Hub đã đồng bộ", m.Text);
     }
     private void OnBridgeReply(TailMessage m)
     {
@@ -920,7 +945,7 @@ public partial class MainWindow : Window
         var text = $"SO-KIEM-DUYET [{item.Id}] {item.StateLabel}: tab {item.Tab} ô {item.Range}: {item.OldValue} → {item.NewValue}" +
             (item.Note.Length > 0 ? ". Ghi chú: " + item.Note : "") +
             (item.State == "approved"
-                ? ". AI Local ghi Google Sổ kèm sao lưu/mã băm/nhật ký rồi biên nhận."
+                ? ". Quản gia sửa Google Sổ gốc kèm sao lưu/mã băm/nhật ký, AI Local đồng bộ kho Hub rồi biên nhận."
                 : ". Không ghi Sổ.");
         _hallStore.Add("Cậu", item.Station, text, "so-de-xuat", "local", Guid.NewGuid().ToString("N"));
         new ChatStore(_paths.HallFile).Append("Cậu", text, "so-de-xuat", "local");
@@ -982,24 +1007,13 @@ public partial class MainWindow : Window
         SoLiveStatus.Text = st.Exists && st.Error.Length == 0 && !st.IsSeed
             ? $"Giao diện/logic App Script Sổ v{st.Version} nguyên xi · dữ liệu cố định offline trong Hub, mốc {st.MetaUpdated} · SHA-256 {st.Sha256}. Hàm ghi chuyển qua cổng kiểm duyệt."
             : st.IsSeed
-            ? "Giao diện/logic App Script Sổ nguyên xi · đang là hạt giống offline (cấu trúc đầy đủ, chưa có dữ liệu thật) — AI Local nạp gói Sổ thật một lần qua POST /so-pkg là cố định offline tại máy."
+            ? "Giao diện/logic App Script Sổ nguyên xi · bản này chưa kèm dữ liệu Sổ thật (chỉ hạt giống) — dữ liệu thật đi kèm bản update riêng, không nạp gói rời."
             : "Giao diện/logic App Script Sổ nguyên xi · Hub chưa có kho dữ liệu Sổ offline tại máy.";
     }
     private void ReloadSoLive_Click(object sender, RoutedEventArgs e)
     {
         if (!_soLiveReady) { _ = InitSoLiveAsync(); return; }
         NavigateSoLive(); Log("Đã tải lại Sổ Live trong Hub từ gói dữ liệu tại máy.");
-    }
-    private void ImportSoPkg_Click(object sender, RoutedEventArgs e)
-    {
-        var dlg = new OpenFileDialog { Filter = "Gói dữ liệu Sổ JSON|*.json", Title = "Chọn so-pkg.json" };
-        if (dlg.ShowDialog() != true) return;
-        var (st, backup, error) = _soPkg.Save(File.ReadAllText(dlg.FileName));
-        if (st is null) { SoLiveStatus.Text = "Không nạp được gói Sổ: " + error + " Bản cũ giữ nguyên."; return; }
-        SoLiveStatus.Text = $"Đã nạp gói Sổ v{st.Version} mốc {st.MetaUpdated} · SHA-256 {st.Sha256}"
-            + (backup is null ? "." : $"; bản cũ sao lưu data/so/sao-luu-pkg/{backup}.");
-        Log(SoLiveStatus.Text);
-        if (_soLiveReady) NavigateSoLive();
     }
     private async void OnSoLiveMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
@@ -1027,7 +1041,7 @@ public partial class MainWindow : Window
                 if (item is not null)
                 {
                     var text = $"SO-DE-XUAT [{item.Id}] {item.Range}: {item.NewValue}. "
-                        + "AI Local kiểm duyệt trong Hub trang Kiểm duyệt Sổ; Hub không ghi thẳng Google Sổ.";
+                        + "Quản gia đề xuất hướng, Cậu duyệt mới sửa Sổ gốc; Hub không ghi thẳng Google Sổ.";
                     _hallStore.Add("Quan", "Local", text, "so-de-xuat", "local",
                         Guid.NewGuid().ToString("N"));
                     new ChatStore(_paths.HallFile).Append("Quan", text, "so-de-xuat", "local");

@@ -74,33 +74,54 @@ public sealed class SoPkgStore(string soDir)
 
     public SoPkgStatus Status() => Load().Status;
 
-    /// <summary>Du lieu So co dinh offline: lan dau mo Hub, gieo hat
-    /// giong nhung trong exe xuong data/so/so-pkg.json de So mo offline
-    /// ngay, khong can mang/web/nap tay. Da co file (hat giong hay du
-    /// lieu that AI Local nap) thi khong bao gio ghi de; cap nhat Hub
-    /// giu nguyen kho tai may.</summary>
-    public SoPkgStatus EnsureOfflineSeed(string seedJson)
+    static DateTime? ParseMetaUpdated(string s)
     {
-        lock (_lock)
+        s = (s ?? "").Trim();
+        foreach (var f in new[] { "HH:mm dd/MM/yyyy", "H:mm dd/MM/yyyy",
+                     "dd/MM/yyyy HH:mm", "yyyy-MM-dd HH:mm:ss",
+                     "yyyy-MM-dd HH:mm", "dd/MM/yyyy" })
+            if (DateTime.TryParseExact(s, f,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var d))
+                return d;
+        return null;
+    }
+
+    /// <summary>Dữ liệu Sổ kèm bản update: dữ liệu nhúng trong exe
+    /// đồng bộ xuống kho tại máy khi mở Hub — không nạp gói rời.
+    /// Chống ghi đè ngược (điểm gãy đồng bộ): kho tại máy có thể mới
+    /// hơn exe sau khi Quản gia sửa Sổ gốc và AI Local đồng bộ gói mới
+    /// qua POST /so-pkg; bản kèm chỉ thay khi kho trống/lỗi/hạt giống
+    /// hoặc mốc metaUpdated của bản kèm mới hơn kho. Mốc không đọc
+    /// được thì giữ kho thật hiện có, không đoán.</summary>
+    public SoPkgStatus SyncBundledData(string bundledJson)
+    {
+        string bundledFp, bundledUpdated;
+        try
         {
-            if (File.Exists(FilePath)) return LoadLocked().Status;
-            try
-            {
-                using var doc = JsonDocument.Parse(seedJson);
-                var pkg = SoLiveBridge.PkgOf(doc.RootElement);
-                if (pkg.ValueKind != JsonValueKind.Object
-                    || !pkg.TryGetProperty("metaFp", out _)
-                    || !pkg.TryGetProperty("lpbank", out _))
-                    return LoadLocked().Status;
-            }
-            catch { return LoadLocked().Status; }
-            Directory.CreateDirectory(soDir);
-            var tmp = FilePath + ".tmp";
-            File.WriteAllText(tmp, seedJson, new UTF8Encoding(false));
-            File.Move(tmp, FilePath, overwrite: false);
-            _cache = null;
-            return LoadLocked().Status;
+            using var doc = JsonDocument.Parse(bundledJson);
+            var pkg = SoLiveBridge.PkgOf(doc.RootElement);
+            if (pkg.ValueKind != JsonValueKind.Object
+                || !pkg.TryGetProperty("metaFp", out _)
+                || !pkg.TryGetProperty("lpbank", out _))
+                return Status();
+            bundledFp = SoLiveBridge.Str(pkg, "metaFp");
+            bundledUpdated = SoLiveBridge.Str(pkg, "metaUpdated");
         }
+        catch { return Status(); }
+        var cur = Status();
+        if (cur.Exists && cur.Error.Length == 0 && cur.MetaFp == bundledFp)
+            return cur;
+        if (cur.Exists && cur.Error.Length == 0 && !cur.IsSeed)
+        {
+            if (bundledFp == SoLiveBridge.OfflineSeedMetaFp) return cur;
+            var bundledAt = ParseMetaUpdated(bundledUpdated);
+            var curAt = ParseMetaUpdated(cur.MetaUpdated);
+            if (bundledAt is null || curAt is null || bundledAt <= curAt)
+                return cur;
+        }
+        var (st, _, _) = Save(bundledJson);
+        return st ?? Status();
     }
 
     public (SoPkgStatus? Status, string? BackupName, string? Error) Save(string json)
@@ -271,10 +292,10 @@ public static class SoLiveBridge
                     oldValue = "", newValue = detail,
                     source = "giao diện Sổ Live trong Hub",
                     reason = "Hàm ghi " + fn + " chuyển qua cổng kiểm duyệt; "
-                        + "AI Local quyết mới ghi Sổ kèm sao lưu/mã băm/nhật ký",
+                        + "Cậu duyệt, Quản gia mới sửa Sổ gốc kèm sao lưu/mã băm/nhật ký; AI Local giám sát/đồng bộ Hub",
                 },
                 ["__hubError"] = "Hub không ghi thẳng Sổ gốc: đã chuyển thành "
-                    + "đề xuất kiểm duyệt, AI Local quyết ở trang Kiểm duyệt Sổ.",
+                    + "đề xuất kiểm duyệt; Quản gia đề xuất hướng, Cậu duyệt mới sửa Sổ gốc.",
             });
         }
         if (fn is "exportPdf" or "previewMonthRollover")
@@ -286,9 +307,9 @@ public static class SoLiveBridge
         if (root is null)
         {
             var msg = status.Exists
-                ? "Gói dữ liệu Sổ tại Hub lỗi đọc: " + status.Error
-                : "Hub chưa có gói dữ liệu Sổ cố định offline — AI Local nạp "
-                  + "qua POST /so-pkg bằng khóa Local để cố định tại máy.";
+                ? "Dữ liệu Sổ kèm Hub lỗi đọc: " + status.Error
+                : "Hub chưa có dữ liệu Sổ cố định offline — dữ liệu đi "
+                  + "kèm bản update Hub.";
             object err = new { error = "HUB-NO-DATA", message = msg, detail = msg };
             return fn switch
             {

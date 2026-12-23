@@ -3,6 +3,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>MuseHub</AssemblyName>
     <RootNamespace>MuseHub</RootNamespace>
@@ -12,9 +13,12 @@
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <Version>1.1.26</Version>
+    <Version>1.1.29</Version>
   </PropertyGroup>
   <ItemGroup>
+    <!-- WinForms chỉ dùng NotifyIcon thông báo Windows, gọi tường minh;
+         gỡ using ngầm để không trùng tên với WPF. -->
+    <Using Remove="System.Windows.Forms" />
     <ProjectReference Include="../MuseHub.Core/MuseHub.Core.csproj" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
     <!-- Giao diện/logic App Script Sổ v107 bê nguyên xi (SHA-256 khớp nguồn) -->

@@ -4,7 +4,7 @@ using System.Windows.Threading;
 
 namespace MuseHub;
 
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -24,10 +24,10 @@ public partial class App : Application
                 $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {e.Exception}\n\n");
         }
         catch { /* ghi log lỗi thì bỏ qua, vẫn giữ app sống */ }
-        MessageBox.Show(
+        System.Windows.MessageBox.Show(
             "Hub gặp lỗi ở thao tác vừa rồi nhưng vẫn giữ nguyên, không thoát.\n" +
             "Chi tiết ghi tại %LocalAppData%\\MuseHub\\loi-giao-dien.log\n\n" + e.Exception.Message,
-            "Muse Hub", MessageBoxButton.OK, MessageBoxImage.Warning);
+            "Muse Hub", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
         e.Handled = true;
     }
 }

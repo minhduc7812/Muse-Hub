@@ -134,7 +134,7 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien sang kieu Muvio", HubTheme.IsLight(HubTheme.Bg) && HubTheme.IsLight(HubTheme.Card) && !HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#2563EB" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.26", Updater.CurrentVersion == "1.1.26" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.28", Updater.CurrentVersion == "1.1.28" && Updater.AutoCheckIntervalMinutes == 15);
 Check("bang dieu phoi", TaskBoard.Seed().Count == 3 && TaskBoard.Summary(TaskBoard.Seed()).Contains("đạt 1")
     && TaskBoard.Seed().Any(t => t.Station == "Ember" && t.State == "chờ CLAIM"));
 // Bảng phân việc trạm 1.1.22: thẻ 7 trạm, lọc trạm, ẩn việc xong
@@ -227,8 +227,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.27") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.26"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.27") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.29") && !Updater.IsNewer("1.1.28") && !Updater.IsNewer("1.1.27"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.29") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -746,27 +746,106 @@ Check("so live exportPdf bao chua noi", SoLiveBridge.Dispatch(soPkg, "exportPdf"
     .Contains("__hubError"));
 Check("so live shim google.script.run", SoLiveBridge.ShimJs.Contains("google")
     && SoLiveBridge.ShimJs.Contains("withSuccessHandler"));
-var pkgNap2 = SoRoute("POST", "/so-pkg", quanToken, pkgJson);
+var pkgNap2 = SoRoute("POST", "/so-pkg", quanToken,
+    pkgJson.Replace("\"fp1\"", "\"fp1b\""));
 Check("so pkg nap lai co sao luu", pkgNap2.Status.StartsWith("200")
     && Directory.GetFiles(soPkg.BackupDir, "*.json").Length == 1);
 // Du lieu So co dinh offline: hat giong nhung Hub, khong ghi de, cache snapshot
 var seedDir = Path.Combine(Path.GetTempPath(), "hub-so-seed-" + Guid.NewGuid().ToString("N"));
 var seedStore = new SoPkgStore(seedDir);
 var seedJson = "{\"pkg\":{\"version\":107,\"metaFp\":\"hub-offline-seed\",\"metaUpdated\":\"hat giong\",\"lpbank\":[],\"ccht\":[],\"vnvc\":[],\"phieu\":[]},\"plan\":{\"block\":\"plan\",\"data\":{\"items\":[],\"journal\":[]}},\"suadoi\":{\"block\":\"suadoi\",\"data\":{\"items\":[]}}}";
-var seedSt = seedStore.EnsureOfflineSeed(seedJson);
+var seedSt = seedStore.SyncBundledData(seedJson);
 Check("so offline gieo hat giong lan dau", seedSt.Exists && seedSt.IsSeed
     && File.Exists(seedStore.FilePath));
 Check("so offline mo duoc khong HUB-NO-DATA", SoLiveBridge.Dispatch(seedStore, "getBoot", "[]")
     .Contains("hub-offline-seed"));
-var seedSt2 = seedStore.EnsureOfflineSeed(pkgJson);
-Check("so offline khong ghi de kho da co", seedSt2.IsSeed
-    && File.ReadAllText(seedStore.FilePath).Contains("hub-offline-seed"));
-var (realSt, _, _) = seedStore.Save(pkgJson);
-Check("so offline AI Local nap that thay hat giong", realSt is { IsSeed: false }
+var seedSt2 = seedStore.SyncBundledData(pkgJson);
+Check("so kem update du lieu that thay hat giong", seedSt2 is { IsSeed: false, MetaFp: "fp1" }
     && SoLiveBridge.Dispatch(seedStore, "getMeta", "[]").Contains("fp1"));
+var seedSt3 = seedStore.SyncBundledData(seedJson);
+Check("so kem update hat giong khong ghi de du lieu that", seedSt3.MetaFp == "fp1");
 Check("so offline cache snapshot doc lai sau Save", seedStore.Status().MetaFp == "fp1");
 Check("so offline hat giong sai luoc do khong gieo",
-    new SoPkgStore(Path.Combine(seedDir, "x")).EnsureOfflineSeed("{\"x\":1}").Exists == false);
+    new SoPkgStore(Path.Combine(seedDir, "x")).SyncBundledData("{\"x\":1}").Exists == false);
+
+
+// AI Local giam sat So: bao cao viec ngay co hoc + duong Hub
+var supJson = "{\"pkg\":{\"version\":107,\"metaFp\":\"fp-sup\",\"metaUpdated\":\"08:00 23/12/2026\",\"lpbank\":[],\"stringWarnings\":[\"canh bao mau\"],\"tasks\":[[\"STT\",\"Cong viec\",\"Nhom\",\"Bat dau\",\"Deadline\",\"Quan trong\",\"Khan cap\",\"Trang thai\",\"Ghi chu\"],[\"1\",\"Viec qua han\",\"LPBank\",\"\",\"01/12/2026\",\"\",\"\",\"Chua lam\",\"\"],[\"2\",\"Viec xong\",\"LPBank\",\"\",\"\",\"\",\"\",\"Hoan thanh\",\"\"]],\"states\":[[\"STT\",\"TrangThai\"]]},\"plan\":{\"block\":\"plan\",\"data\":{\"items\":[{\"id\":\"P1\",\"ten\":\"Ke hoach mau\",\"eff\":\"01/01/2027\",\"status\":\"Da duyet\",\"viecCon\":\"\"}]}},\"suadoi\":{\"block\":\"suadoi\",\"data\":{\"items\":[{\"id\":\"S-1\",\"maDonVi\":\"505\",\"truong\":\"PL\",\"giaTriCu\":\"a\",\"giaTriMoi\":\"b\",\"status\":\"Cho duyet\"}]}}}";
+supJson = supJson.Replace("Da duyet", "Đã duyệt").Replace("Cho duyet", "Chờ duyệt")
+    .Replace("Hoan thanh", "Hoàn thành").Replace("Chua lam", "Chưa làm");
+var supStore = new SoPkgStore(Path.Combine(seedDir, "sup"));
+supStore.SyncBundledData(supJson);
+var supReport = SoSupervisor.DailyReport(supStore, new DateOnly(2026, 12, 23));
+Check("so giam sat bao viec ngay", supReport.OpenTasks == 1 && supReport.OverdueTasks == 1
+    && supReport.ActivePlan == 1 && supReport.PendingSuadoi == 1 && supReport.Warnings == 1
+    && supReport.Text.Contains("QUÁ HẠN"));
+Check("so giam sat hat giong khong bia so",
+    SoSupervisor.DailyReport(new SoPkgStore(Path.Combine(seedDir, "trong")),
+        new DateOnly(2026, 12, 23)).Text.Contains("chưa có dữ liệu Sổ thật"));
+Check("so giam sat tram thuong 403", SoRoute("GET", "/so-giam-sat", miloToken, "").Status.StartsWith("403"));
+Check("so giam sat Local doc bao cao", SoRoute("GET", "/so-giam-sat", localToken, "")
+    .Payload.Contains("openTasks"));
+Check("so giam sat Local dang bao cao sanh", SoRoute("POST", "/so-giam-sat/bao-cao", localToken, "")
+    .Status.StartsWith("200") && soHall.Since(0, "Quan").Any(m => m.Text.Contains("BÁO CÁO SỔ")));
+Check("so giam sat Quan khong dang thay Local", SoRoute("POST", "/so-giam-sat/bao-cao", quanToken, "")
+    .Status.StartsWith("403"));
+
+// Workflow So chot 23/12: chong ghi de nguoc + chong trung bao cao/dong bo
+var wfStore = new SoPkgStore(Path.Combine(seedDir, "wf"));
+var wfNew = pkgJson.Replace("\"fp1\"", "\"fp-moi\"").Replace("08:00 23/12/2026", "10:00 23/12/2026");
+var wfOld = pkgJson.Replace("\"fp1\"", "\"fp-cu\"").Replace("08:00 23/12/2026", "08:49 23/12/2026");
+wfStore.Save(wfNew);
+Check("so kem update cu khong ghi de kho moi da dong bo",
+    wfStore.SyncBundledData(wfOld).MetaFp == "fp-moi");
+var wfNewer = pkgJson.Replace("\"fp1\"", "\"fp-moi-hon\"").Replace("08:00 23/12/2026", "11:00 23/12/2026");
+Check("so kem update moi hon thay kho cu",
+    wfStore.SyncBundledData(wfNewer).MetaFp == "fp-moi-hon");
+Check("so kem update moc khong doc duoc giu kho that",
+    wfStore.SyncBundledData(pkgJson.Replace("\"fp1\"", "\"fp-la\"")
+        .Replace("08:00 23/12/2026", "khong-ro")).MetaFp == "fp-moi-hon");
+Check("so bao cao khoa chong trung + thong bao ngan",
+    SoSupervisor.ReportKey(supReport).Contains("23122026")
+    && SoSupervisor.NotificationText(supReport).Contains("chờ Cậu duyệt"));
+var baoLai = SoRoute("POST", "/so-giam-sat/bao-cao", localToken, "");
+Check("so bao cao ngay trung khong dang lai",
+    baoLai.Payload.Contains("\"posted\":false")
+    && baoLai.Payload.Contains("notification"));
+SoRoute("POST", "/so-pkg", localToken, pkgJson);
+var pkgLai = SoRoute("POST", "/so-pkg", localToken, pkgJson);
+Check("so dong bo goi khong doi bo qua", pkgLai.Payload.Contains("\"unchanged\":true"));
+
+// DeepSeek Harness: module manifest/profile theo ghe/vong doi tu don
+Check("module catalog sach", HubModules.Validate().Count == 0 && HubModules.Catalog.Length == 11);
+Check("module profile quan du closure topo", HubModules.ResolveProfile("quan") is var quanMods
+    && quanMods.Count == 11 && quanMods[0].Id == "core-shell"
+    && quanMods.FindIndex(m => m.Id == "so-offline") < quanMods.FindIndex(m => m.Id == "so-gate"));
+Check("module profile dich-truyen gon", HubModules.ResolveProfile("dich-truyen").Select(m => m.Id).ToArray()
+    is var dt && dt.Contains("library") && !dt.Contains("so-offline") && !dt.Contains("key-vault"));
+Check("module profile la rong", HubModules.ResolveProfile("khong-co").Count == 0 && !HubProfiles.IsValid("khong-co"));
+Check("module validate trung + thieu dep + vong", HubModules.Validate(new[]
+    {
+        new HubModuleManifest("a", "hub:a", new[] { "b" }, new[] { "quan" }),
+        new HubModuleManifest("a", "hub:a", new[] { "thieu" }, new[] { "la" }),
+        new HubModuleManifest("b", "hub:b", new[] { "a" }, new[] { "quan" }),
+    }) is var modErr && modErr.Any(e => e.Contains("trùng module"))
+    && modErr.Any(e => e.Contains("thiếu phụ thuộc")) && modErr.Any(e => e.Contains("vòng"))
+    && modErr.Any(e => e.Contains("profile lạ")));
+var reg = new HubModuleRegistry();
+var disposed = new List<string>();
+foreach (var m in HubModules.Catalog)
+    reg.Register(m, ctx => ctx.Track(new TrackProbe(m.Id, disposed)));
+Check("module registry trung bi chan", reg.Register(HubModules.Catalog[0], _ => { }) is not null);
+var startedSo = reg.StartProfile("so");
+Check("module registry start profile so + service", startedSo.Contains("so-gate")
+    && reg.ResolveService("hub:so") == "so-offline" && reg.ResolveService("hub:library") is null);
+Check("module registry start lai khong trung", reg.StartProfile("so").Count == 0);
+Check("module registry stop tu don track", reg.Stop("so-gate") && disposed.Contains("so-gate")
+    && reg.ResolveService("hub:so-gate") is null && !reg.Stop("so-gate"));
+Check("module registry stopall nguoc thu tu", reg.StopAll() >= 2
+    && disposed[^1] == "core-shell" && reg.Running.Count == 0);
+Check("module summary harness", HubModules.Summary("quan").Contains("11 module")
+    && HarnessGate.Run(true, true, true, true, Updater.CurrentVersion)
+        .Any(i => i.Name.Contains("Module/profile") && i.State == "ĐẠT"));
 
 Console.WriteLine($"TONG: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
@@ -793,3 +872,6 @@ sealed class FakeChatDriver : IStationChatDriver
             ? "Milo điểm danh qua cầu sảnh." : "trả lời cũ trước khi gửi");
 }
 
+
+sealed class TrackProbe(string name, List<string> log) : IDisposable
+{ public void Dispose() => log.Add(name); }

@@ -236,6 +236,8 @@ public static class HarnessGate
             Port("Hermes 8642", hermesOpen), Port("n8n 5678", n8nOpen),
             new HarnessItem("Số mẫu trình số thật", "ĐẠT", "chưa đọc được ghi chưa kiểm"),
             new HarnessItem("Tự cập nhật 15 phút + SHA-256", "ĐẠT", "latest.json, sao lưu .old"),
+            new HarnessItem("Module/profile vòng đời tự dọn",
+                HubModules.Validate().Count == 0 ? "ĐẠT" : "LỖI", HubModules.Summary("quan")),
         };
     }
 }

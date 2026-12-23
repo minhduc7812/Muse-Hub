@@ -2,7 +2,7 @@
 // (du-lieu-so-da-loc.json) để hai app dùng chung một nguồn đã lọc.
 // Hub chỉ ĐỌC/tra cứu dữ liệu đã lọc và nhận bản cập nhật từ khóa
 // Local/Quan; KHÔNG sửa Sổ gốc. Mọi sửa Sổ vẫn đi cổng kiểm duyệt
-// /so-de-xuat (SoGate.cs), AI Local ghi sau duyệt kèm sao lưu/mã băm.
+// /so-de-xuat (SoGate.cs), Cậu duyệt Quản gia mới sửa gốc kèm sao lưu/mã băm.
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
