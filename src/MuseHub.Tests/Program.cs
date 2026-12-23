@@ -134,7 +134,7 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien sang kieu Muvio", HubTheme.IsLight(HubTheme.Bg) && HubTheme.IsLight(HubTheme.Card) && !HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#2563EB" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.22", Updater.CurrentVersion == "1.1.22" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.23", Updater.CurrentVersion == "1.1.23" && Updater.AutoCheckIntervalMinutes == 15);
 Check("bang dieu phoi", TaskBoard.Seed().Count == 3 && TaskBoard.Summary(TaskBoard.Seed()).Contains("đạt 1")
     && TaskBoard.Seed().Any(t => t.Station == "Ember" && t.State == "chờ CLAIM"));
 // Bảng phân việc trạm 1.1.22: thẻ 7 trạm, lọc trạm, ẩn việc xong
@@ -179,6 +179,47 @@ Check("cong build du thi leader nghiem thu dat",
 var plainTask = new TaskItem { Title = "viec thuong", Station = "Beacon", State = "nộp nghiệm thu" };
 Check("viec thuong khong qua cong build",
     TaskBoard.MissingForAccept(plainTask).Count == 0 && plainTask.GateLabel == "việc thường" && TaskBoard.Advance(plainTask));
+// Chuẩn tái cấu trúc việc theo giá trị
+Check("gia tri cao tap trung cao do",
+    TaskBoard.ValueVerdict(new TaskItem { Title="v5", ValueScore=5 }) == "tập trung cao độ");
+Check("gia tri thap lap tu dong hoa script",
+    TaskBoard.ValueVerdict(new TaskItem { Title="v1", ValueScore=1, Repeat="Ngày" }).Contains("tự động hoá"));
+Check("gia tri thap khong lap loai bo gom lo",
+    TaskBoard.ValueVerdict(new TaskItem { Title="v2", ValueScore=2 }).Contains("loại bỏ"));
+Check("gia tri thap dang vuong khong loai bo",
+    TaskBoard.ValueVerdict(new TaskItem { Title="v2b", ValueScore=2, State="không đạt" }).Contains("không loại bỏ"));
+Check("chua cham gia tri ghi ro va xep cuoi",
+    TaskBoard.ValueVerdict(new TaskItem { Title="v0" }) == "chưa chấm giá trị"
+    && TaskBoard.SortByValue(new[]{ new TaskItem{Title="v0"}, new TaskItem{Title="v5", ValueScore=5} })[0].Title == "v5");
+// Chuẩn Freehand nhà: luật vừa sức + đồng hồ + tự quản ngữ cảnh
+Check("luat gon tram manh giu cong",
+    TaskBoard.RuleLevel(new TaskItem{ModelTier="mạnh"}).Contains("luật gọn")
+    && TaskBoard.RuleLevel(new TaskItem{ModelTier="mạnh"}).Contains("cổng nghiệm thu"));
+Check("luat chat tram yeu script co hoc",
+    TaskBoard.RuleLevel(new TaskItem{ModelTier="yếu"}).Contains("luật chặt"));
+Check("chua ghi suc mac dinh luat vua ghi ro",
+    TaskBoard.RuleLevel(new TaskItem{}).Contains("chưa ghi sức mô hình"));
+Check("dong ho chua do khong bia so 0",
+    TaskBoard.MeterLabel(new TaskItem{}).Contains("token chưa đo")
+    && TaskBoard.OverBudget(new TaskItem{}).Count == 0);
+Check("dong ho trong tran hien so that",
+    TaskBoard.MeterLabel(new TaskItem{TokenBudget=1000,TokensUsed=400,CostBudgetUsd=1,CostUsedUsd=0.4,TimeBudgetMin=60,ElapsedMin=20}).Contains("400/1000")
+    && !TaskBoard.MeterLabel(new TaskItem{TokenBudget=1000,TokensUsed=400}).Contains("VƯỢT TRẦN"));
+Check("vuot tran token chi phi thoi gian dung cho phan",
+    TaskBoard.OverBudget(new TaskItem{TokenBudget=100,TokensUsed=150,CostBudgetUsd=1,CostUsedUsd=2,TimeBudgetMin=10,ElapsedMin=30}).Count == 3
+    && TaskBoard.MeterLabel(new TaskItem{TokenBudget=100,TokensUsed=150}).Contains("dừng chờ phán"));
+Check("ngu canh 85 chua checkpoint thi checkpoint ngay",
+    TaskBoard.ContextVerdict(new TaskItem{ContextPct=90}).Contains("checkpoint ngay")
+    && TaskBoard.ContextVerdict(new TaskItem{ContextPct=90,Checkpoint="đã tóm tắt"}).Contains("đã checkpoint")
+    && TaskBoard.ContextVerdict(new TaskItem{}).Contains("chưa đo"));
+var overTask = new TaskItem{Title="build vuot tran",Station="Rocky",State="nộp nghiệm thu",BuildRole="developer",
+    SpecPlan="Spec/Plan",Reviewer="Milo",ReviewVerdict="ĐẠT",TestEvidence="test xanh",TokenBudget=100,TokensUsed=150};
+Check("cong build chan vuot tran dong ho",
+    TaskBoard.MissingForAccept(overTask).Any(m=>m.Contains("vượt trần token")) && !TaskBoard.Advance(overTask));
+var ctxTask = new TaskItem{Title="build ngu canh day",Station="Rocky",State="nộp nghiệm thu",BuildRole="developer",
+    SpecPlan="Spec/Plan",Reviewer="Milo",ReviewVerdict="ĐẠT",TestEvidence="test xanh",ContextPct=90};
+Check("cong build chan thieu checkpoint ngu canh",
+    TaskBoard.MissingForAccept(ctxTask).Any(m=>m.Contains("checkpoint")) && !TaskBoard.Advance(ctxTask));
 Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.Summary().Contains("5 trạm")
     && MuseNetwork.ReceiptOf("Beacon").Contains("09:20")
@@ -186,8 +227,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.23") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.22"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.23") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.24") && !Updater.IsNewer("0.9.0") && !Updater.IsNewer("1.1.23"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.24") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl

@@ -314,7 +314,30 @@ public sealed class TaskItem
     public string Reviewer { get; set; } = "";
     public string ReviewVerdict { get; set; } = ""; // ĐẠT / ĐẠT CÓ ĐIỀU KIỆN / DỪNG
     public string TestEvidence { get; set; } = "";
+    // Chuẩn tái cấu trúc việc theo giá trị (chưng cất 23/12/2026):
+    // ValueScore 1-5 (0 = chưa chấm), Repeat Không/Ngày/Tuần/Tháng/Năm,
+    // AutoRoute tuyến xử lý (script/AI/trạm/Cậu phán).
+    public int ValueScore { get; set; }
+    public string Repeat { get; set; } = "Không";
+    public string AutoRoute { get; set; } = "";
+    public string ValueLabel => TaskBoard.ValueVerdict(this);
     public string GateLabel => TaskBoard.GateLabel(this);
+    // Chuẩn Freehand nhà (chưng cất 23/12/2026, không cài Freehand):
+    // luật vừa sức mô hình + đồng hồ token/chi phí/thời gian + tự quản
+    // ngữ cảnh bằng checkpoint. Trần 0 = chưa đặt trần, số dùng 0 kèm
+    // trần 0 = chưa đo (không bịa số), ContextPct -1 = chưa đo.
+    public string ModelTier { get; set; } = ""; // mạnh / vừa / yếu, trống = chưa ghi
+    public long TokenBudget { get; set; }
+    public long TokensUsed { get; set; }
+    public double CostBudgetUsd { get; set; }
+    public double CostUsedUsd { get; set; }
+    public int TimeBudgetMin { get; set; }
+    public int ElapsedMin { get; set; }
+    public int ContextPct { get; set; } = -1;
+    public string Checkpoint { get; set; } = ""; // tóm tắt trạng thái bàn giao sạch
+    public string RuleLabel => TaskBoard.RuleLevel(this);
+    public string MeterLabel => TaskBoard.MeterLabel(this);
+    public string ContextLabel => TaskBoard.ContextVerdict(this);
 }
 /// <summary>Thẻ trạm trên bảng phân việc: trạng thái + việc chưa xong.</summary>
 public sealed record StationBoardCard(string Station, string Role, string Channel,
@@ -393,6 +416,12 @@ public static class TaskBoard
         if (!t.ReviewVerdict.Trim().StartsWith("ĐẠT", StringComparison.OrdinalIgnoreCase))
             missing.Add("kết luận phản biện ĐẠT");
         if (string.IsNullOrWhiteSpace(t.TestEvidence)) missing.Add("bằng chứng test");
+        // Đồng hồ Freehand nhà: vượt trần đã đặt thì leader chưa nghiệm
+        // thu đạt, chờ phán/ghi lý do; ngữ cảnh sắp tràn mà chưa có
+        // checkpoint bàn giao sạch cũng chưa khép việc build.
+        foreach (var over in OverBudget(t)) missing.Add("vượt trần " + over);
+        if (t.ContextPct >= 85 && string.IsNullOrWhiteSpace(t.Checkpoint))
+            missing.Add("checkpoint ngữ cảnh (đang " + t.ContextPct + "%)");
         return missing;
     }
     public static string GateLabel(TaskItem t)
@@ -403,6 +432,83 @@ public static class TaskBoard
             ? $"cổng build: đủ ({t.BuildRole} · phản biện {t.Reviewer})"
             : "cổng build: thiếu " + string.Join(", ", missing);
     }
+    /// <summary>Luật giá trị cơ học dùng chung Hub/SoWin: cao tập trung;
+    /// thấp+lặp tự động hoá; thấp+không lặp loại bỏ/gom lô, trừ việc đang
+    /// vướng (không đạt) thì xử lý gọn không loại. Chưa chấm ghi rõ.</summary>
+    public static string ValueVerdict(TaskItem t)
+    {
+        if (IsDone(t.State)) return "đã xong";
+        if (t.ValueScore <= 0) return "chưa chấm giá trị";
+        if (t.ValueScore >= 4) return "tập trung cao độ";
+        bool repeats = t.Repeat.Length > 0 && t.Repeat != "Không";
+        if (t.ValueScore <= 2)
+        {
+            if (t.State == "không đạt") return "giá trị thấp nhưng đang vướng — xử lý gọn, không loại bỏ";
+            return repeats ? "tự động hoá (script cơ học 0 lượt trước)" : "loại bỏ hoặc gom lô";
+        }
+        return repeats ? "tự động một phần / giao trạm" : "giao trạm hoặc gom lô";
+    }
+    /// <summary>Luật vừa sức mô hình (Freehand nhà): trạm mạnh nhận đích
+    /// + biên quyền + cổng nghiệm thu rồi tự chọn đường; trạm yếu giữ
+    /// từng bước + script cơ học làm nạng chống. Cổng nghiệm thu và biên
+    /// tiền/hướng/chất lượng cuối giữ nguyên mọi mức — chỉ mỏng thủ tục,
+    /// không mỏng cổng. Chưa ghi sức thì mặc định luật vừa, ghi rõ.</summary>
+    public static string RuleLevel(TaskItem t) => (t.ModelTier ?? "").Trim().ToLowerInvariant() switch
+    {
+        "mạnh" => "luật gọn: đích + biên quyền + cổng nghiệm thu, trạm tự chọn đường",
+        "yếu" => "luật chặt: từng bước + script cơ học, cổng nghiệm thu giữ nguyên",
+        "vừa" => "luật vừa: khung việc + điểm kiểm, cổng nghiệm thu giữ nguyên",
+        _ => "chưa ghi sức mô hình — mặc định luật vừa, cổng nghiệm thu giữ nguyên",
+    };
+    /// <summary>Phần đồng hồ đã vượt trần đã đặt (trần 0 = chưa đặt,
+    /// không kết luận vượt). Chạm trần là dừng chờ phán, không chạy tiếp
+    /// rồi mới biết tốn bao nhiêu.</summary>
+    public static List<string> OverBudget(TaskItem t)
+    {
+        var over = new List<string>();
+        if (t.TokenBudget > 0 && t.TokensUsed > t.TokenBudget)
+            over.Add($"token {t.TokensUsed}/{t.TokenBudget}");
+        if (t.CostBudgetUsd > 0 && t.CostUsedUsd > t.CostBudgetUsd)
+            over.Add($"chi phí ${t.CostUsedUsd:0.00}/${t.CostBudgetUsd:0.00}");
+        if (t.TimeBudgetMin > 0 && t.ElapsedMin > t.TimeBudgetMin)
+            over.Add($"thời gian {t.ElapsedMin}/{t.TimeBudgetMin} phút");
+        return over;
+    }
+    /// <summary>Đồng hồ token/chi phí/thời gian từng việc; chưa đo ghi
+    /// rõ chưa đo, không hiện 0 như số thật.</summary>
+    public static string MeterLabel(TaskItem t)
+    {
+        string Part(string name, bool measured, string val) =>
+            measured ? $"{name} {val}" : $"{name} chưa đo";
+        var parts = new[]
+        {
+            Part("token", t.TokenBudget > 0 || t.TokensUsed > 0,
+                t.TokenBudget > 0 ? $"{t.TokensUsed}/{t.TokenBudget}" : $"{t.TokensUsed} (chưa đặt trần)"),
+            Part("chi phí", t.CostBudgetUsd > 0 || t.CostUsedUsd > 0,
+                t.CostBudgetUsd > 0 ? $"${t.CostUsedUsd:0.00}/${t.CostBudgetUsd:0.00}" : $"${t.CostUsedUsd:0.00} (chưa đặt trần)"),
+            Part("thời gian", t.TimeBudgetMin > 0 || t.ElapsedMin > 0,
+                t.TimeBudgetMin > 0 ? $"{t.ElapsedMin}/{t.TimeBudgetMin} phút" : $"{t.ElapsedMin} phút (chưa đặt trần)"),
+        };
+        var over = OverBudget(t);
+        return "đồng hồ: " + string.Join(" · ", parts)
+            + (over.Count > 0 ? " · VƯỢT TRẦN " + string.Join(", ", over) + " — dừng chờ phán" : "");
+    }
+    /// <summary>Tự quản ngữ cảnh: trạm tự checkpoint trước khi tràn,
+    /// không chờ nén cứng. 70% chuẩn bị, 85% checkpoint ngay kèm tóm
+    /// tắt trạng thái bàn giao sạch.</summary>
+    public static string ContextVerdict(TaskItem t)
+    {
+        if (t.ContextPct < 0) return "ngữ cảnh chưa đo";
+        bool hasCheckpoint = !string.IsNullOrWhiteSpace(t.Checkpoint);
+        if (t.ContextPct >= 85)
+            return hasCheckpoint
+                ? $"ngữ cảnh {t.ContextPct}% — đã checkpoint, bàn giao sạch được"
+                : $"ngữ cảnh {t.ContextPct}% — checkpoint ngay: tóm tắt trạng thái, bàn giao sạch trước khi tràn";
+        if (t.ContextPct >= 70) return $"ngữ cảnh {t.ContextPct}% — chuẩn bị checkpoint";
+        return $"ngữ cảnh {t.ContextPct}% — còn chỗ";
+    }
+    public static List<TaskItem> SortByValue(IEnumerable<TaskItem> tasks) =>
+        tasks.OrderByDescending(t => t.ValueScore).ThenBy(t => t.Deadline).ThenBy(t => t.Title).ToList();
     public static bool Advance(TaskItem t)
     {
         if (t.State == "nộp nghiệm thu" && MissingForAccept(t).Count > 0)

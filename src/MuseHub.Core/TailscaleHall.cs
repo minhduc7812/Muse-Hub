@@ -475,8 +475,15 @@ public sealed class TailscaleHallServer : IDisposable
             if (tasks is null)
                 return ("503 Service Unavailable", "application/json", Json(new { ok = false, error = "bảng điều phối chưa nối tại Hub" }));
             if (identityStation is not null) stations!.Touch(identityStation);
+            // Kèm giá trị + Freehand nhà (luật vừa sức/đồng hồ/ngữ cảnh)
+            // để SoWin đồng bộ không rơi số; chưa đo giữ nguyên chưa đo.
             object TaskJson(TaskItem t) => new { id = t.Id, project = t.Project, title = t.Title,
-                station = t.Station, state = t.State, deadline = t.Deadline, receipt = t.Receipt, verdict = t.Verdict };
+                station = t.Station, state = t.State, deadline = t.Deadline, receipt = t.Receipt, verdict = t.Verdict,
+                valueScore = t.ValueScore, repeat = t.Repeat, autoRoute = t.AutoRoute,
+                modelTier = t.ModelTier, tokenBudget = t.TokenBudget, tokensUsed = t.TokensUsed,
+                costBudgetUsd = t.CostBudgetUsd, costUsedUsd = t.CostUsedUsd,
+                timeBudgetMin = t.TimeBudgetMin, elapsedMin = t.ElapsedMin,
+                contextPct = t.ContextPct, checkpoint = t.Checkpoint };
             if (method == "GET" && path == "/tasks")
             {
                 var list = tasks.VisibleFor(identityStation).Select(TaskJson).ToList();
