@@ -50,7 +50,7 @@ _m = _re.search(r'CurrentVersion = "([^"]+)"', (root/"MuseHub.Core/Logic.cs").re
 if _m: _versions.add(_m.group(1))
 if len(_versions) != 1: fails.append(f"version Hub lech nhau: {_versions}")
 elif next(iter(_versions)) not in xaml: fails.append("nhan version giao dien lech ban")
-for _old in ("1.1.27", "1.1.28", "1.1.29", "1.1.30"):
+for _old in ("1.1.27", "1.1.28", "1.1.29", "1.1.30", "1.1.31"):
     if _old in xaml: fails.append(f"giao dien con nhan version cu {_old}")
 for needle in ("MonitorTaskArgs", "DescribeMonitorResult", "schtasks.exe",
                "_monitorBusy", "Hub vẫn chạy, không thoát"):
@@ -63,6 +63,15 @@ for needle in ("DurableRunStore", "RunIdFor", "SilenceAlerts", "cho-duyet",
                "workflow-ben.json", "sanh-tailnet.json", '"/runs"',
                "alreadyDone", "hub:runs"):
     if needle not in all_src: fails.append(f"workflow ben thieu {needle}")
+
+# 1.1.32: So treo "Dang mo cuon so" vi shim gui chuoi JSON con vo chi
+# doc object + nuot loi im lang. Bat buoc doc ca hai dang phong bi,
+# shim gui object, co timeout chong treo, loi phai bao ro.
+for needle in ("TryParseWebMessage", "TryGetWebMessageAsString",
+               "Hub không trả lời dữ liệu Sổ sau 30 giây"):
+    if needle not in all_src: fails.append(f"cau noi So thieu {needle}")
+if "postMessage(JSON.stringify" in (root/"MuseHub.Core/SoLiveBridge.cs").read_text():
+    fails.append("shim So con gui chuoi JSON (treo Dang mo cuon so)")
 print(f"nút: {len(buttons)} · x:Name: {len(names)} · trùng: {len(dups)}")
 print("lớp Core không ai gọi ngoài file:", ", ".join(dead) if dead else "không có")
 for f in fails: print("FAIL", f)

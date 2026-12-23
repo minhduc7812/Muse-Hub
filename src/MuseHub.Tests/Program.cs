@@ -134,9 +134,9 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien sang kieu Muvio", HubTheme.IsLight(HubTheme.Bg) && HubTheme.IsLight(HubTheme.Card) && !HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#2563EB" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.31", Updater.CurrentVersion == "1.1.31" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.32", Updater.CurrentVersion == "1.1.32" && Updater.AutoCheckIntervalMinutes == 15);
 Check("updater khong tu cap nhat vong lap ban hien tai",
-    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.32"));
+    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.33"));
 Check("chuong 15/30/45 schtasks truc tiep khong cmd",
     AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py").Contains("/Create")
     && AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py")
@@ -235,8 +235,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.32") && !Updater.IsNewer("1.1.31") && !Updater.IsNewer("1.1.30"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.32") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.33") && !Updater.IsNewer("1.1.32") && !Updater.IsNewer("1.1.31"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.33") && !Updater.IsAcceptableUpdate("1.1.32") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -754,6 +754,35 @@ Check("so live exportPdf bao chua noi", SoLiveBridge.Dispatch(soPkg, "exportPdf"
     .Contains("__hubError"));
 Check("so live shim google.script.run", SoLiveBridge.ShimJs.Contains("google")
     && SoLiveBridge.ShimJs.Contains("withSuccessHandler"));
+// Treo "Đang mở cuốn sổ…" 1.1.31: shim cũ gửi chuỗi JSON, vỏ chỉ đọc
+// object nên nuốt lỗi, không trả lời. Phong bì phải đọc cả hai dạng.
+Check("so live phong bi object doc duoc",
+    SoLiveBridge.TryParseWebMessage(null,
+        """{"id":7,"fn":"getBoot","args":[false]}""",
+        out var envId1, out var envFn1, out var envArgs1)
+    && envId1 == "7" && envFn1 == "getBoot" && envArgs1 == "[false]");
+Check("so live phong bi chuoi kieu shim cu doc duoc",
+    SoLiveBridge.TryParseWebMessage(
+        """{"id":8,"fn":"getBlocks","args":[["lp","vnvc"],false]}""", null,
+        out var envId2, out var envFn2, out var envArgs2)
+    && envId2 == "8" && envFn2 == "getBlocks"
+    && envArgs2.Contains("\"lp\""));
+Check("so live WebMessageAsJson boc chuoi doc duoc",
+    SoLiveBridge.TryParseWebMessage(null,
+        System.Text.Json.JsonSerializer.Serialize(
+            """{"id":9,"fn":"getMeta","args":[]}"""),
+        out var envId3, out var envFn3, out _)
+    && envId3 == "9" && envFn3 == "getMeta");
+Check("so live phong bi rac bi tu choi ro",
+    !SoLiveBridge.TryParseWebMessage("khong-phai-json", "\"rac\"",
+        out _, out _, out _)
+    && !SoLiveBridge.TryParseWebMessage(null, """{"id":1}""",
+        out _, out _, out _));
+Check("so live shim gui object + timeout chong treo",
+    SoLiveBridge.ShimJs.Contains("postMessage(")
+    && !SoLiveBridge.ShimJs.Contains("postMessage(JSON.stringify")
+    && SoLiveBridge.ShimJs.Contains("30000")
+    && SoLiveBridge.ShimJs.Contains("__hubSoReply"));
 var pkgNap2 = SoRoute("POST", "/so-pkg", quanToken,
     pkgJson.Replace("\"fp1\"", "\"fp1b\""));
 Check("so pkg nap lai co sao luu", pkgNap2.Status.StartsWith("200")

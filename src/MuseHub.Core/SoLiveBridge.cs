@@ -370,13 +370,67 @@ public static class SoLiveBridge
         }
     }
 
+    /// <summary>Đọc phong bì lời gọi từ WebView2. Shim gửi OBJECT nên
+    /// WebMessageAsJson là object; bản shim cũ gửi CHUỖI JSON nên
+    /// WebMessageAsJson là chuỗi JSON bọc trong chuỗi và
+    /// TryGetWebMessageAsString trả chuỗi gốc. Đọc cả hai dạng:
+    /// 1.1.31 chỉ đọc object, tin dạng chuỗi ném lỗi bị nuốt im lặng,
+    /// không trả lời -> giao diện treo "Đang mở cuốn sổ…" vô hạn.</summary>
+    public static bool TryParseWebMessage(string? asString, string? asJson,
+        out string id, out string fn, out string argsJson)
+    {
+        id = "0"; fn = ""; argsJson = "[]";
+        foreach (var raw in new[] { asString, asJson })
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(raw);
+                var root = doc.RootElement;
+                if (root.ValueKind == JsonValueKind.String)
+                {
+                    // Tin chuỗi: WebMessageAsJson bọc thêm một lớp chuỗi.
+                    var inner = root.GetString();
+                    if (string.IsNullOrWhiteSpace(inner)) continue;
+                    using var innerDoc = JsonDocument.Parse(inner);
+                    return ReadEnvelope(innerDoc.RootElement,
+                        out id, out fn, out argsJson);
+                }
+                return ReadEnvelope(root, out id, out fn, out argsJson);
+            }
+            catch { /* thử dạng còn lại */ }
+        }
+        return false;
+    }
+
+    static bool ReadEnvelope(JsonElement root,
+        out string id, out string fn, out string argsJson)
+    {
+        id = "0"; fn = ""; argsJson = "[]";
+        if (root.ValueKind != JsonValueKind.Object) return false;
+        if (root.TryGetProperty("id", out var idEl)
+            && idEl.ValueKind == JsonValueKind.Number)
+            id = idEl.GetRawText();
+        if (root.TryGetProperty("fn", out var fnEl)
+            && fnEl.ValueKind == JsonValueKind.String)
+            fn = fnEl.GetString() ?? "";
+        if (root.TryGetProperty("args", out var argsEl)
+            && argsEl.ValueKind == JsonValueKind.Array)
+            argsJson = argsEl.GetRawText();
+        return fn.Length > 0;
+    }
+
     /// <summary>Shim google.script.run tiêm trước script Live: giữ nguyên
-    /// giao diện/logic index.html, chỉ chuyển lời gọi máy chủ về Hub.</summary>
+    /// giao diện/logic index.html, chỉ chuyển lời gọi máy chủ về Hub.
+    /// Gửi object (không JSON.stringify) để WebMessageAsJson là object;
+    /// hẹn giờ 30 giây: Hub không trả lời thì gọi failure handler để
+    /// giao diện hiện lỗi + nút thử lại, không treo vô hạn.</summary>
     public const string ShimJs = """
         (function(){
           var seq=0, pending={};
           window.__hubSoReply=function(id,payload){
             var p=pending[id]; if(!p) return; delete pending[id];
+            if(p.timer) clearTimeout(p.timer);
             var res; try{ res=JSON.parse(payload); }catch(e){ res=null; }
             if(res && res.__hubError){ if(p.fail) p.fail(new Error(res.__hubError)); }
             else if(p.ok) p.ok(res);
@@ -387,9 +441,19 @@ public static class SoLiveBridge
               if(prop==='withFailureHandler') return function(f){ return runner(ok,f); };
               if(prop==='withUserObject') return function(){ return runner(ok,fail); };
               return function(){
-                var id=++seq; pending[id]={ok:ok,fail:fail};
-                window.chrome.webview.postMessage(JSON.stringify(
-                  {id:id, fn:String(prop), args:Array.prototype.slice.call(arguments)}));
+                var id=++seq;
+                var timer=setTimeout(function(){
+                  if(!pending[id]) return; delete pending[id];
+                  if(fail) fail(new Error('Hub không trả lời dữ liệu Sổ sau 30 giây — bấm Tải lại Sổ.'));
+                }, 30000);
+                pending[id]={ok:ok,fail:fail,timer:timer};
+                try {
+                  window.chrome.webview.postMessage(
+                    {id:id, fn:String(prop), args:Array.prototype.slice.call(arguments)});
+                } catch(e) {
+                  delete pending[id]; clearTimeout(timer);
+                  if(fail) fail(e);
+                }
               };
             }});
           }

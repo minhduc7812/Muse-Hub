@@ -1050,17 +1050,29 @@ public partial class MainWindow : Window
     }
     private async void OnSoLiveMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
-        string id = "0", fn = "", argsJson = "[]";
-        try
+        // Đọc cả tin object (shim mới) lẫn tin chuỗi JSON (shim cũ):
+        // đọc sai dạng mà nuốt lỗi im lặng làm giao diện treo
+        // "Đang mở cuốn sổ…" vì lời gọi không bao giờ được trả lời.
+        string? asString = null;
+        try { asString = e.TryGetWebMessageAsString(); } catch { }
+        if (!SoLiveBridge.TryParseWebMessage(asString, e.WebMessageAsJson,
+                out var id, out var fn, out var argsJson))
         {
-            using var doc = JsonDocument.Parse(e.WebMessageAsJson);
-            var root = doc.RootElement;
-            if (root.TryGetProperty("id", out var idEl)) id = idEl.GetRawText();
-            if (root.TryGetProperty("fn", out var fnEl)) fn = fnEl.GetString() ?? "";
-            if (root.TryGetProperty("args", out var argsEl)) argsJson = argsEl.GetRawText();
+            SoLiveStatus.Text = "Sổ Live gửi lời gọi không đọc được — bấm Tải lại Sổ.";
+            Log("Sổ Live: phong bì WebView2 không đọc được, đã báo rõ thay vì treo.");
+            return;
         }
-        catch { return; }
-        var result = SoLiveBridge.Dispatch(_soPkg, fn, argsJson);
+        string result;
+        try { result = SoLiveBridge.Dispatch(_soPkg, fn, argsJson); }
+        catch (Exception ex)
+        {
+            result = JsonSerializer.Serialize(new Dictionary<string, string>
+            {
+                ["__hubError"] = "Hub lỗi đọc dữ liệu Sổ khi gọi " + fn
+                    + ": " + ex.Message + " — bấm Tải lại Sổ.",
+            });
+            Log("Sổ Live gọi " + fn + " lỗi: " + ex.Message);
+        }
         // Hàm ghi -> đề xuất kiểm duyệt thật trong Hub, không ghi Sổ gốc.
         try
         {
@@ -1086,8 +1098,17 @@ public partial class MainWindow : Window
         }
         catch { }
         var payload = JsonSerializer.Serialize(result);
-        await SoLiveView.CoreWebView2.ExecuteScriptAsync(
-            $"window.__hubSoReply({id},{payload})");
+        try
+        {
+            await SoLiveView.CoreWebView2.ExecuteScriptAsync(
+                $"window.__hubSoReply({id},{payload})");
+        }
+        catch (Exception ex)
+        {
+            Log("Sổ Live trả lời " + fn + " lỗi: " + ex.Message);
+            SoLiveStatus.Text = "Chưa trả được dữ liệu cho trang Sổ: "
+                + ex.Message + " — bấm Tải lại Sổ.";
+        }
     }
     private void OpenSoFolder_Click(object sender, RoutedEventArgs e)
     {
