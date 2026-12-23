@@ -424,40 +424,150 @@ public static class SoLiveBridge
     /// giao diện/logic index.html, chỉ chuyển lời gọi máy chủ về Hub.
     /// Gửi object (không JSON.stringify) để WebMessageAsJson là object;
     /// hẹn giờ 30 giây: Hub không trả lời thì gọi failure handler để
-    /// giao diện hiện lỗi + nút thử lại, không treo vô hạn.</summary>
+    /// giao diện hiện lỗi + nút thử lại, không treo vô hạn.
+    /// 1.1.33 sửa ô tìm kiếm "chưa hoạt động": tìm chung cần cả khối
+    /// phieu mà Trang 1 không nạp trước, nên gõ chữ mới xin khối;
+    /// khối về thì index render lại toàn trang, ô tìm bị dựng lại,
+    /// mất focus giữa chừng và dòng "Tìm được N kết quả" bị xoá,
+    /// không ai tính lại. Shim nay (1) nạp trước cả 4 khối nặng
+    /// lp/ccht/vnvc/phieu ngay sau getBoot và phục vụ getBlock/
+    /// getBlocks từ đệm đó (tải lại ép force thì xoá đệm, nạp lại),
+    /// (2) giữ focus + con trỏ của ô nhập đang gõ qua lần render
+    /// dựng lại ô, rồi phát lại sự kiện input để dòng kết quả/lọc
+    /// tính lại. Giao diện index.html không đụng một dòng.</summary>
     public const string ShimJs = """
         (function(){
           var seq=0, pending={};
+          var blockCache={}, preloadState=0, preloadWaiters=[];
+          function deliver(ok,fail,res){
+            if(res && res.__hubError){ if(fail) fail(new Error(res.__hubError)); }
+            else if(ok) ok(res);
+          }
           window.__hubSoReply=function(id,payload){
             var p=pending[id]; if(!p) return; delete pending[id];
             if(p.timer) clearTimeout(p.timer);
             var res; try{ res=JSON.parse(payload); }catch(e){ res=null; }
-            if(res && res.__hubError){ if(p.fail) p.fail(new Error(res.__hubError)); }
-            else if(p.ok) p.ok(res);
+            deliver(p.ok,p.fail,res);
           };
+          function sendRaw(fn,args,ok,fail){
+            var id=++seq;
+            var timer=setTimeout(function(){
+              if(!pending[id]) return; delete pending[id];
+              if(fail) fail(new Error('Hub không trả lời dữ liệu Sổ sau 30 giây — bấm Tải lại Sổ.'));
+            }, 30000);
+            pending[id]={ok:ok,fail:fail,timer:timer};
+            try {
+              window.chrome.webview.postMessage({id:id, fn:fn, args:args});
+            } catch(e) {
+              delete pending[id]; clearTimeout(timer);
+              if(fail) fail(e);
+            }
+          }
+          function cacheBlocks(res){
+            if(!res || !res.blocks) return;
+            for(var k in res.blocks)
+              if(res.blocks[k] && !res.blocks[k].error) blockCache[k]=res.blocks[k];
+          }
+          function flushPreloadWaiters(){
+            var w=preloadWaiters; preloadWaiters=[];
+            w.forEach(function(x){ try{ x(); }catch(e){} });
+          }
+          function startPreload(){
+            if(preloadState) return; preloadState=1;
+            sendRaw('getBlocks',[['lp','ccht','vnvc','phieu'],false],
+              function(res){ cacheBlocks(res); preloadState=2; flushPreloadWaiters(); },
+              function(){ preloadState=2; flushPreloadWaiters(); });
+          }
+          function call(fn,args,ok,fail){
+            if(fn==='getBoot'){
+              if(args[0]){ blockCache={}; preloadState=0; }
+              sendRaw(fn,args,function(res){ startPreload(); deliver(ok,fail,res); },fail);
+              return;
+            }
+            if(fn==='getBlocks' && !args[1] && Array.isArray(args[0])){
+              var names=args[0];
+              var serve=function(){
+                if(!names.every(function(n){ return !!blockCache[n]; })) return false;
+                var blocks={};
+                names.forEach(function(n){ blocks[n]=blockCache[n]; });
+                var fp=names.length && blockCache[names[0]] ? (blockCache[names[0]].metaFp||'') : '';
+                setTimeout(function(){
+                  deliver(ok,fail,{blocks:blocks,timing:{},metaFp:fp});
+                },0);
+                return true;
+              };
+              if(serve()) return;
+              if(preloadState===1){
+                preloadWaiters.push(function(){
+                  if(!serve()) sendRaw(fn,args,function(res){
+                    cacheBlocks(res); deliver(ok,fail,res);
+                  },fail);
+                });
+                return;
+              }
+            }
+            if(fn==='getBlock' && !args[1] && blockCache[args[0]]){
+              var env=blockCache[args[0]];
+              setTimeout(function(){ deliver(ok,fail,env); },0);
+              return;
+            }
+            sendRaw(fn,args,function(res){
+              if(fn==='getBlocks') cacheBlocks(res);
+              if(fn==='getBlock' && res && !res.error) blockCache[args[0]]=res;
+              deliver(ok,fail,res);
+            },fail);
+          }
           function runner(ok,fail){
             return new Proxy({}, { get:function(_,prop){
               if(prop==='withSuccessHandler') return function(f){ return runner(f,fail); };
               if(prop==='withFailureHandler') return function(f){ return runner(ok,f); };
               if(prop==='withUserObject') return function(){ return runner(ok,fail); };
               return function(){
-                var id=++seq;
-                var timer=setTimeout(function(){
-                  if(!pending[id]) return; delete pending[id];
-                  if(fail) fail(new Error('Hub không trả lời dữ liệu Sổ sau 30 giây — bấm Tải lại Sổ.'));
-                }, 30000);
-                pending[id]={ok:ok,fail:fail,timer:timer};
-                try {
-                  window.chrome.webview.postMessage(
-                    {id:id, fn:String(prop), args:Array.prototype.slice.call(arguments)});
-                } catch(e) {
-                  delete pending[id]; clearTimeout(timer);
-                  if(fail) fail(e);
-                }
+                call(String(prop),Array.prototype.slice.call(arguments),ok,fail);
               };
             }});
           }
           window.google={script:{run:runner(null,null)}};
+          /* Giu focus o nhap dang go qua lan render dung lai o (khoi du
+             lieu ve -> index ve lai toan trang): o moi cung id thi tra
+             focus + con tro, phat lai input de dong ket qua tim/loc
+             tinh lai. Bam cho khac hoac Enter/Escape thi bo giu. */
+          var focusCap=null;
+          function capInput(t){
+            if(t && t.tagName==='INPUT' && t.id)
+              focusCap={id:t.id,el:t,value:t.value,
+                sel:(typeof t.selectionStart==='number'?t.selectionStart:null),
+                at:Date.now()};
+          }
+          if(typeof document!=='undefined' && document.addEventListener){
+            document.addEventListener('focusin',function(e){ capInput(e.target); },true);
+            document.addEventListener('input',function(e){ capInput(e.target); },true);
+            document.addEventListener('pointerdown',function(e){
+              if(focusCap && e.target!==focusCap.el
+                 && !(e.target.closest && e.target.closest('input')))
+                focusCap=null;
+            },true);
+            document.addEventListener('keydown',function(e){
+              if(e.key==='Enter' || e.key==='Escape') focusCap=null;
+            },true);
+            if(typeof MutationObserver!=='undefined' && document.documentElement){
+              new MutationObserver(function(){
+                if(!focusCap) return;
+                if(Date.now()-focusCap.at>10000){ focusCap=null; return; }
+                if(document.contains(focusCap.el)) return;
+                var el=document.getElementById(focusCap.id);
+                if(!el || el===focusCap.el) return;
+                if(!el.value && focusCap.value) el.value=focusCap.value;
+                var sel=focusCap.sel;
+                focusCap.el=el; focusCap.at=Date.now();
+                el.focus();
+                if(sel!==null && el.setSelectionRange){
+                  try{ el.setSelectionRange(sel,sel); }catch(e){}
+                }
+                el.dispatchEvent(new Event('input',{bubbles:true}));
+              }).observe(document.documentElement,{childList:true,subtree:true});
+            }
+          }
         })();
         """;
 }

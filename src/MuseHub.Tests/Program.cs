@@ -134,9 +134,9 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien sang kieu Muvio", HubTheme.IsLight(HubTheme.Bg) && HubTheme.IsLight(HubTheme.Card) && !HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#2563EB" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.32", Updater.CurrentVersion == "1.1.32" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.33", Updater.CurrentVersion == "1.1.33" && Updater.AutoCheckIntervalMinutes == 15);
 Check("updater khong tu cap nhat vong lap ban hien tai",
-    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.33"));
+    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.34"));
 Check("chuong 15/30/45 schtasks truc tiep khong cmd",
     AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py").Contains("/Create")
     && AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py")
@@ -235,8 +235,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.33") && !Updater.IsNewer("1.1.32") && !Updater.IsNewer("1.1.31"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.33") && !Updater.IsAcceptableUpdate("1.1.32") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.34") && !Updater.IsNewer("1.1.33") && !Updater.IsNewer("1.1.32"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.34") && !Updater.IsAcceptableUpdate("1.1.33") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -783,6 +783,17 @@ Check("so live shim gui object + timeout chong treo",
     && !SoLiveBridge.ShimJs.Contains("postMessage(JSON.stringify")
     && SoLiveBridge.ShimJs.Contains("30000")
     && SoLiveBridge.ShimJs.Contains("__hubSoReply"));
+// O tim kiem 1.1.32 "chua hoat dong": tim chung can khoi phieu ma
+// Trang 1 khong nap truoc, go moi xin khoi; khoi ve render lai toan
+// trang dung lai o tim, mat focus + xoa dong ket qua. Shim phai nap
+// truoc 4 khoi sau getBoot, phuc vu tu dem, giu focus o dang go.
+Check("so live shim nap truoc khoi + giu focus o tim",
+    SoLiveBridge.ShimJs.Contains("startPreload")
+    && SoLiveBridge.ShimJs.Contains("['lp','ccht','vnvc','phieu']")
+    && SoLiveBridge.ShimJs.Contains("blockCache")
+    && SoLiveBridge.ShimJs.Contains("MutationObserver")
+    && SoLiveBridge.ShimJs.Contains("focusCap")
+    && SoLiveBridge.ShimJs.Contains("dispatchEvent(new Event('input'"));
 var pkgNap2 = SoRoute("POST", "/so-pkg", quanToken,
     pkgJson.Replace("\"fp1\"", "\"fp1b\""));
 Check("so pkg nap lai co sao luu", pkgNap2.Status.StartsWith("200")

@@ -50,7 +50,7 @@ _m = _re.search(r'CurrentVersion = "([^"]+)"', (root/"MuseHub.Core/Logic.cs").re
 if _m: _versions.add(_m.group(1))
 if len(_versions) != 1: fails.append(f"version Hub lech nhau: {_versions}")
 elif next(iter(_versions)) not in xaml: fails.append("nhan version giao dien lech ban")
-for _old in ("1.1.27", "1.1.28", "1.1.29", "1.1.30", "1.1.31"):
+for _old in ("1.1.27", "1.1.28", "1.1.29", "1.1.30", "1.1.31", "1.1.32"):
     if _old in xaml: fails.append(f"giao dien con nhan version cu {_old}")
 for needle in ("MonitorTaskArgs", "DescribeMonitorResult", "schtasks.exe",
                "_monitorBusy", "Hub vẫn chạy, không thoát"):
@@ -72,6 +72,13 @@ for needle in ("TryParseWebMessage", "TryGetWebMessageAsString",
     if needle not in all_src: fails.append(f"cau noi So thieu {needle}")
 if "postMessage(JSON.stringify" in (root/"MuseHub.Core/SoLiveBridge.cs").read_text():
     fails.append("shim So con gui chuoi JSON (treo Dang mo cuon so)")
+
+# 1.1.33: o tim kiem So "chua hoat dong" — khoi phieu khong nap
+# truoc, go moi xin khoi, khoi ve render lai mat focus + xoa dong
+# ket qua. Shim phai nap truoc 4 khoi + giu focus o dang go.
+for needle in ("startPreload", "['lp','ccht','vnvc','phieu']",
+               "blockCache", "MutationObserver", "focusCap"):
+    if needle not in all_src: fails.append(f"shim tim kiem So thieu {needle}")
 print(f"nút: {len(buttons)} · x:Name: {len(names)} · trùng: {len(dups)}")
 print("lớp Core không ai gọi ngoài file:", ", ".join(dead) if dead else "không có")
 for f in fails: print("FAIL", f)
