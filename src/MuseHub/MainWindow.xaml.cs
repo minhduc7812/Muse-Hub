@@ -66,6 +66,9 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     // 1.1.36: nhóm menu trái đang thu gọn, nhớ bền trong settings tại máy.
     private HashSet<string> _collapsedNavGroups = new();
+    // 1.1.39 Glass Sidebar: thu gọn cột biểu tượng, nhớ bền settings.
+    private bool _sidebarCollapsed;
+    private readonly Dictionary<string,string> _navLabels = new();
 
     public MainWindow()
     {
@@ -73,7 +76,10 @@ public partial class MainWindow : Window
         Directory.CreateDirectory(_paths.DataDir);
         _collapsedNavGroups = new HashSet<string>(
             Settings.CollapsedNavGroups.Where(HubNav.IsGroup));
-        ApplyNavState();
+        _sidebarCollapsed = Settings.SidebarCollapsed;
+        foreach (var b in NavPanel.Children.OfType<Button>().Where(IsNavPageButton))
+            _navLabels[(string)b.Tag!] = b.Content?.ToString() ?? "";
+        ApplyNavState(); ApplySidebar();
         var shardTokenFile = Path.Combine(_paths.DataDir, "shardbrowser-token.txt");
         if (File.Exists(shardTokenFile)) _shard.SetToken(File.ReadAllText(shardTokenFile));
         _taskStore = new TaskStore(Path.Combine(_paths.DataDir, "dieu-phoi.json"));
@@ -256,6 +262,60 @@ public partial class MainWindow : Window
         NavCollapseAll.Content = _collapsedNavGroups.Count >= HubNav.Groups.Length
             ? "Sổ tất cả nhóm" : "Thu gọn tất cả nhóm";
     }
+    // ---- 1.1.39 Glass Sidebar sổ ra/thu gọn (mẫu Cậu gửi 07:14) ----
+    private void SetNavLabel(Button b, string label)
+    {
+        if (b.Tag is string tag) _navLabels[tag] = label;
+        ApplySidebar();
+    }
+    private void NavToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _sidebarCollapsed = !_sidebarCollapsed;
+        var settings = Settings;
+        settings.SidebarCollapsed = _sidebarCollapsed;
+        settings.Save(_paths.SettingsFile);
+        ApplySidebar();
+    }
+    /// <summary>Thu gọn: cột 68 chỉ biểu tượng + tooltip tên mục, vẫn
+    /// bấm được mọi mục; sổ ra: 248 đầy đủ như cũ. Chỉ đổi hiển thị.</summary>
+    private void ApplySidebar()
+    {
+        NavColumn.Width = new GridLength(_sidebarCollapsed ? 68 : 248);
+        NavToggle.Content = _sidebarCollapsed ? "›" : "‹";
+        NavToggle.ToolTip = _sidebarCollapsed
+            ? "Sổ thanh điều hướng ra" : "Thu gọn thanh điều hướng thành cột biểu tượng";
+        var vis = _sidebarCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        NavTitle.Visibility = vis; NavSubtitle.Visibility = vis;
+        NavSearch.Visibility = vis; NavSearchHint.Visibility = vis;
+        NavCollapseAll.Visibility = _sidebarCollapsed ? Visibility.Collapsed
+            : NavSearch.Text.Trim().Length > 0 ? Visibility.Collapsed : Visibility.Visible;
+        NavStationSummary.Visibility = vis;
+        NavAvatar.HorizontalAlignment = _sidebarCollapsed
+            ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        foreach (var child in NavPanel.Children)
+        {
+            if (child is Button h && h.Tag is string tag
+                && tag.StartsWith("nav-group:", StringComparison.Ordinal))
+            { if (_sidebarCollapsed) h.Visibility = Visibility.Collapsed; }
+            else if (child is Button b && IsNavPageButton(b)
+                     && _navLabels.TryGetValue((string)b.Tag!, out var label))
+            {
+                if (_sidebarCollapsed)
+                {
+                    b.Visibility = Visibility.Visible;
+                    b.Content = label.Split(' ')[0];
+                    b.ToolTip = label;
+                    b.HorizontalContentAlignment = HorizontalAlignment.Center;
+                }
+                else
+                {
+                    b.Content = label;
+                    b.HorizontalContentAlignment = HorizontalAlignment.Left;
+                }
+            }
+        }
+        if (!_sidebarCollapsed) ApplyNavState();
+    }
     private void NavSearch_TextChanged(object sender, TextChangedEventArgs e) => ApplyNavState();
     private void NavSearch_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
@@ -273,7 +333,7 @@ public partial class MainWindow : Window
     {
         if (e.Key == System.Windows.Input.Key.K
             && (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Control) != 0)
-        { NavSearch.Focus(); NavSearch.SelectAll(); e.Handled = true; }
+        { if (_sidebarCollapsed) NavToggle_Click(this, e); NavSearch.Focus(); NavSearch.SelectAll(); e.Handled = true; }
     }
 
     // ---- Trạng thái thật ----
@@ -1135,8 +1195,8 @@ public partial class MainWindow : Window
         ErrorGrid.Items.Refresh();
         ErrorSummary.Text = _errorStore.Summary() + " Sức khỏe bản: " +
             string.Join(" · ", _errorStore.ReleaseHealth().Select(h => $"{h.Version}: {h.Groups} nhóm/{h.Events} lượt/{h.Open} mở"));
-        NavRadar.Content = decisions.Count > 0
-            ? $"Radar & Quyết định ({decisions.Count} chờ)" : "Radar & Quyết định";
+        SetNavLabel(NavRadar, decisions.Count > 0
+            ? $"⚡  Radar & Quyết định ({decisions.Count} chờ)" : "⚡  Radar & Quyết định");
         RailRadar.Content = $"Radar: {decisions.Count} chờ phán · " +
             $"{cards.Count(c => c.State == "co-the-ket")} có thể kẹt";
     }
@@ -1251,7 +1311,7 @@ public partial class MainWindow : Window
         ApprovalSummary.Text =
             $"Hàng duyệt: {pending} chờ duyệt · {items.Count(a => a.State == "approved")} đã duyệt · " +
             $"{items.Count(a => a.State == "rejected")} đã từ chối (lưu data/duyet-quyen.json tại máy).";
-        NavApprovals.Content = pending > 0 ? $"Duyệt quyền ({pending} chờ)" : "Duyệt quyền";
+        SetNavLabel(NavApprovals, pending > 0 ? $"⛨  Duyệt quyền ({pending} chờ)" : "⛨  Duyệt quyền");
         RailApprovals.Content = $"Duyệt quyền: {pending} chờ";
     }
     private void RefreshApprovals_Click(object sender, RoutedEventArgs e)
@@ -1293,7 +1353,7 @@ public partial class MainWindow : Window
         SoSummary.Text =
             $"Đề xuất sửa Sổ: {pending} chờ kiểm duyệt · {items.Count(a => a.State == "approved")} đã duyệt · " +
             $"{items.Count(a => a.State == "rejected")} đã từ chối (lưu data/so-de-xuat.json tại máy).";
-        NavSo.Content = pending > 0 ? $"Kiểm duyệt Sổ ({pending} chờ)" : "Kiểm duyệt Sổ";
+        SetNavLabel(NavSo, pending > 0 ? $"✓  Kiểm duyệt Sổ ({pending} chờ)" : "✓  Kiểm duyệt Sổ");
         SoLocalStatus.Text = local.Exists
             ? $"Kho Sổ local: data/so/so-goc.xlsx · {local.Bytes} byte · SHA-256 {local.Sha256} · sửa {local.ModifiedAt}. Trạm thường không tải file này."
             : "Kho Sổ local: chưa có data/so/so-goc.xlsx — AI Local nạp bản sao lưu đã kiểm qua POST /so-local/file bằng khóa Local.";

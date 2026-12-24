@@ -21,6 +21,12 @@ public sealed class StationQuota
     public string ResetAt { get; set; } = "";   // mốc reset trạm báo, rỗng = chưa ghi
     public string UpdatedAt { get; set; } = "";
     public string Source { get; set; } = "";
+    // 1.1.39 quota 2 bể (phiếu script 12h): -1/rỗng = chưa đo bể đó.
+    public int WeeklyPercent { get; set; } = -1;
+    public string WeeklyReset { get; set; } = "";
+    public int ExtraPercent { get; set; } = -1;
+    public string ExtraRemaining { get; set; } = "";
+    public string MeasuredAt { get; set; } = "";
     public int Percent => Limit > 0 ? (int)Math.Min(999, Used * 100 / Limit) : -1;
     public bool AtCap => Limit > 0 && Used >= Limit;
     public bool NearCap => Limit > 0 && !AtCap && Percent >= 80;
@@ -32,7 +38,17 @@ public sealed class StationQuota
     /// <summary>1.1.38 quota chi tiết (ý 1DevTool): còn lại + nguồn +
     /// giờ đo từ chính số trạm đã báo; thiếu ghi chưa đo/chưa ghi.</summary>
     public long Remaining => Limit > 0 ? Math.Max(0, Limit - Used) : -1;
-    public string DetailLabel => Limit <= 0
+    public bool HasTwoPools => WeeklyPercent >= 0 || ExtraPercent >= 0;
+    public string TwoPoolLabel =>
+        "Tuần: " + (WeeklyPercent >= 0
+            ? $"đã dùng {WeeklyPercent}%" + (WeeklyReset.Length > 0 ? $" · reset {WeeklyReset}" : " · chưa ghi reset")
+            : "chưa đo") +
+        " | Bổ sung: " + (ExtraPercent >= 0
+            ? $"đã dùng {ExtraPercent}%" + (ExtraRemaining.Length > 0 ? $" · còn {ExtraRemaining}" : "")
+            : "chưa đo") +
+        (MeasuredAt.Length > 0 ? $" · đo {MeasuredAt}" : UpdatedAt.Length > 0 ? $" · đo {UpdatedAt}" : " · chưa ghi giờ đo");
+    public string DetailLabel => HasTwoPools ? TwoPoolLabel
+        : Limit <= 0
         ? "quota chưa đo · trạm chưa báo số kèm nguồn"
         : Label + $" · còn {Remaining} {Unit}" +
           (UpdatedAt.Length > 0 ? $" · đo {UpdatedAt}" : " · chưa ghi giờ đo") +
@@ -90,11 +106,37 @@ public sealed class QuotaStore(string file)
             q.Used = used; q.Limit = limit;
             q.Unit = Cut(unit, 40) is { Length: > 0 } u ? u : "lượt";
             q.ResetAt = Cut(resetAt, 60);
-            q.Source = Cut(source, 300);
+            q.Source = Cut(source, 2000);
             q.UpdatedAt = (now ?? DateTime.Now).ToString("yyyy-MM-dd HH:mm:ss");
+            ParseTwoPools(q, source);
             SaveLocked(all);
             return (q, null);
         }
+    }
+
+    /// <summary>Phiếu script 12h: source = "script-12h {json 2 bể}".
+    /// Parse hỏng/thiếu bể thì giữ số cũ, không bịa, không chặn báo cũ.</summary>
+    internal static void ParseTwoPools(StationQuota q, string? source)
+    {
+        var t = (source ?? "").Trim();
+        var i = t.IndexOf('{');
+        if (i < 0) return;
+        try
+        {
+            using var doc = JsonDocument.Parse(t[i..]);
+            var r = doc.RootElement;
+            int Pct(string pool) => r.TryGetProperty(pool, out var p)
+                && p.TryGetProperty("da_dung_phan_tram", out var v)
+                && v.TryGetInt32(out var n) && n is >= 0 and <= 100 ? n : -1;
+            string Str(string pool, string key) => r.TryGetProperty(pool, out var p)
+                && p.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String
+                ? Cut(v.GetString(), 60) : "";
+            var w = Pct("tuan"); if (w >= 0) { q.WeeklyPercent = w; q.WeeklyReset = Str("tuan", "reset"); }
+            var x = Pct("bo_sung"); if (x >= 0) { q.ExtraPercent = x; q.ExtraRemaining = Str("bo_sung", "con_lai"); }
+            if (r.TryGetProperty("do_luc", out var d) && d.ValueKind == JsonValueKind.String)
+                q.MeasuredAt = Cut(d.GetString(), 60);
+        }
+        catch { }
     }
 
     public StationQuota? For(string station) =>

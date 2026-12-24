@@ -33,7 +33,7 @@ if "script.google.com" in all_src: fails.append("Sổ còn đường mở web Ap
 if "OpenSo_Click" in all_src: fails.append("còn nút/handler mở Sổ web ngoài")
 if "ImportSoPkg" in all_src or "Nạp gói dữ liệu Sổ" in all_src: fails.append("còn nạp gói Sổ rời")
 for needle in ("NewWindowRequested", "NavigationStarting", "NavigateToString",
-               'Content="Sổ" Tag="so-da-loc"', "SyncBundledData", "SoSupervisor", "/so-giam-sat",
+               'Content="▤  Sổ" Tag="so-da-loc"', "SyncBundledData", "SoSupervisor", "/so-giam-sat",
                "so-pkg-offline.json", "HubModules", "HubProfiles", "Track(",
                "NotifyWindows", "ShowBalloonTip", "ReportKey", "unchanged"):
     if needle not in all_src: fails.append(f"Sổ nhúng thiếu {needle}")

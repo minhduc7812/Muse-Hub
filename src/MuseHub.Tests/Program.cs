@@ -133,10 +133,10 @@ Check("chan doan hermes status-restart-status + che khoa",
     && AiLocalLauncher.LogPath("/tmp/x").EndsWith("ai-local.log"));
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
-Check("giao dien sang kieu Muvio", HubTheme.IsLight(HubTheme.Bg) && HubTheme.IsLight(HubTheme.Card) && !HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#2563EB" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.38", Updater.CurrentVersion == "1.1.38" && Updater.AutoCheckIntervalMinutes == 15);
+Check("giao dien kinh toi Glass Sidebar", !HubTheme.IsLight(HubTheme.Bg) && !HubTheme.IsLight(HubTheme.Card) && HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#A3E635" && HubTheme.FontFamily.Contains("Segoe UI"));
+Check("version 1.1.39", Updater.CurrentVersion == "1.1.39" && Updater.AutoCheckIntervalMinutes == 15);
 Check("updater khong tu cap nhat vong lap ban hien tai",
-    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.39"));
+    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.40"));
 Check("chuong 15/30/45 schtasks truc tiep khong cmd",
     AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py").Contains("/Create")
     && AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py")
@@ -235,8 +235,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.39") && !Updater.IsNewer("1.1.38") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.39") && !Updater.IsAcceptableUpdate("1.1.38") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.40") && !Updater.IsNewer("1.1.39") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.40") && !Updater.IsAcceptableUpdate("1.1.39") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -1242,6 +1242,22 @@ Check("api errors ep source danh tinh + loc secret JSON",
     && errApiStore.Load()[0].Source == "Ember"
     && !errApiStore.Load()[0].Sample.Contains("abc123xyz")
     && !File.ReadAllText(Path.Combine(tmp, "loi-tho.jsonl")).Contains("abc123xyz"));
+
+// 1.1.39 quota 2 be tu phieu script 12h + tuong thich nguoc so cu
+var q139 = new QuotaStore(Path.Combine(tmp, "quota-139.json"));
+var (qq, qerr) = q139.Report("Beacon", 40, 100, "%", "2026-12-28",
+    "script-12h {\"tram\":\"Beacon\",\"do_luc\":\"2026-12-24T07:00:00+07:00\",\"tuan\":{\"da_dung_phan_tram\":40,\"reset\":\"2026-12-28T08:10:00+07:00\"},\"bo_sung\":{\"da_dung_phan_tram\":27,\"con_lai\":\"1,4B\"}}");
+Check("quota 2 be parse phieu 12h", qerr is null && qq!.WeeklyPercent == 40
+    && qq.ExtraPercent == 27 && qq.ExtraRemaining == "1,4B"
+    && qq.DetailLabel.Contains("Tuần: đã dùng 40%")
+    && qq.DetailLabel.Contains("Bổ sung: đã dùng 27%")
+    && qq.DetailLabel.Contains("đo 2026-12-24T07:00"));
+var (qold, _) = q139.Report("Ember", 200, 250, "lượt", "", "tram bao");
+Check("quota so cu tuong thich nguoc", qold!.DetailLabel.Contains("còn 50 lượt")
+    && !qold.HasTwoPools);
+Check("quota chua do ghi chua do", new StationQuota { Station = "Milo" }
+    .DetailLabel.Contains("chưa đo"));
+Check("sidebar settings mac dinh so ra", !new HubSettings().SidebarCollapsed);
 Console.WriteLine($"TONG: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 

@@ -715,7 +715,10 @@ public sealed class TailscaleHallServer : IDisposable
             object QuotaJson(StationQuota q) => new { station = q.Station, used = q.Used,
                 limit = q.Limit, unit = q.Unit, percent = q.Percent, atCap = q.AtCap,
                 nearCap = q.NearCap, resetAt = q.ResetAt, updatedAt = q.UpdatedAt,
-                source = q.Source, label = q.Label };
+                source = q.Source, label = q.Label, detail = q.DetailLabel,
+                weeklyPercent = q.WeeklyPercent, weeklyReset = q.WeeklyReset,
+                extraPercent = q.ExtraPercent, extraRemaining = q.ExtraRemaining,
+                measuredAt = q.MeasuredAt };
             object JobJson(DurableRun r) => new { runId = r.RunId, title = r.Title,
                 seat = r.Station, station = r.Station, state = r.State,
                 stateLabel = r.StateLabel, createdBy = r.CreatedBy,
