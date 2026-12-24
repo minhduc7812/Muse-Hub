@@ -29,6 +29,14 @@ public sealed class StationQuota
         : $"{Used}/{Limit} {Unit} ({Percent}%)" +
           (AtCap ? " · CHẠM TRẦN" : NearCap ? " · sắp chạm trần" : "") +
           (ResetAt.Length > 0 ? $" · reset {ResetAt}" : " · chưa ghi mốc reset");
+    /// <summary>1.1.38 quota chi tiết (ý 1DevTool): còn lại + nguồn +
+    /// giờ đo từ chính số trạm đã báo; thiếu ghi chưa đo/chưa ghi.</summary>
+    public long Remaining => Limit > 0 ? Math.Max(0, Limit - Used) : -1;
+    public string DetailLabel => Limit <= 0
+        ? "quota chưa đo · trạm chưa báo số kèm nguồn"
+        : Label + $" · còn {Remaining} {Unit}" +
+          (UpdatedAt.Length > 0 ? $" · đo {UpdatedAt}" : " · chưa ghi giờ đo") +
+          (Source.Length > 0 ? $" · nguồn {Source}" : " · chưa ghi nguồn");
 }
 
 /// <summary>Kho quota bền data/quota-tram.json, ghi nguyên tử .tmp rồi thay.</summary>
@@ -120,7 +128,11 @@ public sealed record DecisionItem(string Source, string Id, string Station,
 /// chờ duyệt / có thể kẹt, kèm quota và đếm việc thật.</summary>
 public sealed record RadarCard(string Station, string State, string StateLabel,
     int OpenRuns, int WaitingDecision, int SilenceLevel, string QuotaLabel,
-    string Detail);
+    string Detail)
+{
+    /// <summary>Quota chi tiết 1.1.38, gắn thêm không đổi cấu trúc thẻ.</summary>
+    public string QuotaDetail { get; init; } = "quota chưa đo";
+}
 
 public static class RadarQuota
 {
@@ -188,7 +200,8 @@ public static class RadarQuota
             if (openRuns > 0) reasons.Add($"{openRuns} lượt bền đang sống");
             return new RadarCard(st, state, label, openRuns, waiting, level,
                 quota?.Label ?? "quota chưa đo",
-                reasons.Count > 0 ? string.Join(" · ", reasons) : "không việc treo ghi nhận");
+                reasons.Count > 0 ? string.Join(" · ", reasons) : "không việc treo ghi nhận")
+            { QuotaDetail = quota?.DetailLabel ?? "quota chưa đo · trạm chưa báo số kèm nguồn" };
         }).ToList();
     }
 

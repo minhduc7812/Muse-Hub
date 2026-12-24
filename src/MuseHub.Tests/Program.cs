@@ -134,9 +134,9 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien sang kieu Muvio", HubTheme.IsLight(HubTheme.Bg) && HubTheme.IsLight(HubTheme.Card) && !HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#2563EB" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.37", Updater.CurrentVersion == "1.1.37" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.38", Updater.CurrentVersion == "1.1.38" && Updater.AutoCheckIntervalMinutes == 15);
 Check("updater khong tu cap nhat vong lap ban hien tai",
-    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.38"));
+    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.39"));
 Check("chuong 15/30/45 schtasks truc tiep khong cmd",
     AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py").Contains("/Create")
     && AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py")
@@ -235,8 +235,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.38") && !Updater.IsNewer("1.1.37") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.38") && !Updater.IsAcceptableUpdate("1.1.37") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.39") && !Updater.IsNewer("1.1.38") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.39") && !Updater.IsAcceptableUpdate("1.1.38") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -1172,6 +1172,76 @@ Check("dong loi roi tai phat", errStore.Resolve(eg1.Fingerprint)
     && errStore.ReleaseHealth().Count == 2
     && errStore.Summary().Contains("tái phát"));
 
+// 1.1.38 chung cat 1DevTool: the viec con, quota chi tiet, danh sach "/",
+// the lenh luu san — chi gan them, khong doi cau truc Hub.
+var pills138 = SubAgentPills.Build(
+    new[]
+    {
+        new TaskItem { Station = "Beacon", Title = "Dich lo 1", State = "đang làm", Deadline = "07:00" },
+        new TaskItem { Station = "Ember", Title = "Viec xong", State = "đạt" },
+        new TaskItem { Station = "Milo", Title = "Ky QA", State = "không đạt" },
+    },
+    new[]
+    {
+        new DurableRun { Station = "Rocky", Title = "Build Hub", State = "cho-duyet", RunId = "run-1" },
+        new DurableRun { Station = "TTS", Title = "Lượt xong", State = "xong", RunId = "run-2" },
+    });
+Check("the viec con gan tram cha + trang thai",
+    pills138.Count == 3
+    && pills138.Any(x => x.Parent == "Beacon" && x.StateLabel.Contains("đang chạy"))
+    && pills138.Any(x => x.Parent == "Milo" && x.StateLabel.Contains("kẹt"))
+    && pills138.Any(x => x.Parent == "Rocky" && x.StateLabel.Contains("chờ Cậu phán"))
+    && pills138.All(x => x.PillLabel.Contains(x.Parent)));
+var quota138 = new StationQuota { Station = "Beacon", Used = 200, Limit = 250,
+    Unit = "lượt", ResetAt = "00:00", UpdatedAt = "2026-12-24 06:00:00", Source = "trạm báo" };
+Check("quota chi tiet con lai + nguon + gio do",
+    quota138.Remaining == 50 && quota138.DetailLabel.Contains("còn 50")
+    && quota138.DetailLabel.Contains("nguồn trạm báo")
+    && quota138.DetailLabel.Contains("đo 2026-12-24"));
+Check("quota chua do ghi chua do khong bia",
+    new StationQuota { Station = "Ember" }.DetailLabel.Contains("chưa đo"));
+Check("danh sach slash theo tram + loc khong dau",
+    SlashCatalog.For("Milo", "ky").Any(i => i.Name == "ky-qa")
+    && SlashCatalog.For("Beacon", "").Any(i => i.Name == "dich-lo")
+    && !SlashCatalog.For("Beacon", "").Any(i => i.Name == "ky-qa")
+    && SlashCatalog.For("TramLa", "").Any(i => i.Name == "harness"));
+Check("slash chi mo khi go dau / dau tu",
+    SlashCatalog.QueryOf("/ky") == "ky"
+    && SlashCatalog.QueryOf("chao /bien") == "bien"
+    && SlashCatalog.QueryOf("duong/dan") is null
+    && SlashCatalog.QueryOf("/ky qa") is null
+    && SlashCatalog.Apply("/ky", SlashCatalog.For("Milo", "ky")[0]).Contains("ký QA"));
+var (cards138, cardErr138) = StartupCards.Upsert(
+    Array.Empty<StartupCard>(), "Diem danh sang", "Beacon", "điểm danh kèm RAM");
+var (cards138b, _) = StartupCards.Upsert(cards138!, "diem danh sang", "Ember", "điểm danh Ember");
+var (cards138c, removed138) = StartupCards.Remove(cards138b!, "Diem danh sang");
+Check("the lenh them sua xoa + chan the gia",
+    cardErr138 is null && cards138!.Count == 1 && cards138b!.Count == 1
+    && cards138b[0].Station == "Ember" && removed138 && cards138c.Count == 0
+    && StartupCards.Upsert(Array.Empty<StartupCard>(), "", "Beacon", "x").Error is not null
+    && StartupCards.Upsert(Array.Empty<StartupCard>(), "Ten", "TramLa", "x").Error is not null);
+var cardSettingsFile = Path.Combine(tmp, "settings-the-lenh.json");
+new HubSettings { StartupCards = new() { new StartupCard { Name = "Diem danh sang", Station = "Beacon", Text = "điểm danh kèm RAM" } } }.Save(cardSettingsFile);
+Check("the lenh luu ben settings",
+    HubSettings.Load(cardSettingsFile).StartupCards.Count == 1
+    && HubSettings.Load(cardSettingsFile).StartupCards[0].Label.Contains("Beacon"));
+
+Check("scrub loc secret JSON co dau nhay",
+    !ErrorStore.Scrub("{\"token\": \"abc123xyz\"}").Contains("abc123xyz")
+    && !ErrorStore.Scrub("{'password': 'matkhau123'}").Contains("matkhau123")
+    && !ErrorStore.Scrub("api_key=xyzsecret").Contains("xyzsecret"));
+var errApiStore = new ErrorStore(Path.Combine(tmp, "loi-api.json"));
+var errSpoof = TailscaleHallServer.RouteRequest(new TailscaleHallStore(), "khoa-chung",
+    "POST", "/errors/report",
+    new Dictionary<string, string> { ["X-Hub-Token"] = emberToken },
+    "{\"source\":\"Milo\",\"title\":\"Loi gia mao\",\"detail\":\"{\\\"token\\\": \\\"abc123xyz\\\"}\"}",
+    null, registry, errors: errApiStore);
+Check("api errors ep source danh tinh + loc secret JSON",
+    errSpoof.Status.StartsWith("200")
+    && errApiStore.Load().Count == 1
+    && errApiStore.Load()[0].Source == "Ember"
+    && !errApiStore.Load()[0].Sample.Contains("abc123xyz")
+    && !File.ReadAllText(Path.Combine(tmp, "loi-tho.jsonl")).Contains("abc123xyz"));
 Console.WriteLine($"TONG: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 

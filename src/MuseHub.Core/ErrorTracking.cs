@@ -39,6 +39,8 @@ public sealed class ErrorStore(string file, string? rawFile = null)
 
     private static readonly Regex[] SecretPatterns =
     {
+        // JSON dạng {"token": "abc123"} — Milo DỪNG 1.1.38 bắt lọt, lọc trước.
+        new(@"(?i)[""']?(token|password|passwd|secret|api[_-]?key|authorization|bearer)[""']?\s*[:=]\s*[""'][^""']*[""']"),
         new(@"(?i)(token|password|passwd|secret|api[_-]?key|authorization|bearer)\s*[:=]?\s*\S+"),
         new(@"\b[A-Za-z0-9_\-]{32,}\b"),                 // khóa dài
         new(@"(?i)[A-Z]:\\[^\s""']+"),                   // đường dẫn Windows

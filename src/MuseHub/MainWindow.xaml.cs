@@ -37,6 +37,8 @@ public partial class MainWindow : Window
     private readonly ErrorStore _errorStore;
     private readonly ObservableCollection<ErrorGroup> _errorGroups = new();
     private readonly ObservableCollection<RadarCard> _radarCards = new();
+    private readonly ObservableCollection<SubAgentPill> _pills = new();
+    private readonly ObservableCollection<StartupCard> _startupCards = new();
     private readonly ObservableCollection<DecisionItem> _decisions = new();
     private string _approvalSignature = "";
     private readonly ObservableCollection<SoProposalItem> _soProposals = new();
@@ -113,7 +115,8 @@ public partial class MainWindow : Window
         NewTaskStation.ItemsSource = TaskBoard.BoardStations; NewTaskStation.Text = "Beacon";
         NewTaskRole.ItemsSource = TaskBoard.BuildRoles; NewTaskRole.Text = "";
         RefreshBoard();
-        RadarGrid.ItemsSource = _radarCards; DecisionGrid.ItemsSource = _decisions; ErrorGrid.ItemsSource = _errorGroups; ReloadRadar();
+        RadarGrid.ItemsSource = _radarCards; DecisionGrid.ItemsSource = _decisions; ErrorGrid.ItemsSource = _errorGroups;
+        PillList.ItemsSource = _pills; StartupCardList.ItemsSource = _startupCards; ReloadStartupCards(); ReloadRadar();
         QueueGrid.ItemsSource = _jobs; SeriesGrid.ItemsSource = _series; ApprovalGrid.ItemsSource = _approvals; ReloadApprovals(force: true); SoGrid.ItemsSource = _soProposals; ReloadSo(force: true);
         ArchifyList.ItemsSource = ArchifyMap.Links.Select(l => $"{l.From} → {l.To}").ToList();
         RefreshKeys(); RefreshQueueStatus();
@@ -552,6 +555,19 @@ public partial class MainWindow : Window
     }
     private void ChatInput_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        // Danh sách "/" đang mở: Enter chèn mục đã chọn, Esc đóng,
+        // mũi tên lên/xuống chọn mục — không gửi nhầm lệnh dở.
+        if (SlashList.Visibility == Visibility.Visible)
+        {
+            if (e.Key == System.Windows.Input.Key.Enter)
+            { e.Handled = true; ApplySlashSelection(); return; }
+            if (e.Key == System.Windows.Input.Key.Escape)
+            { e.Handled = true; SlashList.Visibility = Visibility.Collapsed; return; }
+            if (e.Key == System.Windows.Input.Key.Down && SlashList.SelectedIndex < SlashList.Items.Count - 1)
+            { e.Handled = true; SlashList.SelectedIndex++; return; }
+            if (e.Key == System.Windows.Input.Key.Up && SlashList.SelectedIndex > 0)
+            { e.Handled = true; SlashList.SelectedIndex--; return; }
+        }
         if (e.Key == System.Windows.Input.Key.Enter &&
             (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift) == 0)
         { e.Handled = true; ChatSend_Click(sender, e); }
@@ -567,6 +583,70 @@ public partial class MainWindow : Window
         ChatStatus.Text = added
             ? $"Đã gửi đích danh {station} qua sảnh Hub; bộ canh {station} tự nhận và trả tại cửa sổ này, không mở web."
             : "Tin trùng, bỏ qua.";
+    }
+
+    // ---- 1.1.38 ý 1DevTool gắn thêm, không đổi cấu trúc Hub ----
+    // Thẻ việc con trên Radar: bấm mở chat trạm cha.
+    private void Pill_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button b && b.Tag is string st)
+        { _chatStation = st; RenderChat(); ShowPage("sanh-chat"); }
+    }
+    // Gõ "/" trong ô chat: hiện lệnh/kỹ năng của trạm đang chọn.
+    private void ChatInput_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        var query = SlashCatalog.QueryOf(ChatInput.Text);
+        if (query is null) { SlashList.Visibility = Visibility.Collapsed; return; }
+        var items = SlashCatalog.For(_chatStation, query);
+        SlashList.ItemsSource = items;
+        SlashList.DisplayMemberPath = nameof(SlashItem.Label);
+        SlashList.SelectedIndex = items.Count > 0 ? 0 : -1;
+        SlashList.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+    private void SlashList_DoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        => ApplySlashSelection();
+    private void ApplySlashSelection()
+    {
+        if (SlashList.SelectedItem is not SlashItem item) return;
+        ChatInput.Text = SlashCatalog.Apply(ChatInput.Text, item);
+        ChatInput.CaretIndex = ChatInput.Text.Length;
+        SlashList.Visibility = Visibility.Collapsed;
+        ChatInput.Focus();
+    }
+    // Thẻ lệnh lưu sẵn trong settings tại máy.
+    private void ReloadStartupCards()
+    {
+        _startupCards.Clear();
+        foreach (var c in Settings.StartupCards) _startupCards.Add(c);
+    }
+    private void StartupCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button b || b.Tag is not string name) return;
+        var card = _startupCards.FirstOrDefault(c => c.Name == name);
+        if (card is null) return;
+        _chatStation = card.Station; RenderChat();
+        ChatInput.Text = card.Text; CardName.Text = card.Name;
+        ChatInput.CaretIndex = ChatInput.Text.Length; ChatInput.Focus();
+        ChatStatus.Text = $"Đã chèn thẻ lệnh «{card.Name}» cho {card.Station}; sửa nếu cần rồi bấm Gửi trạm này.";
+    }
+    private void SaveCard_Click(object sender, RoutedEventArgs e)
+    {
+        var settings = Settings;
+        var (cards, error) = StartupCards.Upsert(settings.StartupCards,
+            CardName.Text, _chatStation, ChatInput.Text);
+        if (cards is null) { ChatStatus.Text = error ?? "Không lưu được thẻ lệnh."; return; }
+        settings.StartupCards = cards; settings.Save(_paths.SettingsFile);
+        ReloadStartupCards();
+        ChatStatus.Text = $"Đã lưu thẻ lệnh «{CardName.Text.Trim()}» cho {_chatStation} (bền trong settings tại máy).";
+    }
+    private void DeleteCard_Click(object sender, RoutedEventArgs e)
+    {
+        var settings = Settings;
+        var (cards, removed) = StartupCards.Remove(settings.StartupCards, CardName.Text);
+        if (!removed) { ChatStatus.Text = "Không thấy thẻ lệnh theo tên đang nhập để xoá."; return; }
+        settings.StartupCards = cards; settings.Save(_paths.SettingsFile);
+        ReloadStartupCards();
+        ChatStatus.Text = $"Đã xoá thẻ lệnh «{CardName.Text.Trim()}».";
     }
 
     // ---- Tài khoản & Proxy / ShardBrowser ----
@@ -1038,6 +1118,9 @@ public partial class MainWindow : Window
             _runStore.Load(), decisions, _runStore.SilenceAlerts(),
             _quotaStore.Load());
         _radarCards.Clear(); foreach (var c in cards) _radarCards.Add(c);
+        _pills.Clear();
+        foreach (var pill in SubAgentPills.Build(_tasks, _runStore.Load())) _pills.Add(pill);
+        PillEmpty.Visibility = _pills.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         _decisions.Clear(); foreach (var d in decisions) _decisions.Add(d);
         RadarGrid.Items.Refresh(); DecisionGrid.Items.Refresh();
         // Chọn sẵn việc chờ đầu tiên để Cậu bấm Duyệt/Từ chối ngay,

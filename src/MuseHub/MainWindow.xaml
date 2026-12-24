@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
-        Title="Muse Hub 1.1.37" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
+        Title="Muse Hub 1.1.38" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
         Background="{StaticResource Bg}" PreviewKeyDown="Window_PreviewKeyDown">
   <Grid>
     <Grid.ColumnDefinitions>
@@ -16,7 +16,7 @@
                   VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel x:Name="NavPanel">
       <TextBlock Text="✦  Muse Hub" FontSize="24" FontWeight="SemiBold" Margin="18,20,18,2"/>
-      <TextBlock Text="Điều hành trạm nhà · 1.1.37" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="18,0,18,10"/>
+      <TextBlock Text="Điều hành trạm nhà · 1.1.38" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="18,0,18,10"/>
       <TextBox x:Name="NavSearch" Margin="12,0,12,4" MinHeight="38" Padding="10,6"
                TextChanged="NavSearch_TextChanged" PreviewKeyDown="NavSearch_PreviewKeyDown"
                ToolTip="Gõ để lọc mục menu (Ctrl+K). Enter mở mục đầu tiên khớp, Esc xoá lọc."/>
@@ -155,10 +155,25 @@
           <DataGrid.Columns>
             <DataGridTextColumn Header="Trạm" Binding="{Binding Station}" Width="100"/>
             <DataGridTextColumn Header="Radar" Binding="{Binding StateLabel}" Width="160"/>
-            <DataGridTextColumn Header="Quota / reset" Binding="{Binding QuotaLabel}" Width="260"/>
+            <DataGridTextColumn Header="Quota chi tiết / reset" Binding="{Binding QuotaDetail}" Width="340"/>
             <DataGridTextColumn Header="Chi tiết" Binding="{Binding Detail}" Width="*"/>
           </DataGrid.Columns>
         </DataGrid>
+        <TextBlock Text="Việc con đang sống theo trạm cha (thẻ pill)" FontWeight="Bold" Margin="4,12,4,4"/>
+        <TextBlock x:Name="PillEmpty" Text="Chưa có việc con đang sống ghi nhận." Foreground="{StaticResource TextMuted}"/>
+        <ItemsControl x:Name="PillList">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Button Margin="3" Padding="10,5" Tag="{Binding Parent}" Click="Pill_Click"
+                      ToolTip="{Binding Detail}">
+                <TextBlock Text="{Binding PillLabel}"/>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
         <TextBlock Text="Hộp quyết định chờ Cậu phán" FontWeight="Bold" Margin="4,12,4,4"/>
         <DataGrid x:Name="DecisionGrid" Height="260">
           <DataGrid.Columns>
@@ -305,8 +320,31 @@
               <DockPanel Grid.Column="1">
                 <TextBlock DockPanel.Dock="Top" x:Name="ChatStationStatus" Text="Cửa sổ chat: Quan"/>
                 <StackPanel DockPanel.Dock="Bottom">
-                  <TextBox x:Name="ChatInput" AcceptsReturn="True" Height="70" PreviewKeyDown="ChatInput_PreviewKeyDown" ToolTip="Enter gửi đích danh trạm đang chọn qua sảnh Hub, Shift+Enter xuống dòng."/>
+                  <ListBox x:Name="SlashList" Height="132" Visibility="Collapsed"
+                           Background="{StaticResource Panel}" Foreground="{StaticResource TextMain}"
+                           MouseDoubleClick="SlashList_DoubleClick"
+                           ToolTip="Lệnh/kỹ năng của trạm đang chọn: bấm đúp hoặc Enter để chèn vào ô nhập"/>
+                  <TextBox x:Name="ChatInput" AcceptsReturn="True" Height="70" PreviewKeyDown="ChatInput_PreviewKeyDown" TextChanged="ChatInput_TextChanged" ToolTip="Enter gửi đích danh trạm đang chọn qua sảnh Hub, Shift+Enter xuống dòng. Gõ / để hiện lệnh/kỹ năng của trạm."/>
                   <WrapPanel><Button Content="Gửi trạm này" Click="ChatSend_Click"/></WrapPanel>
+                  <TextBlock Text="Thẻ lệnh lưu sẵn (bấm thẻ chèn vào ô nhập, sửa nội dung rồi lưu lại cùng tên)" FontWeight="SemiBold" Margin="4,8,4,2"/>
+                  <ItemsControl x:Name="StartupCardList">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Button Margin="3" Padding="10,5" Tag="{Binding Name}" Click="StartupCard_Click"
+                                ToolTip="{Binding Text}">
+                          <TextBlock Text="{Binding Label}"/>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <WrapPanel>
+                    <TextBox x:Name="CardName" Width="170" ToolTip="Tên thẻ lệnh"/>
+                    <Button Content="Lưu thẻ từ ô nhập" Click="SaveCard_Click" ToolTip="Lưu nội dung ô nhập thành thẻ cho trạm đang chọn"/>
+                    <Button Content="Xoá thẻ theo tên" Click="DeleteCard_Click"/>
+                  </WrapPanel>
                   <TextBlock x:Name="ChatStatus" Text=""/>
                 </StackPanel>
                 <ListBox x:Name="ChatList" Background="{StaticResource Panel}" Foreground="{StaticResource TextMain}"/>
@@ -503,7 +541,7 @@
       <ScrollViewer x:Name="Page_cai_dat" Visibility="Collapsed" VerticalScrollBarVisibility="Visible">
         <StackPanel>
           <TextBlock Text="Cài đặt" FontSize="24" FontWeight="SemiBold"/>
-          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.1.37 — điện thoại: mở Tailscale rồi vào http://100.83.33.62:8765/phone"/>
+          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.1.38 — điện thoại: mở Tailscale rồi vào http://100.83.33.62:8765/phone"/>
           <WrapPanel>
             <Button Content="Kiểm bản mới ngay" Click="CheckUpdate_Click"/>
             <Button Content="Bật kênh Tailscale 8765" Click="ConnectTailnet_Click"/>
@@ -537,7 +575,7 @@
       <Button Content="Tailnet 8765: chưa kiểm" x:Name="RailTailnet" Tag="cai-dat" Click="Nav_Click"/>
       <Button Content="ShardBrowser: chưa kiểm" x:Name="RailShard" Tag="tai-khoan" Click="Nav_Click"/>
       <Button Content="Hermes/n8n: chưa kiểm" x:Name="RailAiLocal" Tag="ai-local" Click="Nav_Click"/>
-      <Button Content="Cập nhật: 1.1.37" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
+      <Button Content="Cập nhật: 1.1.38" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
       <TextBlock x:Name="RailLog" Text="" Margin="12"/>
     </StackPanel>
   </Grid>

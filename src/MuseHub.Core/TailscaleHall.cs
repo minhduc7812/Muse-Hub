@@ -655,7 +655,9 @@ public sealed class TailscaleHallServer : IDisposable
                 regression = g.Regression, sample = g.Sample };
             if (method == "POST" && path == "/errors/report")
             {
-                var src = ES("source"); if (src.Length == 0) src = identityStation;
+                // Milo DỪNG 1.1.38: source ép danh tính khóa trạm,
+                // không nhận source client tự khai (chặn mạo danh).
+                var src = identityStation;
                 var (g, isNew, isReg) = errors.Report(src, ES("title"), ES("detail"),
                     ES("level") is { Length: > 0 } lv ? lv : "error",
                     ES("version") is { Length: > 0 } vv ? vv : null, identityStation);

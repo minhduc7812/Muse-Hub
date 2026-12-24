@@ -288,6 +288,9 @@ public sealed class HubSettings
     /// <summary>1.1.37: các nhóm menu trái Cậu đã thu gọn (id nhóm
     /// HubNav), lưu bền để mở lại Hub vẫn gọn như lần trước.</summary>
     public List<string> CollapsedNavGroups { get; set; } = new();
+    /// <summary>1.1.38: thẻ lệnh khởi động lưu sẵn (ý 1DevTool), lưu bền
+    /// trong settings tại máy, bấm thẻ chèn/gửi qua sảnh như chat thường.</summary>
+    public List<StartupCard> StartupCards { get; set; } = new();
     public static HubSettings Load(string file)
     {
         try
@@ -346,7 +349,7 @@ public static class HallQueue
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "1.1.37";
+    public const string CurrentVersion = "1.1.38";
     public const string DefaultLatestUrl =
         "https://github.com/minhduc7812/Muse-Hub/releases/latest/download/latest.json";
     // Chỉ tin đường latest.json của đúng repo nhà; URL đã lưu cũ/lạ bị bỏ, dùng mặc định.
