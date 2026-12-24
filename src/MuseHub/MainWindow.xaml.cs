@@ -35,6 +35,8 @@ public partial class MainWindow : Window
     private readonly DurableRunStore _runStore;
     private readonly QuotaStore _quotaStore;
     private readonly ErrorStore _errorStore;
+    private readonly CommandGateStore _commandStore; // duyệt lệnh AI 1.1.40
+    private readonly MuseNetworkBridgeStore _bridgeStore; // cầu Muse Network qua Quan 1.1.40
     private readonly ObservableCollection<ErrorGroup> _errorGroups = new();
     private readonly ObservableCollection<RadarCard> _radarCards = new();
     private readonly ObservableCollection<SubAgentPill> _pills = new();
@@ -92,6 +94,8 @@ public partial class MainWindow : Window
         _runStore = new DurableRunStore(Path.Combine(_paths.DataDir, "workflow-ben.json"));
         _quotaStore = new QuotaStore(Path.Combine(_paths.DataDir, "quota-tram.json"));
         _errorStore = new ErrorStore(Path.Combine(_paths.DataDir, "loi-hub.json"));
+        _commandStore = new CommandGateStore(Path.Combine(_paths.DataDir, "duyet-lenh-ai.json"));
+        _bridgeStore = new MuseNetworkBridgeStore(Path.Combine(_paths.DataDir, "cau-muse-network.json"));
         _soStore = new SoProposalStore(Path.Combine(_paths.DataDir, "so-de-xuat.json"));
         _soLocal = new SoLocalStore(Path.Combine(_paths.DataDir, "so"));
         _soFiltered = new SoFilteredStore(Path.Combine(_paths.DataDir, "so"));
@@ -405,7 +409,13 @@ public partial class MainWindow : Window
                 _runStore,
                 (r, kind) => Dispatcher.Invoke(() => { ReloadRadar();
                     Log($"{kind} [{r.RunId}] {r.Station}: {r.Title} → {r.StateLabel}."); }),
-                _quotaStore, _errorStore);
+                _quotaStore, _errorStore, _commandStore,
+                (c, kind) => Dispatcher.Invoke(() => { ReloadRadar();
+                    if (kind == "XIN-DUYET-LENH")
+                        NotifyWindows("Lệnh AI chờ Cậu duyệt",
+                            $"{c.Station}: {c.Title} — vào Radar & Quyết định bấm Duyệt/Từ chối.");
+                    else Log($"DUYET-LENH [{c.Id}] {c.Station}: {c.StateLabel} — {c.Title}."); }),
+                _bridgeStore);
             _server.Start(bind);
             Log(TailscaleHall.Describe(bind.ToString(), true));
         }
@@ -473,6 +483,18 @@ public partial class MainWindow : Window
                 if (text.StartsWith("@" + st + " ") || text.StartsWith("@" + st + ":"))
                     AppendChat(st, $"{sender} → {st}: {text[(st.Length + 1)..].TrimStart(' ', ':')}");
     }
+    /// <summary>Cầu Muse Network: lệnh đích danh trạm đã nối vào hàng
+    /// đợi bền kèm seq sảnh; Quản gia đọc /bridge/pending bằng khóa Quan,
+    /// gửi connection chính chủ, ghi ngược /bridge/sent + /bridge/receipt
+    /// vào đúng khung chat trạm. Trạm đang làm/reset/ngủ lệnh vẫn nằm hàng.</summary>
+    private int EnqueueBridge(IEnumerable<string> targets, long seq, string idPrefix, string text)
+    {
+        var queued = 0;
+        foreach (var target in targets)
+            if (_bridgeStore.Enqueue(idPrefix + "-" + target, seq, target, text).Added)
+                queued++;
+        return queued;
+    }
     private async Task DispatchBridgeAsync(string sender, List<string> targets, string draft)
     {
         var report = await _bridge.DispatchAsync(sender, targets, draft);
@@ -535,12 +557,13 @@ public partial class MainWindow : Window
             _rows.FirstOrDefault(r => r.Station == t)?.Enabled != false).ToList();
         var (msg, added) = _hallStore.Add("Cậu", string.Join(",", targets), plan.Draft,
             "cho-quan-chuyen", "local", Guid.NewGuid().ToString("N"));
+        var queuedBridge = added ? EnqueueBridge(targets, msg.Seq, msg.Id, plan.Draft) : 0;
         var touched = targets.Count(t => _registry.IsOnline(t));
         HallList.Items.Add(HallSources.Format("Cậu", string.Join(",", targets), plan.Draft, "local", "cho-quan-chuyen"));
         if (added) RouteToChatWindows("Cậu", string.Join(",", targets), plan.Draft);
         new ChatStore(_paths.HallFile).Append("Cậu", text, "cho-quan-chuyen", "local");
         HallStatus.Text = added
-            ? $"Đã gửi vào sảnh đích danh {string.Join(", ", targets)}; bộ canh trạm tự nhận/trả trong Hub, không mở web. Trạm đang chạm kênh {touched}/{targets.Count}."
+            ? $"Đã ghi sảnh seq {msg.Seq} đích danh {string.Join(", ", targets)}; {queuedBridge} lệnh vào hàng cầu Muse Network chờ Quan chuyển (gọi bất kể trạng thái trạm), còn lại bộ canh/Tailnet nhận trong Hub, không mở web. Trạm đang chạm kênh {touched}/{targets.Count}."
             : "Tin trùng, bỏ qua.";
         HallInput.Clear(); ShowPage("sanh-chat");
     }
@@ -560,6 +583,7 @@ public partial class MainWindow : Window
             var (msg, added) = _hallStore.Add("Cậu", target, plan.Draft,
                 "cho-quan-chuyen", "local", Guid.NewGuid().ToString("N"));
             if (!added) continue;
+            EnqueueBridge(new[] { target }, msg.Seq, msg.Id, plan.Draft);
             new ChatStore(_paths.HallFile).Append("Cậu", $"@{target} {plan.Draft}",
                 "cho-quan-chuyen", "local");
             HallList.Items.Add(HallSources.Format("Cậu", target, plan.Draft,
@@ -567,7 +591,7 @@ public partial class MainWindow : Window
             RouteToChatWindows("Cậu", target, plan.Draft);
         }
         NetworkCommandStatus.Text =
-            $"Đã ghi sảnh chờ Quan chuyển tới {string.Join(", ", plan.Targets)} qua Muse Network.";
+            $"Đã ghi sảnh + hàng cầu Muse Network chờ Quan chuyển tới {string.Join(", ", plan.Targets)}; biên nhận ghi ngược khung chat trạm.";
         NetworkCommandInput.Clear();
         ShowPage("sanh-chat");
     }
@@ -595,7 +619,9 @@ public partial class MainWindow : Window
     }
     private void RenderChat()
     {
-        ChatStationStatus.Text = $"Cửa sổ chat: {_chatStation} · qua sảnh Hub/bộ canh, không mở web";
+        ChatStationStatus.Text = MuseNetworkBridgeStore.IsBridgeStation(_chatStation)
+            ? $"Cửa sổ chat: {_chatStation} · cầu Muse Network qua Quan (hàng đợi bền seq), CDP ShardBrowser chỉ dự phòng"
+            : $"Cửa sổ chat: {_chatStation} · qua sảnh Hub/bộ canh, không mở web";
         ChatList.Items.Clear();
         if (_chatHistory.TryGetValue(_chatStation, out var lines))
             foreach (var l in lines) ChatList.Items.Add(l);
@@ -636,13 +662,29 @@ public partial class MainWindow : Window
     {
         var text = ChatInput.Text.Trim(); if (text.Length == 0) return;
         var station = _chatStation; ChatInput.Clear();
-        var (_, added) = _hallStore.Add("Cậu", station, text, "chat-tram", "local", Guid.NewGuid().ToString("N"));
+        var viaBridge = MuseNetworkBridgeStore.IsBridgeStation(station);
+        var kind = viaBridge ? "cho-quan-chuyen" : "chat-tram";
+        var (msg, added) = _hallStore.Add("Cậu", station, text, kind, "local", Guid.NewGuid().ToString("N"));
+        var queued = added && viaBridge
+            ? EnqueueBridge(new[] { station }, msg.Seq, msg.Id, text) : 0;
         if (added) RouteToChatWindows("Cậu", station, text);
-        HallList.Items.Add(HallSources.Format("Cậu", station, text, "local", "chat-tram"));
-        new ChatStore(_paths.HallFile).Append("Cậu", $"@{station} {text}", "chat-tram", "local");
-        ChatStatus.Text = added
-            ? $"Đã gửi đích danh {station} qua sảnh Hub; bộ canh {station} tự nhận và trả tại cửa sổ này, không mở web."
-            : "Tin trùng, bỏ qua.";
+        HallList.Items.Add(HallSources.Format("Cậu", station, text, "local", kind));
+        new ChatStore(_paths.HallFile).Append("Cậu", $"@{station} {text}", kind, "local");
+        ChatStatus.Text = !added ? "Tin trùng, bỏ qua."
+            : queued > 0
+                ? $"Đã xếp hàng cầu Muse Network seq {msg.Seq} cho {station}: chờ Quan chuyển qua connection chính chủ, gọi bất kể trạng thái trạm; biên nhận ghi ngược cửa sổ này, không mở web."
+                : $"Đã gửi đích danh {station} qua sảnh Hub; bộ canh {station} tự nhận và trả tại cửa sổ này, không mở web.";
+    }
+
+    /// <summary>Dự phòng CDP ShardBrowser: chỉ chạy khi Cậu bấm nút này,
+    /// đường chính là cầu Muse Network qua Quan ở ChatSend_Click.</summary>
+    private async void ChatCdpFallback_Click(object sender, RoutedEventArgs e)
+    {
+        var text = ChatInput.Text.Trim(); if (text.Length == 0) return;
+        var station = _chatStation;
+        ChatStatus.Text = $"Đang thử dự phòng ShardBrowser/CDP tới {station} (đường chính vẫn là cầu Muse Network qua Quan)…";
+        await DispatchBridgeAsync("Cậu", new List<string> { station }, text);
+        ChatInput.Clear();
     }
 
     // ---- 1.1.38 ý 1DevTool gắn thêm, không đổi cấu trúc Hub ----
@@ -1173,7 +1215,7 @@ public partial class MainWindow : Window
     private void ReloadRadar()
     {
         var decisions = RadarQuota.DecisionBox(_approvalStore.Load(),
-            _runStore.Load(), _soStore.Load());
+            _runStore.Load(), _soStore.Load(), _commandStore.Load());
         var cards = RadarQuota.Radar(TaskBoard.BoardStations, _tasks,
             _runStore.Load(), decisions, _runStore.SilenceAlerts(),
             _quotaStore.Load());
@@ -1251,6 +1293,15 @@ public partial class MainWindow : Window
                 ". Trạm thi hành theo quyết định này.";
             ReloadApprovals(force: true);
         }
+        else if (d.Source == "duyet-lenh")
+        {
+            var (item, error) = _commandStore.Decide(d.Id, approve, note, "Cậu");
+            if (item is null) { RadarStatus.Text = error ?? "Không quyết được."; ReloadRadar(); return; }
+            text = $"DUYET-LENH [{item.Id}] {item.StateLabel}: {item.Title} — lệnh: {item.Command}" +
+                (note.Length > 0 ? ". Lý do/ghi chú: " + note : "") +
+                (approve ? ". Trạm nhận chạy qua POST /commands/execute rồi biên nhận."
+                         : ". Cấm chạy lệnh này.");
+        }
         else if (d.Source == "kiem-duyet-so")
         {
             var (item, error) = _soStore.Decide(d.Id, approve, note, "Cậu");
@@ -1311,8 +1362,10 @@ public partial class MainWindow : Window
         ApprovalSummary.Text =
             $"Hàng duyệt: {pending} chờ duyệt · {items.Count(a => a.State == "approved")} đã duyệt · " +
             $"{items.Count(a => a.State == "rejected")} đã từ chối (lưu data/duyet-quyen.json tại máy).";
-        SetNavLabel(NavApprovals, pending > 0 ? $"⛨  Duyệt quyền ({pending} chờ)" : "⛨  Duyệt quyền");
-        RailApprovals.Content = $"Duyệt quyền: {pending} chờ";
+        var pendingCommands = _commandStore.PendingCount;
+        SetNavLabel(NavApprovals, pending + pendingCommands > 0
+            ? $"⛨  Duyệt quyền ({pending} chờ · {pendingCommands} lệnh)" : "⛨  Duyệt quyền");
+        RailApprovals.Content = $"Duyệt quyền: {pending} chờ · lệnh AI: {pendingCommands} chờ";
     }
     private void RefreshApprovals_Click(object sender, RoutedEventArgs e)
     { ReloadApprovals(force: true); ApprovalStatus.Text = "Đã đọc lại hàng duyệt từ duyet-quyen.json tại máy."; }

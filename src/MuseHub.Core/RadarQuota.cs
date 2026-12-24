@@ -53,6 +53,40 @@ public sealed class StationQuota
         : Label + $" · còn {Remaining} {Unit}" +
           (UpdatedAt.Length > 0 ? $" · đo {UpdatedAt}" : " · chưa ghi giờ đo") +
           (Source.Length > 0 ? $" · nguồn {Source}" : " · chưa ghi nguồn");
+
+    // 1.1.40 quota 2 bể dạng ảnh Cậu gửi 13:15 24/12/2026: thanh tiến
+    // trình tuần/bổ sung trên cột quota Radar. Chưa báo = thanh 0 +
+    // chữ chưa đo, không bịa số. Số cũ used/limit hiện ở thanh tuần.
+    public int WeeklyBarPercent => WeeklyPercent >= 0 ? WeeklyPercent
+        : Percent >= 0 ? Math.Min(100, Percent) : 0;
+    public int ExtraBarPercent => ExtraPercent >= 0 ? ExtraPercent : 0;
+    public string WeeklyPoolLabel => WeeklyPercent >= 0
+        ? $"Gói miễn phí — Đã dùng {WeeklyPercent}%"
+        : Percent >= 0
+            ? $"Quota — Đã dùng {Percent}% ({Used}/{Limit} {Unit}, còn {Remaining})"
+            : "Gói miễn phí — chưa đo";
+    public string WeeklyPoolDetail => WeeklyPercent >= 0
+        ? WeeklyReset.Length > 0
+            ? $"Giới hạn hàng tuần sẽ đặt lại vào {ResetLabel(WeeklyReset)}"
+            : "Giới hạn hàng tuần · chưa ghi ngày reset"
+        : Percent >= 0
+            ? ResetAt.Length > 0 ? $"reset {ResetAt}" : "chưa ghi mốc reset"
+            : "trạm chưa báo số kèm nguồn";
+    public string ExtraPoolLabel => ExtraPercent >= 0
+        ? $"Token bổ sung — Đã dùng {ExtraPercent}%" +
+          (ExtraRemaining.Length > 0 ? $" (còn {ExtraRemaining})" : "")
+        : "Token bổ sung — chưa đo";
+    public string ExtraPoolDetail => ExtraPercent >= 0
+        ? "Không bao giờ hết hạn" : "trạm chưa báo số kèm nguồn";
+    public string MeasuredLabel =>
+        MeasuredAt.Length > 0 ? $"đo {MeasuredAt}"
+        : UpdatedAt.Length > 0 ? $"đo {UpdatedAt}" : "chưa ghi giờ đo";
+
+    /// <summary>Reset ISO trạm báo → "30 tháng 12" như ảnh Cậu; không
+    /// parse được thì giữ nguyên chữ trạm báo, không tự chế ngày.</summary>
+    internal static string ResetLabel(string reset) =>
+        DateTimeOffset.TryParse(reset, out var d)
+            ? $"{d.Day} tháng {d.Month}" : reset;
 }
 
 /// <summary>Kho quota bền data/quota-tram.json, ghi nguyên tử .tmp rồi thay.</summary>
@@ -162,6 +196,7 @@ public sealed record DecisionItem(string Source, string Id, string Station,
         "duyet-quyen" => "Duyệt quyền",
         "workflow-ben" => "Lượt bền chờ duyệt",
         "kiem-duyet-so" => "Kiểm duyệt Sổ",
+        "duyet-lenh" => "Duyệt lệnh AI",
         _ => Source,
     };
 }
@@ -174,6 +209,14 @@ public sealed record RadarCard(string Station, string State, string StateLabel,
 {
     /// <summary>Quota chi tiết 1.1.38, gắn thêm không đổi cấu trúc thẻ.</summary>
     public string QuotaDetail { get; init; } = "quota chưa đo";
+    /// <summary>1.1.40 thanh quota 2 bể dạng ảnh trên cột quota Radar.</summary>
+    public int WeeklyBarPercent { get; init; }
+    public int ExtraBarPercent { get; init; }
+    public string WeeklyPoolLabel { get; init; } = "Gói miễn phí — chưa đo";
+    public string WeeklyPoolDetail { get; init; } = "trạm chưa báo số kèm nguồn";
+    public string ExtraPoolLabel { get; init; } = "Token bổ sung — chưa đo";
+    public string ExtraPoolDetail { get; init; } = "trạm chưa báo số kèm nguồn";
+    public string QuotaMeasuredLabel { get; init; } = "chưa ghi giờ đo";
 }
 
 public static class RadarQuota
@@ -182,9 +225,15 @@ public static class RadarQuota
     public static List<DecisionItem> DecisionBox(
         IEnumerable<ApprovalItem> approvals,
         IEnumerable<DurableRun> runs,
-        IEnumerable<SoProposalItem> soProposals)
+        IEnumerable<SoProposalItem> soProposals,
+        IEnumerable<CommandProposal>? commands = null)
     {
         var box = new List<DecisionItem>();
+        foreach (var c in (commands ?? Enumerable.Empty<CommandProposal>())
+                     .Where(c => c.State == "pending"))
+            box.Add(new DecisionItem("duyet-lenh", c.Id, c.Station,
+                c.Title, c.Command + (c.Detail.Length > 0 ? " · " + c.Detail : ""),
+                c.CreatedAt, "radar-quyet-dinh"));
         foreach (var a in approvals.Where(a => a.State == "pending"))
             box.Add(new DecisionItem("duyet-quyen", a.Id, a.Station,
                 a.Title, a.Detail, a.CreatedAt, "duyet-quyen"));
@@ -243,7 +292,16 @@ public static class RadarQuota
             return new RadarCard(st, state, label, openRuns, waiting, level,
                 quota?.Label ?? "quota chưa đo",
                 reasons.Count > 0 ? string.Join(" · ", reasons) : "không việc treo ghi nhận")
-            { QuotaDetail = quota?.DetailLabel ?? "quota chưa đo · trạm chưa báo số kèm nguồn" };
+            {
+                QuotaDetail = quota?.DetailLabel ?? "quota chưa đo · trạm chưa báo số kèm nguồn",
+                WeeklyBarPercent = quota?.WeeklyBarPercent ?? 0,
+                ExtraBarPercent = quota?.ExtraBarPercent ?? 0,
+                WeeklyPoolLabel = quota?.WeeklyPoolLabel ?? "Gói miễn phí — chưa đo",
+                WeeklyPoolDetail = quota?.WeeklyPoolDetail ?? "trạm chưa báo số kèm nguồn",
+                ExtraPoolLabel = quota?.ExtraPoolLabel ?? "Token bổ sung — chưa đo",
+                ExtraPoolDetail = quota?.ExtraPoolDetail ?? "trạm chưa báo số kèm nguồn",
+                QuotaMeasuredLabel = quota?.MeasuredLabel ?? "chưa ghi giờ đo",
+            };
         }).ToList();
     }
 

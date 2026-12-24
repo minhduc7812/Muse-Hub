@@ -134,9 +134,9 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien kinh toi Glass Sidebar", !HubTheme.IsLight(HubTheme.Bg) && !HubTheme.IsLight(HubTheme.Card) && HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#A3E635" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.39", Updater.CurrentVersion == "1.1.39" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.40", Updater.CurrentVersion == "1.1.40" && Updater.AutoCheckIntervalMinutes == 15);
 Check("updater khong tu cap nhat vong lap ban hien tai",
-    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.40"));
+    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.41"));
 Check("chuong 15/30/45 schtasks truc tiep khong cmd",
     AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py").Contains("/Create")
     && AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py")
@@ -235,8 +235,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.40") && !Updater.IsNewer("1.1.39") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.40") && !Updater.IsAcceptableUpdate("1.1.39") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.41") && !Updater.IsNewer("1.1.40") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.41") && !Updater.IsAcceptableUpdate("1.1.40") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -1258,6 +1258,115 @@ Check("quota so cu tuong thich nguoc", qold!.DetailLabel.Contains("còn 50 lư�
 Check("quota chua do ghi chua do", new StationQuota { Station = "Milo" }
     .DetailLabel.Contains("chưa đo"));
 Check("sidebar settings mac dinh so ra", !new HubSettings().SidebarCollapsed);
+
+// 1.1.40 quota 2 be dang anh Cau gui: thanh tien trinh + nhan/reset/
+// con lai/gio do; chua bao thanh 0 chu chua do, khong bia so.
+var (qImg, _) = q139.Report("Rocky", 31, 100, "%", "2026-12-30",
+    "script-12h {\"tram\":\"Rocky\",\"do_luc\":\"2026-12-24T13:15:00+07:00\",\"tuan\":{\"da_dung_phan_tram\":31,\"reset\":\"2026-12-30T00:00:00+07:00\"},\"bo_sung\":{\"da_dung_phan_tram\":10,\"con_lai\":\"4,4 tỷ token\"}}");
+Check("quota dang anh thanh + nhan 2 be", qImg!.WeeklyBarPercent == 31
+    && qImg.ExtraBarPercent == 10
+    && qImg.WeeklyPoolLabel == "Gói miễn phí — Đã dùng 31%"
+    && qImg.WeeklyPoolDetail == "Giới hạn hàng tuần sẽ đặt lại vào 30 tháng 12"
+    && qImg.ExtraPoolLabel == "Token bổ sung — Đã dùng 10% (còn 4,4 tỷ token)"
+    && qImg.ExtraPoolDetail == "Không bao giờ hết hạn"
+    && qImg.MeasuredLabel.Contains("2026-12-24T13:15"));
+var qNone = new StationQuota { Station = "TTS" };
+Check("quota dang anh chua do thanh 0", qNone.WeeklyBarPercent == 0
+    && qNone.ExtraBarPercent == 0
+    && qNone.WeeklyPoolLabel.Contains("chưa đo")
+    && qNone.ExtraPoolLabel.Contains("chưa đo")
+    && qNone.MeasuredLabel.Contains("chưa ghi giờ đo"));
+Check("quota so cu hien thanh tuan", qold!.WeeklyBarPercent == 80
+    && qold.WeeklyPoolLabel.Contains("còn 50")
+    && qold.ExtraPoolLabel.Contains("chưa đo"));
+var radarImg = RadarQuota.Radar(new[] { "Rocky", "TTS" }, new List<TaskItem>(),
+    new List<DurableRun>(), new List<DecisionItem>(), new List<SilenceAlert>(),
+    q139.Load());
+Check("the radar mang thanh quota 2 be", radarImg[0].WeeklyBarPercent == 31
+    && radarImg[0].ExtraBarPercent == 10
+    && radarImg[0].WeeklyPoolLabel.Contains("31%")
+    && radarImg[1].WeeklyBarPercent == 0
+    && radarImg[1].ExtraPoolLabel.Contains("chưa đo"));
+
+// 1.1.40 duyet lenh AI: de xuat -> cho duyet -> chi lenh da duyet moi
+// nhan chay duoc, tu choi bat buoc ly do, tram khac khong chay thay.
+var cmdStore = new CommandGateStore(Path.Combine(tmp, "duyet-lenh-ai.json"));
+var (cmd1, cmdErr1) = cmdStore.Propose("Local", "Khoi dong lai gateway", "restart gateway", "sau khi go Bee");
+Check("lenh AI de xuat cho duyet", cmd1 is not null && cmdErr1 is null && cmd1.State == "pending" && cmdStore.PendingCount == 1);
+Check("lenh chua duyet cam chay", cmdStore.ClaimExecute(cmd1!.Id, "Local").Item is null);
+Check("tu choi lenh thieu ly do bi chan", cmdStore.Decide(cmd1.Id, false, "", "Cậu").Item is null && cmdStore.PendingCount == 1);
+var (cmdApproved, _) = cmdStore.Decide(cmd1.Id, true, "", "Cậu");
+Check("duyet lenh AI", cmdApproved is not null && cmdApproved.State == "approved");
+Check("tram khac khong chay thay lenh", cmdStore.ClaimExecute(cmd1.Id, "Beacon").Item is null);
+Check("tram chu nhan chay lenh da duyet", cmdStore.ClaimExecute(cmd1.Id, "Local").Item?.State == "executing");
+Check("nhan chay lenh hai lan bi chan", cmdStore.ClaimExecute(cmd1.Id, "Local").Item is null);
+Check("bien nhan lenh chay xong", cmdStore.Receipt(cmd1.Id, "Local", true, "gateway len 8642").Item?.State == "executed");
+var (cmd2, _) = cmdStore.Propose("Beacon", "Xoa cache", "rm cache", "");
+var (cmdRejected, _) = cmdStore.Decide(cmd2!.Id, false, "chua can thiet", "Cậu");
+Check("tu choi lenh ghi ly do", cmdRejected is not null && cmdRejected.State == "rejected" && cmdRejected.Note == "chua can thiet");
+Check("lenh bi tu choi cam chay", cmdStore.ClaimExecute(cmd2.Id, "Beacon").Item is null);
+var (cmd3, _) = cmdStore.Propose("Ember", "Tai nguon", "download src", "");
+var cmdBox = RadarQuota.DecisionBox(new List<ApprovalItem>(), new List<DurableRun>(),
+    new List<SoProposalItem>(), cmdStore.Load());
+Check("hop quyet dinh co the lenh cho duyet", cmdBox.Count == 1 && cmdBox[0].Source == "duyet-lenh" && cmdBox[0].Id == cmd3!.Id);
+Check("lenh thieu command bi chan", cmdStore.Propose("Local", "x", "", "").Item is null);
+// 1.1.40 cầu Muse Network qua Quan: hàng đợi bền seq, chỉ Quan chạm,
+// biên nhận đúng trạm ghi ngược sảnh, chống trùng, CDP chỉ dự phòng.
+var bridgeFile = Path.Combine(tmp, "cau-muse-network.json");
+var bridgeStore = new MuseNetworkBridgeStore(bridgeFile);
+var (bc1, bcAdded, bcErr) = bridgeStore.Enqueue("cmd-beacon-1", 42, "Beacon", "điểm danh");
+Check("cau xep lenh tram da noi", bc1 is not null && bcAdded && bcErr is null
+    && bc1.State == "pending" && bc1.Seq == 42 && bridgeStore.PendingCount == 1);
+Check("cau chong trung id", !bridgeStore.Enqueue("cmd-beacon-1", 42, "Beacon", "điểm danh").Added
+    && bridgeStore.PendingCount == 1);
+Check("cau chan Quan Local chua noi", bridgeStore.Enqueue("x1", 1, "Quan", "a").Item is null
+    && bridgeStore.Enqueue("x2", 1, "Local", "a").Item is null
+    && MuseNetworkBridgeStore.IsBridgeStation("TTS")
+    && MuseNetworkBridgeStore.IsBridgeStation("Rocky"));
+Check("cau ben sau mo lai store", new MuseNetworkBridgeStore(bridgeFile).PendingCount == 1);
+var cauHall = new TailscaleHallStore();
+var bridgeRegistry = StationTailnetRegistry.LoadOrCreate(
+    Path.Combine(tmp, "bridge-reg"), new[] { "Quan", "Beacon", "Ember" });
+var bQuan = bridgeRegistry.ForStation("Quan")!.Token;
+var bBeacon = bridgeRegistry.ForStation("Beacon")!.Token;
+Dictionary<string,string> BH(string t) => new() { ["X-Hub-Token"] = t };
+var bridgePendingBad = TailscaleHallServer.RouteRequest(cauHall, "khoa-chung",
+    "GET", "/bridge/pending", BH(bBeacon), "", stations: bridgeRegistry, bridge: bridgeStore);
+Check("cau tram khac doc hang cho 403", bridgePendingBad.Status.StartsWith("403"));
+var bridgePending = TailscaleHallServer.RouteRequest(cauHall, "khoa-chung",
+    "GET", "/bridge/pending", BH(bQuan), "", stations: bridgeRegistry, bridge: bridgeStore);
+Check("cau quan doc hang cho kem seq", bridgePending.Status.StartsWith("200")
+    && bridgePending.Payload.Contains("cmd-beacon-1") && bridgePending.Payload.Contains("\"seq\":42"));
+TailMessage? bridgeSentMsg = null;
+var bridgeSent = TailscaleHallServer.RouteRequest(cauHall, "khoa-chung",
+    "POST", "/bridge/sent", BH(bQuan), "{\"id\":\"cmd-beacon-1\"}",
+    m => bridgeSentMsg = m, stations: bridgeRegistry, bridge: bridgeStore);
+Check("cau quan ghi da gui muse-network", bridgeSent.Status.StartsWith("200")
+    && bridgeStore.PendingCount == 0
+    && bridgeSentMsg is { Sender: "Quan", Target: "Beacon", Source: "muse-network" }
+    && ChatStationRoute.IsForStation("Beacon", bridgeSentMsg.Sender, bridgeSentMsg.Target));
+Check("cau bien nhan tram khac bi chan",
+    bridgeStore.MarkReceipt("cmd-beacon-1", "Ember", "gia danh").Item is null);
+TailMessage? bridgeReceiptMsg = null;
+var bridgeReceipt = TailscaleHallServer.RouteRequest(cauHall, "khoa-chung",
+    "POST", "/bridge/receipt", BH(bQuan),
+    "{\"id\":\"cmd-beacon-1\",\"station\":\"Beacon\",\"text\":\"Beacon bien nhan, RAM 300MB\"}",
+    m => bridgeReceiptMsg = m, stations: bridgeRegistry, bridge: bridgeStore);
+Check("cau bien nhan ghi nguoc khung tram", bridgeReceipt.Status.StartsWith("200")
+    && bridgeReceipt.Payload.Contains("\"added\":true")
+    && bridgeReceiptMsg is { Sender: "Beacon", Target: "Quan", Source: "muse-network" }
+    && ChatStationRoute.IsForStation("Beacon", bridgeReceiptMsg.Sender, bridgeReceiptMsg.Target)
+    && bridgeStore.Load()[0].State == "receipt");
+var bridgeReceiptAgain = TailscaleHallServer.RouteRequest(cauHall, "khoa-chung",
+    "POST", "/bridge/receipt", BH(bQuan),
+    "{\"id\":\"cmd-beacon-1\",\"station\":\"Beacon\",\"text\":\"ghi de\"}",
+    stations: bridgeRegistry, bridge: bridgeStore);
+Check("cau bien nhan lai khong ghi de", bridgeReceiptAgain.Payload.Contains("\"added\":false")
+    && bridgeStore.Load()[0].Receipt.Contains("RAM 300MB"));
+var bridgeHealth = TailscaleHallServer.RouteRequest(cauHall, "khoa-chung",
+    "GET", "/health", BH(bQuan), "", stations: bridgeRegistry, bridge: bridgeStore);
+Check("cau health pendingBridge", bridgeHealth.Payload.Contains("\"pendingBridge\":0"));
+
 Console.WriteLine($"TONG: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 

@@ -50,7 +50,7 @@ _m = _re.search(r'CurrentVersion = "([^"]+)"', (root/"MuseHub.Core/Logic.cs").re
 if _m: _versions.add(_m.group(1))
 if len(_versions) != 1: fails.append(f"version Hub lech nhau: {_versions}")
 elif next(iter(_versions)) not in xaml: fails.append("nhan version giao dien lech ban")
-for _old in ("1.1.27", "1.1.28", "1.1.29", "1.1.30", "1.1.31", "1.1.32", "1.1.33", "1.1.34"):
+for _old in ("1.1.27", "1.1.28", "1.1.29", "1.1.30", "1.1.31", "1.1.32", "1.1.33", "1.1.34", "1.1.39"):
     if _old in xaml: fails.append(f"giao dien con nhan version cu {_old}")
 for needle in ("MonitorTaskArgs", "DescribeMonitorResult", "schtasks.exe",
                "_monitorBusy", "Hub vẫn chạy, không thoát"):
@@ -109,6 +109,29 @@ for needle in ("ErrorStore", "Fingerprint", "Scrub",
                '"/errors/report"', '"/errors/resolve"', "ReleaseHealth",
                "ResolveError_Click", "loi-hub.json", "TÁI PHÁT"):
     if needle not in all_src: fails.append(f"gom loi Rustrak thieu {needle}")
+# 1.1.40 duyet lenh AI: de xuat qua API, hop quyet dinh Radar,
+# chi lenh da duyet moi nhan chay, tu choi bat buoc ly do, thong bao.
+for needle in ("CommandGateStore", "CommandProposal", '"/commands"',
+               '"/commands/decide"', '"/commands/execute"',
+               '"/commands/receipt"', "duyet-lenh", "duyet-lenh-ai.json",
+               "XIN-DUYET-LENH", "từ chối lệnh phải ghi lý do",
+               "chưa được duyệt", "Lệnh AI chờ Cậu duyệt"):
+    if needle not in all_src: fails.append(f"duyet lenh AI thieu {needle}")
+# 1.1.40 quota 2 be dang anh: thanh tuan/bo sung tren cot Radar,
+# % da dung + con lai + reset + gio do, chua bao ghi chua do.
+for needle in ("WeeklyBarPercent", "ExtraBarPercent", "WeeklyPoolLabel",
+               "ExtraPoolLabel", "QuotaMeasuredLabel", "Gói miễn phí",
+               "Token bổ sung", "Không bao giờ hết hạn",
+               "Mức sử dụng token", "<ProgressBar"):
+    if needle not in all_src: fails.append(f"quota 2 be dang anh thieu {needle}")
+# 1.1.40 cau Muse Network qua Quan: hang doi ben seq, chi Quan cham
+# /bridge, bien nhan ghi nguoc khung chat, CDP ShardBrowser chi du phong.
+for needle in ("MuseNetworkBridgeStore", "BridgeCommand", '"/bridge/pending"',
+               '"/bridge/sent"', '"/bridge/receipt"', "cau-muse-network.json",
+               "pendingBridge", "CAU-MUSE-NETWORK", "ChatCdpFallback_Click",
+               "Dự phòng ShardBrowser (CDP)", "cầu Muse Network qua Quan",
+               "gọi bất kể trạng thái trạm"):
+    if needle not in all_src: fails.append(f"cau Muse Network thieu {needle}")
 print(f"nút: {len(buttons)} · x:Name: {len(names)} · trùng: {len(dups)}")
 print("lớp Core không ai gọi ngoài file:", ", ".join(dead) if dead else "không có")
 for f in fails: print("FAIL", f)
