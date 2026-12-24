@@ -319,6 +319,7 @@ public sealed class TailscaleHallServer : IDisposable
     private readonly CommandGateStore? _commands; // duyet lenh AI (1.1.40)
     private readonly Action<CommandProposal, string>? _onCommand;
     private readonly MuseNetworkBridgeStore? _bridge; // cau Muse Network qua Quan (1.1.40)
+    private readonly EventStore? _events; // su kien day long-poll (1.1.41)
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
 
@@ -335,8 +336,8 @@ public sealed class TailscaleHallServer : IDisposable
         SoLocalStore? soLocal = null, SoFilteredStore? soFiltered = null, SoPkgStore? soPkg = null,
         DurableRunStore? runs = null, Action<DurableRun, string>? onRun = null, QuotaStore? quota = null, ErrorStore? errors = null,
         CommandGateStore? commands = null, Action<CommandProposal, string>? onCommand = null,
-        MuseNetworkBridgeStore? bridge = null)
-    { _store = store; _token = token ?? ""; _onMessage = onMessage; _stations = stations; _library = library; _pairing = pairing; _onPairRequest = onPairRequest; _tasks = tasks; _onTask = onTask; _approvals = approvals; _onApproval = onApproval; _soProposals = soProposals; _onSoProposal = onSoProposal; _soLocal = soLocal; _soFiltered = soFiltered; _soPkg = soPkg; _runs = runs; _onRun = onRun; _quota = quota; _errors = errors; _commands = commands; _onCommand = onCommand; _bridge = bridge; }
+        MuseNetworkBridgeStore? bridge = null, EventStore? events = null)
+    { _store = store; _token = token ?? ""; _onMessage = onMessage; _stations = stations; _library = library; _pairing = pairing; _onPairRequest = onPairRequest; _tasks = tasks; _onTask = onTask; _approvals = approvals; _onApproval = onApproval; _soProposals = soProposals; _onSoProposal = onSoProposal; _soLocal = soLocal; _soFiltered = soFiltered; _soPkg = soPkg; _runs = runs; _onRun = onRun; _quota = quota; _errors = errors; _commands = commands; _onCommand = onCommand; _bridge = bridge; _events = events; }
 
     public void Start(IPAddress bindIp, int port = TailscaleHall.Port)
     {
@@ -439,7 +440,7 @@ public sealed class TailscaleHallServer : IDisposable
 
     private (string Status, string ContentType, string Payload) Route(
         string method, string rawPath, Dictionary<string, string> headers, string body)
-        => RouteRequest(_store, _token, method, rawPath, headers, body, _onMessage, _stations, _library, _pairing, _onPairRequest, _tasks, _onTask, _approvals, _onApproval, _soProposals, _onSoProposal, _soLocal, _soFiltered, _soPkg, _runs, _onRun, _quota, _errors, _commands, _onCommand, _bridge);
+        => RouteRequest(_store, _token, method, rawPath, headers, body, _onMessage, _stations, _library, _pairing, _onPairRequest, _tasks, _onTask, _approvals, _onApproval, _soProposals, _onSoProposal, _soLocal, _soFiltered, _soPkg, _runs, _onRun, _quota, _errors, _commands, _onCommand, _bridge, _events);
 
     /// <summary>Định tuyến HTTP kênh chung (tách khỏi socket để test thật
     /// routing/auth/store/callback ngay cả khi máy build chặn TCP).</summary>
@@ -453,7 +454,7 @@ public sealed class TailscaleHallServer : IDisposable
         SoLocalStore? soLocal = null, SoFilteredStore? soFiltered = null, SoPkgStore? soPkg = null,
         DurableRunStore? runs = null, Action<DurableRun, string>? onRun = null, QuotaStore? quota = null, ErrorStore? errors = null,
         CommandGateStore? commands = null, Action<CommandProposal, string>? onCommand = null,
-        MuseNetworkBridgeStore? bridge = null)
+        MuseNetworkBridgeStore? bridge = null, EventStore? events = null)
     {
         headers.TryGetValue("X-Hub-Token", out var presented);
         // V43: khóa riêng trạm -> danh tính trạm; khóa chung -> Cậu/điện thoại.
@@ -464,6 +465,15 @@ public sealed class TailscaleHallServer : IDisposable
         var query = ParseQuery(rawPath);
         string Json(object o) => JsonSerializer.Serialize(o,
             new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        // 1.1.41 su kien day: Hub tu phat khi viec that xay ra, nguoi
+        // nghe long-poll /events nhan ngay, khong quet vong.
+        void Emit(string clientId, string type, string station, string source,
+            string title, string detail, string refId)
+        { try { events?.Emit(clientId, type, station, source, title, detail, refId); } catch { } }
+        object EventJson(HubEvent e) => new { seq = e.Seq, clientId = e.ClientId,
+            type = e.Type, station = e.Station, source = e.Source,
+            title = e.Title, detail = e.Detail, refId = e.RefId,
+            createdAt = e.CreatedAt, label = e.Label };
 
         if (method == "OPTIONS") return ("204 No Content", "text/plain", "");
         if (method == "GET" && (path == "/" || path == "/phone"))
@@ -496,6 +506,8 @@ public sealed class TailscaleHallServer : IDisposable
               regressionErrors = errors?.Load().Count(g => g.Regression) ?? 0,
               pendingCommands = commands?.PendingCount ?? 0,
               pendingBridge = bridge?.PendingCount ?? 0,
+              pendingEvents = events?.PendingCount ?? 0,
+              latestEventSeq = events?.LatestSeq ?? 0,
               decisionsWaiting = (approvals?.PendingCount ?? 0) + (soProposals?.PendingCount ?? 0) + (commands?.PendingCount ?? 0) + (runs?.Load().Count(r => r.State == "cho-duyet") ?? 0),
               soFilteredRecords = soFiltered?.Status().Records ?? 0 }));
         if (method == "POST" && path == "/pair/request")
@@ -572,6 +584,10 @@ public sealed class TailscaleHallServer : IDisposable
                     $"{kind} [{task.Id}] {task.Title} → {task.State}" +
                     (kind == "BIEN-NHAN" ? ": " + task.Receipt : ""), "dieu-phoi", "tailscale");
                 if (added) { try { onMessage?.Invoke(msg); } catch { } }
+                if (kind == "BIEN-NHAN")
+                    Emit($"task-done-{task.Id}-{task.State}", "station.done",
+                        identityStation, identityStation,
+                        $"[{task.Id}] {task.Title}", task.Receipt, task.Id);
                 try { onTask?.Invoke(task, kind); } catch { }
                 return ("200 OK", "application/json", Json(new { ok = true, task = TaskJson(task) }));
             }
@@ -684,6 +700,9 @@ public sealed class TailscaleHallServer : IDisposable
                     ". Cậu duyệt trong Hub Radar & Quyết định, chưa duyệt cấm chạy.",
                     "duyet-lenh", "tailscale");
                 if (added) { try { onMessage?.Invoke(msg); } catch { } }
+                Emit($"command-pending-{item.Id}", "command.pending",
+                    item.Station, identityStation,
+                    $"[{item.Id}] {item.Title}", item.Command, item.Id);
                 try { onCommand?.Invoke(item, "XIN-DUYET-LENH"); } catch { }
                 return ("200 OK", "application/json", Json(new { ok = true, command = CommandJson(item) }));
             }
@@ -711,6 +730,9 @@ public sealed class TailscaleHallServer : IDisposable
                                    : ". Cấm chạy lệnh này."),
                     "duyet-lenh", "tailscale");
                 if (added) { try { onMessage?.Invoke(msg); } catch { } }
+                Emit($"command-decided-{item.Id}-{item.State}", "command.decided",
+                    item.Station, "Quan",
+                    $"[{item.Id}] {item.StateLabel}: {item.Title}", item.Note, item.Id);
                 try { onCommand?.Invoke(item, item.StateLabel); } catch { }
                 return ("200 OK", "application/json", Json(new { ok = true, command = CommandJson(item) }));
             }
@@ -737,6 +759,9 @@ public sealed class TailscaleHallServer : IDisposable
                     (item.Receipt.Length > 0 ? " — " + item.Receipt : ""),
                     "duyet-lenh", "tailscale");
                 if (added) { try { onMessage?.Invoke(msg); } catch { } }
+                Emit($"command-done-{item.Id}-{item.State}", "station.done",
+                    item.Station, identityStation,
+                    $"[{item.Id}] {item.StateLabel}: {item.Title}", item.Receipt, item.Id);
                 try { onCommand?.Invoke(item, item.StateLabel); } catch { }
                 return ("200 OK", "application/json", Json(new { ok = true, command = CommandJson(item) }));
             }
@@ -881,6 +906,11 @@ public sealed class TailscaleHallServer : IDisposable
                         stateLabel = c.StateLabel, openRuns = c.OpenRuns,
                         waitingDecision = c.WaitingDecision, silenceLevel = c.SilenceLevel,
                         quotaLabel = c.QuotaLabel, detail = c.Detail }).ToList(),
+                    latestEvent = events?.Latest is { } le ? EventJson(le) : null,
+                    recentEvents = (events?.Load() ?? new List<HubEvent>())
+                        .Where(e => identityStation == "Quan" || e.Station == identityStation)
+                        .OrderByDescending(e => e.Seq).Take(10)
+                        .Select(EventJson).ToList(),
                     decisions = decisions.Select(d => new { source = d.Source,
                         sourceLabel = d.SourceLabel, id = d.Id, station = d.Station,
                         title = d.Title, detail = d.Detail, createdAt = d.CreatedAt,
@@ -1354,9 +1384,59 @@ public sealed class TailscaleHallServer : IDisposable
                         $"BIEN-NHAN CAU-MUSE-NETWORK [{item.Id}] seq {item.Seq}: {item.Receipt}",
                         "muse-network", "muse-network", "bridge-receipt-" + item.Id);
                     if (added) { try { onMessage?.Invoke(msg); } catch { } }
+                    Emit($"bridge-receipt-{item.Id}", "bridge.receipt",
+                        item.Station, "Quan",
+                        $"[{item.Id}] seq {item.Seq} biên nhận Muse Network",
+                        item.Receipt, item.Id);
                 }
                 return ("200 OK", "application/json", Json(new { ok = true,
                     added = addedReceipt, command = BridgeJson(item) }));
+            }
+            return ("404 Not Found", "application/json", Json(new { ok = false, error = "không có đường này" }));
+        }
+        if (path.StartsWith("/events"))
+        {
+            // Su kien day 1.1.41: khoa rieng tram/Quan; GET long-poll
+            // since/wait toi da 25 giay, co su kien tra ngay; POST chi
+            // dung nguon, chong trung clientId, khong mao danh.
+            if (!Authorized())
+                return ("401 Unauthorized", "application/json", Json(new { ok = false, error = "thiếu/sai X-Hub-Token" }));
+            if (events is null)
+                return ("503 Service Unavailable", "application/json", Json(new { ok = false, error = "hàng sự kiện chưa nối tại Hub" }));
+            if (identityStation is null)
+                return ("403 Forbidden", "application/json", Json(new { ok = false, error = "sự kiện cần khóa riêng của trạm" }));
+            stations!.Touch(identityStation);
+            string EG(string n) { try { using var d = JsonDocument.Parse(body ?? "");
+                return d.RootElement.TryGetProperty(n, out var v)
+                    && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : ""; } catch { return ""; } }
+            if (method == "GET" && path == "/events")
+            {
+                var since = query.TryGetValue("since", out var sv)
+                    && long.TryParse(sv, out var sn) ? Math.Max(0, sn) : 0;
+                var wait = query.TryGetValue("wait", out var wv)
+                    && int.TryParse(wv, out var wn) ? Math.Clamp(wn, 0, 25) : 0;
+                var scope = identityStation == "Quan" ? null : identityStation;
+                var list = events.WaitSince(since, wait, scope);
+                return ("200 OK", "application/json", Json(new { ok = true,
+                    cursor = list.Count > 0 ? list[^1].Seq : since,
+                    latestEventSeq = events.LatestSeq,
+                    pendingEvents = events.PendingCount,
+                    events = list.Select(EventJson).ToList() }));
+            }
+            if (method == "POST" && path == "/events")
+            {
+                var type = EG("type");
+                var subject = Stations.Canonical(EG("station")) ?? identityStation;
+                var postError = EventStore.PostError(identityStation, type, subject);
+                if (postError is not null)
+                    return ("403 Forbidden", "application/json", Json(new { ok = false, error = postError }));
+                var (item, added, error) = events.Emit(EG("clientId"), type,
+                    subject, identityStation, EG("title"), EG("detail"), EG("refId"));
+                if (item is null)
+                    return ("400 Bad Request", "application/json", Json(new { ok = false, error }));
+                return ("200 OK", "application/json", Json(new { ok = true,
+                    added, @event = EventJson(item),
+                    latestEventSeq = events.LatestSeq }));
             }
             return ("404 Not Found", "application/json", Json(new { ok = false, error = "không có đường này" }));
         }

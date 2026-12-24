@@ -134,9 +134,9 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien kinh toi Glass Sidebar", !HubTheme.IsLight(HubTheme.Bg) && !HubTheme.IsLight(HubTheme.Card) && HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#A3E635" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.40", Updater.CurrentVersion == "1.1.40" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.41", Updater.CurrentVersion == "1.1.41" && Updater.AutoCheckIntervalMinutes == 15);
 Check("updater khong tu cap nhat vong lap ban hien tai",
-    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.41"));
+    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.42"));
 Check("chuong 15/30/45 schtasks truc tiep khong cmd",
     AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py").Contains("/Create")
     && AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py")
@@ -235,8 +235,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.41") && !Updater.IsNewer("1.1.40") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.41") && !Updater.IsAcceptableUpdate("1.1.40") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.42") && !Updater.IsNewer("1.1.41") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.42") && !Updater.IsAcceptableUpdate("1.1.41") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -1366,6 +1366,85 @@ Check("cau bien nhan lai khong ghi de", bridgeReceiptAgain.Payload.Contains("\"a
 var bridgeHealth = TailscaleHallServer.RouteRequest(cauHall, "khoa-chung",
     "GET", "/health", BH(bQuan), "", stations: bridgeRegistry, bridge: bridgeStore);
 Check("cau health pendingBridge", bridgeHealth.Payload.Contains("\"pendingBridge\":0"));
+
+// 1.1.41 su kien day: hang ben seq/cursor, chong trung clientId,
+// long-poll thuc ngay, API khoa rieng dung nguon, health/Radar.
+var eventFile = Path.Combine(tmp, "su-kien-hub.json");
+var eventStore = new EventStore(eventFile);
+var (ev1, evAdded, _) = eventStore.Emit("ev-beacon-done-1", "station.done",
+    "Beacon", "Beacon", "Xong lo 1", "RAM 300MB", "lo-1");
+Check("su kien phat seq 1", ev1 is not null && evAdded && ev1.Seq == 1
+    && eventStore.LatestSeq == 1 && eventStore.PendingCount == 1);
+Check("su kien chong trung clientId",
+    !eventStore.Emit("ev-beacon-done-1", "station.done", "Beacon", "Beacon", "trung", "", "").Added
+    && eventStore.PendingCount == 1);
+Check("su kien loai la bi chan",
+    eventStore.Emit("ev-x", "station.hack", "Beacon", "Beacon", "x", "", "").Item is null);
+Check("su kien ben sau mo lai store",
+    new EventStore(eventFile).Since(0).Count == 1
+    && new EventStore(eventFile).Latest?.Label.Contains("station.done") == true);
+var waitTask = Task.Run(() => eventStore.WaitSince(1, 5));
+Thread.Sleep(150);
+eventStore.Emit("ev-local-alert-1", "local.alert", "Local", "Local",
+    "Bee da cat", "gateway tat", "");
+Check("su kien long-poll thuc ngay", waitTask.Wait(TimeSpan.FromSeconds(3))
+    && waitTask.Result.Count == 1 && waitTask.Result[0].Type == "local.alert");
+Check("su kien cursor loc tram",
+    eventStore.Since(0, "Beacon").Count == 1
+    && eventStore.Since(0, "Local").Count == 1
+    && eventStore.Since(2).Count == 0);
+var eventRegistry = StationTailnetRegistry.LoadOrCreate(
+    Path.Combine(tmp, "event-reg"), new[] { "Quan", "Beacon", "Ember", "Local" });
+var eQuan = eventRegistry.ForStation("Quan")!.Token;
+var eBeacon = eventRegistry.ForStation("Beacon")!.Token;
+var eLocal = eventRegistry.ForStation("Local")!.Token;
+var evPost = TailscaleHallServer.RouteRequest(cauHall, "khoa-chung",
+    "POST", "/events", BH(eBeacon),
+    "{\"clientId\":\"ev-beacon-wait-1\",\"type\":\"station.waiting\",\"station\":\"Beacon\",\"title\":\"Cho muc ke\"}",
+    stations: eventRegistry, events: eventStore);
+Check("su kien API tram phat cua minh", evPost.Status.StartsWith("200")
+    && evPost.Payload.Contains("\"added\":true"));
+var evForge = TailscaleHallServer.RouteRequest(cauHall, "khoa-chung",
+    "POST", "/events", BH(eBeacon),
+    "{\"clientId\":\"ev-forge\",\"type\":\"station.done\",\"station\":\"Ember\",\"title\":\"gia danh\"}",
+    stations: eventRegistry, events: eventStore);
+Check("su kien API mao danh 403", evForge.Status.StartsWith("403"));
+var evCmdForge = TailscaleHallServer.RouteRequest(cauHall, "khoa-chung",
+    "POST", "/events", BH(eBeacon),
+    "{\"clientId\":\"ev-cmd-forge\",\"type\":\"command.decided\",\"station\":\"Beacon\",\"title\":\"tu duyet\"}",
+    stations: eventRegistry, events: eventStore);
+Check("su kien command tram tu khai 403", evCmdForge.Status.StartsWith("403"));
+var evLocal = TailscaleHallServer.RouteRequest(cauHall, "khoa-chung",
+    "POST", "/events", BH(eLocal),
+    "{\"clientId\":\"ev-local-2\",\"type\":\"local.alert\",\"station\":\"Local\",\"title\":\"Ollama san sang\"}",
+    stations: eventRegistry, events: eventStore);
+Check("su kien local.alert khoa Local", evLocal.Status.StartsWith("200"));
+var evGetBeacon = TailscaleHallServer.RouteRequest(cauHall, "khoa-chung",
+    "GET", "/events?since=0&wait=0", BH(eBeacon), "",
+    stations: eventRegistry, events: eventStore);
+Check("su kien GET tram chi thay cua minh", evGetBeacon.Status.StartsWith("200")
+    && evGetBeacon.Payload.Contains("station.waiting")
+    && !evGetBeacon.Payload.Contains("local.alert"));
+var evGetQuan = TailscaleHallServer.RouteRequest(cauHall, "khoa-chung",
+    "GET", "/events?since=0&wait=0", BH(eQuan), "",
+    stations: eventRegistry, events: eventStore);
+Check("su kien GET Quan thay tat ca kem cursor", evGetQuan.Status.StartsWith("200")
+    && evGetQuan.Payload.Contains("local.alert")
+    && evGetQuan.Payload.Contains("\"latestEventSeq\":"));
+var evHealth = TailscaleHallServer.RouteRequest(cauHall, "khoa-chung",
+    "GET", "/health", BH(eQuan), "", stations: eventRegistry, events: eventStore);
+Check("su kien health pendingEvents latestEventSeq",
+    evHealth.Payload.Contains("\"pendingEvents\":")
+    && evHealth.Payload.Contains("\"latestEventSeq\":"));
+var evRadar = TailscaleHallServer.RouteRequest(cauHall, "khoa-chung",
+    "GET", "/radar", BH(eQuan), "", stations: eventRegistry, events: eventStore);
+Check("su kien radar gan nhat", evRadar.Payload.Contains("\"latestEvent\"")
+    && evRadar.Payload.Contains("\"recentEvents\""));
+var evNoKey = TailscaleHallServer.RouteRequest(cauHall, "khoa-chung",
+    "GET", "/events?since=0&wait=0", BH("sai-khoa"), "",
+    stations: eventRegistry, events: eventStore);
+Check("su kien sai khoa bi chan", !evNoKey.Status.StartsWith("200"));
+
 
 Console.WriteLine($"TONG: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;

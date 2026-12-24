@@ -37,6 +37,7 @@ public partial class MainWindow : Window
     private readonly ErrorStore _errorStore;
     private readonly CommandGateStore _commandStore; // duyệt lệnh AI 1.1.40
     private readonly MuseNetworkBridgeStore _bridgeStore; // cầu Muse Network qua Quan 1.1.40
+    private readonly EventStore _eventStore; // sự kiện đẩy long-poll 1.1.41
     private readonly ObservableCollection<ErrorGroup> _errorGroups = new();
     private readonly ObservableCollection<RadarCard> _radarCards = new();
     private readonly ObservableCollection<SubAgentPill> _pills = new();
@@ -96,6 +97,7 @@ public partial class MainWindow : Window
         _errorStore = new ErrorStore(Path.Combine(_paths.DataDir, "loi-hub.json"));
         _commandStore = new CommandGateStore(Path.Combine(_paths.DataDir, "duyet-lenh-ai.json"));
         _bridgeStore = new MuseNetworkBridgeStore(Path.Combine(_paths.DataDir, "cau-muse-network.json"));
+        _eventStore = new EventStore(Path.Combine(_paths.DataDir, "su-kien-hub.json"));
         _soStore = new SoProposalStore(Path.Combine(_paths.DataDir, "so-de-xuat.json"));
         _soLocal = new SoLocalStore(Path.Combine(_paths.DataDir, "so"));
         _soFiltered = new SoFilteredStore(Path.Combine(_paths.DataDir, "so"));
@@ -415,7 +417,7 @@ public partial class MainWindow : Window
                         NotifyWindows("Lệnh AI chờ Cậu duyệt",
                             $"{c.Station}: {c.Title} — vào Radar & Quyết định bấm Duyệt/Từ chối.");
                     else Log($"DUYET-LENH [{c.Id}] {c.Station}: {c.StateLabel} — {c.Title}."); }),
-                _bridgeStore);
+                _bridgeStore, _eventStore);
             _server.Start(bind);
             Log(TailscaleHall.Describe(bind.ToString(), true));
         }
@@ -1231,7 +1233,10 @@ public partial class MainWindow : Window
         if (DecisionGrid.SelectedItem is null && _decisions.Count > 0)
             DecisionGrid.SelectedIndex = 0;
         RadarSummary.Text = RadarQuota.Summary(cards, decisions) +
-            " · quota chưa báo ghi chưa đo, không bịa số.";
+            " · quota chưa báo ghi chưa đo, không bịa số." +
+            (_eventStore.Latest is { } latestEvent
+                ? $" · Sự kiện gần nhất {latestEvent.Label}"
+                : " · Sự kiện: chưa có.");
         _errorGroups.Clear();
         foreach (var g in _errorStore.Load().OrderByDescending(g => g.LastSeen)) _errorGroups.Add(g);
         ErrorGrid.Items.Refresh();

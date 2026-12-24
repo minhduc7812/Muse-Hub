@@ -132,6 +132,14 @@ for needle in ("MuseNetworkBridgeStore", "BridgeCommand", '"/bridge/pending"',
                "Dự phòng ShardBrowser (CDP)", "cầu Muse Network qua Quan",
                "gọi bất kể trạng thái trạm"):
     if needle not in all_src: fails.append(f"cau Muse Network thieu {needle}")
+# 1.1.41 su kien day: hang ben seq/cursor, long-poll /events wait
+# toi da 25 giay, 6 loai su kien, health/Radar, script nghe 0 token.
+for needle in ("EventStore", "HubEvent", '"/events"', "WaitSince",
+               "station.done", "station.waiting", "command.pending",
+               "command.decided", "local.alert", "bridge.receipt",
+               "pendingEvents", "latestEventSeq", "su-kien-hub.json",
+               "Sự kiện gần nhất"):
+    if needle not in all_src: fails.append(f"su kien day thieu {needle}")
 print(f"nút: {len(buttons)} · x:Name: {len(names)} · trùng: {len(dups)}")
 print("lớp Core không ai gọi ngoài file:", ", ".join(dead) if dead else "không có")
 for f in fails: print("FAIL", f)
