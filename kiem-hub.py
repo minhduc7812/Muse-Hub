@@ -169,6 +169,16 @@ for old in ("nav-group:noi-dung", "nav-group:he-thong", "▾  NỘI DUNG", "▾ 
 _nav_tags = re.findall(r'Style="\{StaticResource NavButton\}"[^>]*Tag="([\w-]+)"', xaml)
 if len(_nav_tags) != 15 or len(set(_nav_tags)) != 15:
     fails.append(f"menu gon 1.1.43 muc menu {_nav_tags}")
+# 1.1.44 Desk tram (chung cat Muse Desk/Hoat Asahi, Cau phan A
+# 08:20 25/12): bang ho so bam mo khung chat trong Hub, dien thoai
+# qua Hub khong nhan mat khau/cookie, loi Windows giu phien/khoa,
+# giu cau Muse Network, khong mo web ngoai.
+for needle in ("StationDesk", "DeskCard", "DeskCards", "DeskCard_Click",
+               "Bảng hồ sơ trạm — bấm trạm mở khung chat trong Hub",
+               "không nhận mật khẩu/cookie", "giữ tại lõi Windows",
+               "PhoneCards", "deskNote", "pickStation",
+               "Mở khung chat", "SanhChatTabs"):
+    if needle not in all_src: fails.append(f"desk tram 1.1.44 thieu {needle}")
 print(f"nút: {len(buttons)} · x:Name: {len(names)} · trùng: {len(dups)}")
 print("lớp Core không ai gọi ngoài file:", ", ".join(dead) if dead else "không có")
 for f in fails: print("FAIL", f)

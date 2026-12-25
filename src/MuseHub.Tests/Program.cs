@@ -134,9 +134,9 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien kinh toi Glass Sidebar", !HubTheme.IsLight(HubTheme.Bg) && !HubTheme.IsLight(HubTheme.Card) && HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#A3E635" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.43", Updater.CurrentVersion == "1.1.43" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.44", Updater.CurrentVersion == "1.1.44" && Updater.AutoCheckIntervalMinutes == 15);
 Check("updater khong tu cap nhat vong lap ban hien tai",
-    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.44"));
+    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.45"));
 Check("chuong 15/30/45 schtasks truc tiep khong cmd",
     AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py").Contains("/Create")
     && AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py")
@@ -235,8 +235,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.44") && !Updater.IsNewer("1.1.43") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.44") && !Updater.IsAcceptableUpdate("1.1.43") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.45") && !Updater.IsNewer("1.1.44") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.45") && !Updater.IsAcceptableUpdate("1.1.44") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -1147,6 +1147,24 @@ Check("menu 1.1.43 gom khoa hoc dung nhom",
 Check("menu 1.1.43 chuyen trang thai thu gon nhom cu",
     HubNav.MigrateCollapsed(new[] { "noi-dung", "he-thong", "tram", "nhom-la" })
         .SetEquals(new[] { "thu-vien", "cai-dat", "tram" }));
+
+// 1.1.44 Desk trạm (chưng cất Muse Desk/Hoạt Asahi, Cậu phán A
+// 08:20 25/12/2026): bảng hồ sơ bấm mở khung chat trong Hub,
+// điện thoại qua Hub không nhận mật khẩu/cookie, giữ cầu.
+var deskCards = StationDesk.Build(Stations.All.Select(s => StationRow.From(s.Name)));
+Check("desk bang ho so du tram khong trung",
+    deskCards.Count == Stations.All.Length && StationDesk.Validate(deskCards).Count == 0
+    && deskCards.All(c => c.Profile.StartsWith("MuseHub-")));
+Check("desk bam tram mo khung chat trong Hub",
+    StationDesk.OpenTarget("beacon") == "Beacon" && StationDesk.OpenTarget("tram-la") == ""
+    && StationDesk.ChatRouteFor("Beacon") == "Cầu Muse Network qua Quan"
+    && StationDesk.ChatRouteFor("Local") == "Sảnh Hub/bộ canh tại máy");
+var deskPhone = StationDesk.PhoneCards();
+var deskSummary = StationDesk.PhoneSummary(deskPhone);
+Check("desk dien thoai khong mat khau cookie",
+    deskPhone.All(c => c.Mail.Length == 0 && c.Session == "giữ tại lõi Windows")
+    && deskSummary.Contains("không nhận mật khẩu/cookie")
+    && !deskSummary.Contains("@outlook") && !deskSummary.Contains("@gmail"));
 
 // 1.1.36: nút sổ/thu gọn nhóm menu, nhớ bền, id lạ không chế nhóm
 var collapsed1 = HubNav.ToggleCollapsed(null, "tram");

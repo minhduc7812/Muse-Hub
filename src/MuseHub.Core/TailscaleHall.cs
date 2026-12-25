@@ -283,8 +283,9 @@ public static class TailscaleHall
         if(r.ok){text.value='';st.textContent='Đã ghi sảnh '+target+', chờ Quan chuyển.';load()}else st.textContent='Gửi chưa được: kiểm khóa.'}
         async function loadTasks(){const r=await fetch('tasks',{headers:H});const d=await r.json();
         viec.innerHTML=(d.tasks||[]).map(t=>'<div class="card"><b>'+esc(t.title)+'</b>\n'+esc(t.station)+' · '+esc(t.state)+' · hạn '+esc(t.deadline)+'\n'+esc(t.receipt||'')+'</div>').join('')||'<div class="card">Chưa có việc.</div>'}
+        function pickStation(t){target='@'+t;show('sanh');st.textContent='Gửi tới '+target+' qua Hub (phiên/khóa giữ tại lõi Windows)'}
         async function loadStatus(){const r=await fetch('phone/status',{headers:H});const d=await r.json();
-        tram.innerHTML='<div class="card">Hub '+esc(d.version)+' · kênh Tailscale 8765 mở</div>'+(d.stations||[]).map(s=>'<div class="card"><b>'+esc(s.station)+'</b> · Muse Network đã nối\n'+esc(s.role)+'\n'+esc(s.receipt)+'</div>').join('')}
+        tram.innerHTML='<div class="card">Hub '+esc(d.version)+' · kênh Tailscale 8765 mở\n'+esc(d.deskNote||'')+'</div>'+(d.desk||[]).map(s=>'<div class="card"><b>'+esc(s.station)+'</b> · '+esc(s.network)+'\nHồ sơ: '+esc(s.profile)+' · Phiên: '+esc(s.session)+'\n'+esc(s.chatRoute)+'\n<button class="chip" onclick="pickStation(\''+esc(s.station)+'\')">Mở khung chat '+esc(s.station)+'</button></div>').join('')}
         async function search(){const r=await fetch('library/search?q='+encodeURIComponent(q.value),{headers:H});const d=await r.json();
         hits.innerHTML=(d.hits||[]).map(h=>'<div class="card">'+esc(h.group)+' · '+esc(h.path)+'</div>').join('')||'<div class="card">Không thấy.</div>'}
         load();setInterval(load,5000);
@@ -489,6 +490,14 @@ public sealed class TailscaleHallServer : IDisposable
                 version = Updater.CurrentVersion, latestSeq = store.LatestSeq,
                 stations = MuseNetwork.Stations.Select(s => new
                     { station = s.Station, role = s.Role, receipt = s.Receipt }).ToList(),
+                // 1.1.44 Desk điện thoại: chỉ nhãn trạm/hồ sơ/đường
+                // chat; phiên/khóa giữ tại lõi Windows, điện thoại
+                // không nhận mật khẩu/cookie trạm.
+                desk = StationDesk.PhoneCards().Select(c => new
+                    { station = c.Station, profile = c.Profile,
+                      session = c.Session, network = c.NetworkLabel,
+                      chatRoute = c.ChatRoute }).ToList(),
+                deskNote = StationDesk.CoreKeepsSessionNote,
                 tasks = tasks?.VisibleFor(identityStation).Count ?? 0,
                 pendingApprovals = approvals?.PendingCount ?? 0,
                 pendingSo = soProposals?.PendingCount ?? 0,

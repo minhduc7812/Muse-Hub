@@ -131,7 +131,7 @@ public partial class MainWindow : Window
         PillList.ItemsSource = _pills; StartupCardList.ItemsSource = _startupCards; ReloadStartupCards(); ReloadRadar();
         QueueGrid.ItemsSource = _jobs; SeriesGrid.ItemsSource = _series; ApprovalGrid.ItemsSource = _approvals; ReloadApprovals(force: true); SoGrid.ItemsSource = _soProposals; ReloadSo(force: true);
         ArchifyList.ItemsSource = ArchifyMap.Links.Select(l => $"{l.From} → {l.To}").ToList();
-        RefreshKeys(); RefreshQueueStatus();
+        RefreshKeys(); RefreshQueueStatus(); RefreshDesk();
         foreach (var m in new ChatStore(_paths.HallFile).Load())
         {
             HallList.Items.Add(HallSources.Format(m.Sender, null, m.Text, m.Source, m.Kind));
@@ -360,7 +360,7 @@ public partial class MainWindow : Window
         var presence = _registry.DescribePresence();
         foreach (var row in _rows)
             row.Channel = _registry.IsOnline(row.Station) ? "đang chạm kênh" : "chưa chạm kênh";
-        OverviewGrid.Items.Refresh(); AccountGrid.Items.Refresh(); NetworkGrid.Items.Refresh(); RefreshBoard();
+        OverviewGrid.Items.Refresh(); AccountGrid.Items.Refresh(); NetworkGrid.Items.Refresh(); RefreshBoard(); RefreshDesk();
         NetworkStatus.Text = MuseNetwork.Summary() + " · cầu chuyển: Quản gia qua kênh 8765";
         RailNetwork.Content = MuseNetwork.Summary();
         var withProfile = _rows.Count(r => r.Session != "chưa kiểm" && r.Session != "chưa có hồ sơ");
@@ -618,6 +618,25 @@ public partial class MainWindow : Window
     private void ChatStation_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button b && b.Tag is string st) { _chatStation = st; RenderChat(); }
+    }
+    // 1.1.44 Desk trạm (chưng cất Muse Desk): bảng hồ sơ từ hàng
+    // trạm thật; bấm thẻ mở khung chat trạm đó ngay trong Hub,
+    // đường gửi giữ cầu Muse Network qua Quan/sảnh Hub.
+    private void RefreshDesk()
+    {
+        var cards = StationDesk.Build(_rows);
+        DeskCards.ItemsSource = cards;
+        DeskStatus.Text = StationDesk.CoreKeepsSessionNote +
+            $" Bảng hồ sơ: {cards.Count} trạm, bấm thẻ mở khung chat trong Hub.";
+    }
+    private void DeskCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button b || b.Tag is not string tag) return;
+        var st = StationDesk.OpenTarget(tag);
+        if (st.Length == 0) return;
+        _chatStation = st; RenderChat(); ShowPage("sanh-chat");
+        SanhChatTabs.SelectedIndex = 1;
+        ChatInput.Focus();
     }
     private void RenderChat()
     {
