@@ -13,7 +13,9 @@
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <Version>1.1.47</Version>
+    <!-- 1.1.48: nén single-file cho exe nhẹ hơn, updater cũ tải/ghi đỡ treo máy yếu -->
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <Version>1.1.48</Version>
   </PropertyGroup>
   <ItemGroup>
     <!-- WinForms chỉ dùng NotifyIcon thông báo Windows, gọi tường minh;

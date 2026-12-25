@@ -75,6 +75,9 @@ public partial class MainWindow : Window
     private bool _shardOk, _hermesOpen, _n8nOpen;
     private string _portCheckNote = "";
     private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(15) };
+    // 1.1.48: updater chạy nền streaming, chống chạy chồng + hủy được.
+    private CancellationTokenSource? _updateCts;
+    private bool _updateRunning;
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     // 1.1.36: nhóm menu trái đang thu gọn, nhớ bền trong settings tại máy.
     private HashSet<string> _collapsedNavGroups = new();
@@ -1228,65 +1231,105 @@ public partial class MainWindow : Window
     }
 
     // ---- Cài đặt / cập nhật / Archify / Harness ----
-    private async void CheckUpdate_Click(object sender, RoutedEventArgs e) =>
+    // 1.1.48 sửa treo vòng lặp: tải streaming nền + tiến trình % + hủy,
+    // SHA tăng dần, chép .old streaming, cầu chì lượt tự động theo phiên
+    // bản, không chạy chồng, không việc nặng nào trên luồng giao diện.
+    private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updateRunning) { _updateCts?.Cancel(); return; }
         await CheckUpdateAsync(silent: false);
+    }
     private async Task CheckUpdateAsync(bool silent)
     {
-        var url = Updater.ResolveLatestUrl(Settings.UpdateLatestUrl);
+        if (_updateRunning) return;
+        _updateRunning = true;
+        _updateCts = new CancellationTokenSource(TimeSpan.FromMinutes(20));
+        var ct = _updateCts.Token;
+        var attempts = new UpdateAttemptStore(
+            UpdateAttemptStore.FilePath(_paths.DataDir));
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+            var url = Updater.ResolveLatestUrl(Settings.UpdateLatestUrl);
+            using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
             string? json = null;
             var fallbackUsed = false;
             for (var attempt = 1; attempt <= 3 && json is null; attempt++)
             {
                 try
                 {
-                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+                    using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    cts.CancelAfter(TimeSpan.FromSeconds(90));
                     json = await http.GetStringAsync(url, cts.Token);
                 }
                 catch (HttpRequestException ex) when (!fallbackUsed
                     && Updater.ShouldFallbackToDefault(url, (int?)ex.StatusCode ?? 0))
                 {
-                    // URL đã lưu 404 (bản cũ): thử lại đúng 1 lần bằng URL mặc định.
                     fallbackUsed = true;
                     url = Updater.DefaultLatestUrl;
                     attempt--;
                 }
-                catch when (attempt < 3) { await Task.Delay(TimeSpan.FromSeconds(5 * attempt)); }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                { throw; }
+                catch when (attempt < 3) { await Task.Delay(TimeSpan.FromSeconds(5 * attempt), ct); }
             }
             var latest = Updater.ParseLatest(json!);
             if (latest is null || !Updater.IsAcceptableUpdate(latest.Version))
             {
+                attempts.Clear();
                 RailUpdate.Content = $"Cập nhật: {Updater.CurrentVersion} mới nhất/chưa có bản mới";
                 if (!silent) MessageBox.Show($"Hub {Updater.CurrentVersion}: chưa có bản mới hơn.");
                 return;
             }
-            RailUpdate.Content = $"Cập nhật: có bản {latest.Version}, đang tải/kiểm SHA-256";
-            var bytes = await http.GetByteArrayAsync(latest.ExeUrl);
-            if (!Updater.VerifySha256(bytes, latest.Sha256))
-            { Log("Bản mới SHA-256 không khớp, dừng cập nhật."); return; }
+            if (silent && !attempts.ShouldAutoAttempt(latest.Version, DateTime.UtcNow))
+            {
+                RailUpdate.Content = $"Cập nhật: bản {latest.Version} đã dừng tự tải sau {UpdateAttemptStore.MaxAutoAttempts} lượt lỗi, bấm Kiểm bản mới ngay để thử lại";
+                Log($"Cầu chì cập nhật: dừng tự tải bản {latest.Version} để không treo vòng lặp. Cậu bấm Kiểm bản mới ngay trong Cài đặt khi muốn thử lại.");
+                return;
+            }
+            // Ghi lượt trước khi tải: treo/đóng cứng giữa chừng vẫn tính lượt.
+            attempts.RecordAttempt(latest.Version, DateTime.UtcNow);
+            CheckUpdateButton.Content = "Hủy tải bản mới";
+            var lastShown = -1;
+            var progress = new Progress<UpdateProgress>(pr =>
+            {
+                if (pr.Percent == lastShown && pr.Phase.StartsWith("Đang tải")) return;
+                lastShown = pr.Percent;
+                RailUpdate.Content = $"Cập nhật {latest.Version}: {pr.Describe()} — bấm Hủy tải bản mới trong Cài đặt để dừng";
+            });
             var exe = Environment.ProcessPath!;
             var newExe = exe + ".new";
-            File.WriteAllBytes(newExe, bytes);
-            File.Copy(exe, exe + ".old", overwrite: true);
-            // Ghi script thay exe ra file .bat rồi chạy file tách rời; truyền script
-            // nhiều dòng vào cmd.exe /c chỉ chạy dòng đầu, app đóng không mở lại.
+            await UpdateDownload.DownloadAsync(http, latest.ExeUrl, newExe,
+                latest.Sha256, progress, ct);
+            await UpdateDownload.CopyAsync(exe, exe + ".old", progress, ct);
+            RailUpdate.Content = $"Cập nhật {latest.Version}: tải/kiểm SHA xong, đang thay exe và mở lại";
             Directory.CreateDirectory(_paths.DataDir);
             var batPath = Updater.ReplaceScriptPath(_paths.DataDir);
-            File.WriteAllText(batPath,
+            await File.WriteAllTextAsync(batPath,
                 Updater.BuildReplaceScript(exe, newExe, Updater.UpdateLogPath(_paths.DataDir)),
-                new System.Text.UTF8Encoding(false));
+                new System.Text.UTF8Encoding(false), ct);
             var (cmdFile, cmdArgs) = Updater.ReplaceCommand(batPath);
             Process.Start(new ProcessStartInfo(cmdFile, cmdArgs)
             { UseShellExecute = false, CreateNoWindow = true,
               WindowStyle = ProcessWindowStyle.Hidden });
             Application.Current.Shutdown();
         }
+        catch (OperationCanceledException)
+        {
+            RailUpdate.Content = "Cập nhật: đã hủy tải bản mới";
+            Log("Đã hủy tải bản mới, Hub giữ bản hiện tại, không mất dữ liệu/Sổ.");
+        }
         catch (Exception ex)
         {
-            RailUpdate.Content = "Cập nhật: chưa kiểm được";
-            if (!silent) MessageBox.Show("Chưa kiểm được bản mới: " + ex.Message);
+            RailUpdate.Content = "Cập nhật: chưa tải được bản mới, Hub vẫn chạy bản hiện tại";
+            Log("Cập nhật chưa xong: " + ex.Message);
+            if (!silent) MessageBox.Show("Chưa tải được bản mới: " + ex.Message);
+        }
+        finally
+        {
+            _updateRunning = false;
+            CheckUpdateButton.Content = "Kiểm bản mới ngay";
+            _updateCts?.Dispose();
+            _updateCts = null;
         }
     }
     private void OpenData_Click(object sender, RoutedEventArgs e) =>

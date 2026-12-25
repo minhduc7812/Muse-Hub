@@ -134,9 +134,9 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien kinh toi Glass Sidebar", !HubTheme.IsLight(HubTheme.Bg) && !HubTheme.IsLight(HubTheme.Card) && HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#9BE7B4" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.47", Updater.CurrentVersion == "1.1.47" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.48", Updater.CurrentVersion == "1.1.48" && Updater.AutoCheckIntervalMinutes == 15);
 Check("updater khong tu cap nhat vong lap ban hien tai",
-    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.48"));
+    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.49"));
 Check("chuong 15/30/45 schtasks truc tiep khong cmd",
     AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py").Contains("/Create")
     && AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py")
@@ -235,8 +235,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.48") && !Updater.IsNewer("1.1.47") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.48") && !Updater.IsAcceptableUpdate("1.1.47") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.49") && !Updater.IsNewer("1.1.48") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.49") && !Updater.IsAcceptableUpdate("1.1.48") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -1540,6 +1540,60 @@ var evNoKey = TailscaleHallServer.RouteRequest(cauHall, "khoa-chung",
 Check("su kien sai khoa bi chan", !evNoKey.Status.StartsWith("200"));
 
 
+
+// 1.1.48 updater streaming + cầu chì chống vòng lặp
+{
+    var payload = new byte[300_000];
+    new Random(48).NextBytes(payload);
+    var payloadSha = Updater.Sha256Hex(payload);
+    var dir = Path.Combine(tmp, "updater-1148"); Directory.CreateDirectory(dir);
+    var newExe = Path.Combine(dir, "MuseHub.exe.new");
+    var seen = new List<UpdateProgress>();
+    using var httpOk = new HttpClient(new BytesHandler(payload));
+    var got = await UpdateDownload.DownloadAsync(httpOk, "https://x/MuseHub.exe",
+        newExe, payloadSha, new Progress<UpdateProgress>(seen.Add));
+    Check("updater tai streaming khop sha tien trinh",
+        got == payload.Length && File.Exists(newExe) && !File.Exists(newExe + ".part")
+        && Updater.VerifyFileSha256(newExe, payloadSha)
+        && seen.Count > 1 && seen[^1].Percent == 100);
+    var badExe = Path.Combine(dir, "bad.exe.new");
+    var badThrew = false;
+    try {
+        using var httpBad = new HttpClient(new BytesHandler(payload));
+        await UpdateDownload.DownloadAsync(httpBad, "https://x/MuseHub.exe",
+            badExe, new string('0', 64));
+    } catch (InvalidDataException) { badThrew = true; }
+    Check("updater sha lech dung xoa part",
+        badThrew && !File.Exists(badExe) && !File.Exists(badExe + ".part"));
+    var cancelExe = Path.Combine(dir, "cancel.exe.new");
+    var cancelled = false;
+    try {
+        using var httpSlow = new HttpClient(new SlowHandler(payload));
+        using var cts = new CancellationTokenSource(50);
+        await UpdateDownload.DownloadAsync(httpSlow, "https://x/MuseHub.exe",
+            cancelExe, payloadSha, null, cts.Token);
+    } catch (OperationCanceledException) { cancelled = true; }
+    Check("updater huy duoc xoa part",
+        cancelled && !File.Exists(cancelExe) && !File.Exists(cancelExe + ".part"));
+    var oldCopy = Path.Combine(dir, "MuseHub.exe.old");
+    await UpdateDownload.CopyAsync(newExe, oldCopy);
+    Check("updater chep old streaming",
+        Updater.VerifyFileSha256(oldCopy, payloadSha));
+    var attemptStore = new UpdateAttemptStore(UpdateAttemptStore.FilePath(dir));
+    var now = new DateTime(2026, 12, 25, 3, 0, 0, DateTimeKind.Utc);
+    var gate1 = attemptStore.ShouldAutoAttempt("1.1.49", now);
+    attemptStore.RecordAttempt("1.1.49", now);
+    var gate2 = attemptStore.ShouldAutoAttempt("1.1.49", now.AddMinutes(15));
+    attemptStore.RecordAttempt("1.1.49", now.AddMinutes(15));
+    Check("cau chi dung tu tai sau 2 luot cung phien ban",
+        gate1 && gate2 && !attemptStore.ShouldAutoAttempt("1.1.49", now.AddMinutes(30))
+        && attemptStore.ShouldAutoAttempt("1.1.50", now.AddMinutes(30))
+        && attemptStore.ShouldAutoAttempt("1.1.49", now.AddHours(7)));
+    attemptStore.Clear();
+    Check("cau chi xoa khi da moi nhat", attemptStore.Load() is null
+        && attemptStore.ShouldAutoAttempt("1.1.49", now));
+}
+
 Console.WriteLine($"TONG: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 
@@ -1568,3 +1622,24 @@ sealed class FakeChatDriver : IStationChatDriver
 
 sealed class TrackProbe(string name, List<string> log) : IDisposable
 { public void Dispose() => log.Add(name); }
+
+sealed class BytesHandler(byte[] data) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct) =>
+        Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            { Content = new ByteArrayContent(data) });
+}
+sealed class SlowHandler(byte[] data) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct) =>
+        Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            { Content = new StreamContent(new SlowStream(data)) });
+}
+sealed class SlowStream(byte[] data) : MemoryStream(data)
+{
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+    {
+        await Task.Delay(500, ct);
+        return await base.ReadAsync(buffer, ct);
+    }
+}

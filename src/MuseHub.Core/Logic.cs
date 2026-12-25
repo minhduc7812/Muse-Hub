@@ -352,7 +352,7 @@ public static class HallQueue
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "1.1.47";
+    public const string CurrentVersion = "1.1.48";
     public const string DefaultLatestUrl =
         "https://github.com/minhduc7812/Muse-Hub/releases/latest/download/latest.json";
     // Chỉ tin đường latest.json của đúng repo nhà; URL đã lưu cũ/lạ bị bỏ, dùng mặc định.
@@ -414,11 +414,9 @@ public static class Updater
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).ToLowerInvariant();
     public static bool VerifySha256(byte[] data, string? expected) =>
         expected is { Length: 64 } && string.Equals(Sha256Hex(data), expected, StringComparison.OrdinalIgnoreCase);
-    public static bool VerifyFileSha256(string file, string? expected)
-    {
-        try { return File.Exists(file) && VerifySha256(File.ReadAllBytes(file), expected); }
-        catch { return false; }
-    }
+    // 1.1.48: kiểm SHA file theo streaming, không nạp cả exe vào RAM.
+    public static bool VerifyFileSha256(string file, string? expected) =>
+        UpdateDownload.VerifyFileSha256Streaming(file, expected);
     /// <summary>Đường file .bat thay exe trong thư mục dữ liệu. Phải ghi ra file rồi chạy file:
     /// truyền script nhiều dòng thẳng vào cmd.exe /c thì cmd chỉ chạy dòng đầu (@echo off),
     /// app đóng mà không thay exe, không mở lại bản mới (lỗi thật 14:40 22/12/2026).</summary>
