@@ -134,9 +134,9 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien kinh toi Glass Sidebar", !HubTheme.IsLight(HubTheme.Bg) && !HubTheme.IsLight(HubTheme.Card) && HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#9BE7B4" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.50", Updater.CurrentVersion == "1.1.50" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.51", Updater.CurrentVersion == "1.1.51" && Updater.AutoCheckIntervalMinutes == 15);
 Check("updater khong tu cap nhat vong lap ban hien tai",
-    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.51"));
+    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.52"));
 Check("chuong 15/30/45 schtasks truc tiep khong cmd",
     AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py").Contains("/Create")
     && AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py")
@@ -235,8 +235,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.51") && !Updater.IsNewer("1.1.50") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.51") && !Updater.IsAcceptableUpdate("1.1.50") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.52") && !Updater.IsNewer("1.1.51") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.52") && !Updater.IsAcceptableUpdate("1.1.51") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -1587,7 +1587,7 @@ Check("su kien sai khoa bi chan", !evNoKey.Status.StartsWith("200"));
     attemptStore.RecordAttempt("1.1.49", now.AddMinutes(15));
     Check("cau chi dung tu tai sau 2 luot cung phien ban",
         gate1 && gate2 && !attemptStore.ShouldAutoAttempt("1.1.49", now.AddMinutes(30))
-        && attemptStore.ShouldAutoAttempt("1.1.50", now.AddMinutes(30))
+        && attemptStore.ShouldAutoAttempt("1.1.51", now.AddMinutes(30))
         && attemptStore.ShouldAutoAttempt("1.1.49", now.AddHours(7)));
     attemptStore.Clear();
     Check("cau chi xoa khi da moi nhat", attemptStore.Load() is null

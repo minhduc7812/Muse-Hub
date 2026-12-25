@@ -214,6 +214,14 @@ for needle in ('HorizontalScrollBarVisibility="Disabled"', 'Width="1.15*"', 'Wid
     if needle not in _station: fails.append(f"bang Tram gon khung thieu {needle}")
 if re.search(r'DataGrid(?:Template|Text)Column[^>]*(?<![A-Za-z])Width="\d+"', _station):
     fails.append("bang Tram con cot px cung gay tran khung")
+# 1.1.51 tuong phan chat tram: TabControl mac dinh WPF nen trang
+# lam chu sang trang mo khong doc duoc (anh Cau 14:50 25/12).
+# Bat buoc style nen toi/chu sang TabControl/TabItem/CheckBox/ComboBox.
+_app = (root/"MuseHub/App.xaml").read_text()
+for needle in ('TargetType="TabControl"', 'TargetType="TabItem"',
+               'TargetType="CheckBox"', 'TargetType="ComboBox"',
+               'Property="IsSelected"'):
+    if needle not in _app: fails.append(f"tuong phan tab 1.1.51 thieu {needle}")
 print(f"nút: {len(buttons)} · x:Name: {len(names)} · trùng: {len(dups)}")
 print("lớp Core không ai gọi ngoài file:", ", ".join(dead) if dead else "không có")
 for f in fails: print("FAIL", f)

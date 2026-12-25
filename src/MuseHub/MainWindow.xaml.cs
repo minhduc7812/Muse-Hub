@@ -719,7 +719,7 @@ public partial class MainWindow : Window
         SanhChatTabs.SelectedIndex = 1;
         ChatInput.Focus();
     }
-    /// <summary>1.1.50: mở/chuyển tab chat luôn cuộn tới tin mới
+    /// <summary>1.1.51: mở/chuyển tab chat luôn cuộn tới tin mới
     /// nhất. Chờ layout xong (tab vừa hiện ListBox chưa đo) rồi mới
     /// ScrollIntoView mục cuối + ScrollToEnd, tránh đứng ở lịch sử cũ.</summary>
     private void ScrollListToLatest(ListBox list)
