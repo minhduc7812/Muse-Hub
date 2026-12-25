@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
-        Title="Muse Hub 1.1.41" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
+        Title="Muse Hub 1.1.42" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
         Background="{StaticResource Bg}" PreviewKeyDown="Window_PreviewKeyDown">
   <Grid>
     <Grid.ColumnDefinitions>
@@ -23,7 +23,7 @@
         </Border>
         <TextBlock x:Name="NavTitle" Text="  Muse Hub" FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center"/>
       </DockPanel>
-      <TextBlock x:Name="NavSubtitle" Text="Điều hành trạm nhà · 1.1.41" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="18,0,18,10"/>
+      <TextBlock x:Name="NavSubtitle" Text="Điều hành trạm nhà · 1.1.42" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="18,0,18,10"/>
       <TextBox x:Name="NavSearch" Margin="12,0,12,4" MinHeight="38" Padding="10,6"
                TextChanged="NavSearch_TextChanged" PreviewKeyDown="NavSearch_PreviewKeyDown"
                ToolTip="Gõ để lọc mục menu (Ctrl+K). Enter mở mục đầu tiên khớp, Esc xoá lọc."/>
@@ -86,7 +86,7 @@
       </StackPanel>
 
       <!-- Bảng phân việc: thẻ từng trạm, lọc trạm, ẩn việc xong, giao việc mới -->
-      <ScrollViewer x:Name="Page_dieu_phoi" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+      <ScrollViewer x:Name="Page_dieu_phoi" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel>
         <DockPanel>
           <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="Giao việc mới" Click="NewTaskFocus_Click"/>
@@ -159,12 +159,12 @@
 
       <!-- Radar & Quyết định: radar 4 trạng thái + hộp quyết định
            gom chờ Cậu phán + quota/reset; API việc /jobs quyền mức. -->
-      <ScrollViewer x:Name="Page_radar_quyet_dinh" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+      <ScrollViewer x:Name="Page_radar_quyet_dinh" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel>
         <TextBlock Text="Radar trạm &amp; hộp quyết định" FontSize="24" FontWeight="SemiBold"/>
         <TextBlock Text="Radar 4 trạng thái từ số thật: đang chạy / xong-sẵn sàng / chờ Cậu phán / có thể kẹt (im lặng, việc không đạt, quota chạm trần). Hộp quyết định gom duyệt quyền + lượt bền chờ duyệt + đề xuất sửa Sổ, cũ trước. Quota do trạm báo kèm nguồn qua POST /quota/report, chưa báo ghi chưa đo. Sự kiện đẩy: GET /events?since=&amp;wait= long-poll tối đa 25 giây, có sự kiện trả ngay. API việc: POST /jobs giao theo ghế kèm requestId chống trùng, quyền read/generate/staff theo khóa riêng; POST /jobs/transfer chuyển việc kèm tóm tắt khi chạm trần."/>
         <TextBlock x:Name="RadarSummary" Text="Radar: chưa tải"/>
-        <DataGrid x:Name="RadarGrid" Height="420" RowHeight="98">
+        <DataGrid x:Name="RadarGrid" Height="420" MinRowHeight="98">
           <DataGrid.Columns>
             <DataGridTextColumn Header="Trạm" Binding="{Binding Station}" Width="100"/>
             <DataGridTextColumn Header="Radar" Binding="{Binding StateLabel}" Width="160"/>
@@ -336,7 +336,7 @@
                 <WrapPanel><Button Content="Gửi vào sảnh" Click="SendHall_Click"/><Button Content="Xoá lịch sử sảnh tại máy" Click="ClearHall_Click"/></WrapPanel>
                 <TextBlock x:Name="HallStatus" Text=""/>
               </StackPanel>
-              <ListBox x:Name="HallList" Background="{StaticResource Panel}" Foreground="{StaticResource TextMain}"/>
+              <ListBox x:Name="HallList" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="{StaticResource Panel}" Foreground="{StaticResource TextMain}"/>
             </DockPanel>
           </TabItem>
           <TabItem Header="Chat trạm">
@@ -355,7 +355,7 @@
               <DockPanel Grid.Column="1">
                 <TextBlock DockPanel.Dock="Top" x:Name="ChatStationStatus" Text="Cửa sổ chat: Quan"/>
                 <StackPanel DockPanel.Dock="Bottom">
-                  <ListBox x:Name="SlashList" Height="132" Visibility="Collapsed"
+                  <ListBox x:Name="SlashList" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Height="132" Visibility="Collapsed"
                            Background="{StaticResource Panel}" Foreground="{StaticResource TextMain}"
                            MouseDoubleClick="SlashList_DoubleClick"
                            ToolTip="Lệnh/kỹ năng của trạm đang chọn: bấm đúp hoặc Enter để chèn vào ô nhập"/>
@@ -382,7 +382,7 @@
                   </WrapPanel>
                   <TextBlock x:Name="ChatStatus" Text=""/>
                 </StackPanel>
-                <ListBox x:Name="ChatList" Background="{StaticResource Panel}" Foreground="{StaticResource TextMain}"/>
+                <ListBox x:Name="ChatList" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="{StaticResource Panel}" Foreground="{StaticResource TextMain}"/>
               </DockPanel>
             </Grid>
           </TabItem>
@@ -548,7 +548,7 @@
           <TextBox x:Name="LocalInput" Height="64" AcceptsReturn="True" ToolTip="Chat thẳng Hermes @local"/>
           <Button Content="Gửi @local (Hermes 8642)" Click="SendLocal_Click"/>
         </StackPanel>
-        <ListBox x:Name="LocalList" Background="{StaticResource Panel}" Foreground="{StaticResource TextMain}"/>
+        <ListBox x:Name="LocalList" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="{StaticResource Panel}" Foreground="{StaticResource TextMain}"/>
       </DockPanel>
 
       <!-- Kho khóa -->
@@ -573,10 +573,10 @@
       </StackPanel>
 
       <!-- Cài đặt -->
-      <ScrollViewer x:Name="Page_cai_dat" Visibility="Collapsed" VerticalScrollBarVisibility="Visible">
+      <ScrollViewer x:Name="Page_cai_dat" Visibility="Collapsed" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
         <StackPanel>
           <TextBlock Text="Cài đặt" FontSize="24" FontWeight="SemiBold"/>
-          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.1.41 — điện thoại: mở Tailscale rồi vào http://100.83.33.62:8765/phone"/>
+          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.1.42 — điện thoại: mở Tailscale rồi vào http://100.83.33.62:8765/phone"/>
           <WrapPanel>
             <Button Content="Kiểm bản mới ngay" Click="CheckUpdate_Click"/>
             <Button Content="Bật kênh Tailscale 8765" Click="ConnectTailnet_Click"/>
@@ -588,20 +588,22 @@
             <Button Content="Sao lưu dữ liệu Hub" Click="BackupData_Click"/>
           </WrapPanel>
           <TextBlock Text="Archify — sơ đồ liên kết (bấm dòng rồi mở trang)" FontWeight="Bold" Margin="4,14,4,4"/>
-          <ListBox x:Name="ArchifyList" Height="190" Background="{StaticResource Panel}"
+          <ListBox x:Name="ArchifyList" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Height="190" Background="{StaticResource Panel}"
                    Foreground="{StaticResource TextMain}"/>
           <Button Content="Mở trang của dòng Archify đã chọn" Click="OpenArchifyPage_Click"/>
           <TextBlock Text="Harness — cổng kiểm" FontWeight="Bold" Margin="4,14,4,4"/>
           <Button Content="Chạy Harness" Click="RunHarness_Click"/>
           <TextBlock x:Name="HarnessVerdict" Text="Chưa chạy Harness."/>
-          <ListBox x:Name="HarnessList" Height="220" Background="{StaticResource Panel}"
+          <ListBox x:Name="HarnessList" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Height="220" Background="{StaticResource Panel}"
                    Foreground="{StaticResource TextMain}"/>
         </StackPanel>
       </ScrollViewer>
     </Grid>
 
-    <!-- Cột phải: trạng thái sống -->
-    <StackPanel Grid.Column="2" Background="{StaticResource Panel}" Margin="1,0,0,0">
+    <!-- Cột phải: trạng thái sống; 1.1.42 cuộn dọc, không cuộn ngang -->
+    <ScrollViewer Grid.Column="2" Background="{StaticResource Panel}" Margin="1,0,0,0"
+                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel>
       <TextBlock Text="Trạng thái sống" FontSize="17" FontWeight="SemiBold" Margin="16,18,16,8"/>
       <Button Content="Trạm: chưa kiểm" x:Name="RailStations" Tag="tai-khoan" Click="Nav_Click"/>
       <Button Content="Muse Network: 5 trạm đã nối" x:Name="RailNetwork" Tag="mang-tram" Click="Nav_Click"/>
@@ -610,8 +612,9 @@
       <Button Content="Tailnet 8765: chưa kiểm" x:Name="RailTailnet" Tag="cai-dat" Click="Nav_Click"/>
       <Button Content="ShardBrowser: chưa kiểm" x:Name="RailShard" Tag="tai-khoan" Click="Nav_Click"/>
       <Button Content="Hermes/n8n: chưa kiểm" x:Name="RailAiLocal" Tag="ai-local" Click="Nav_Click"/>
-      <Button Content="Cập nhật: 1.1.41" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
-      <TextBlock x:Name="RailLog" Text="" Margin="12"/>
+      <Button Content="Cập nhật: 1.1.42" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
+      <TextBlock x:Name="RailLog" Text="" Margin="12" TextWrapping="Wrap"/>
     </StackPanel>
+    </ScrollViewer>
   </Grid>
 </Window>

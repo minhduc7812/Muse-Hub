@@ -69,6 +69,9 @@
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
       <Setter Property="FontSize" Value="14"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+      <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+      <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="TextBox">
@@ -88,6 +91,19 @@
       <Setter Property="Margin" Value="4"/>
       <Setter Property="Padding" Value="8"/>
       <Setter Property="FontSize" Value="14"/>
+      <!-- 1.1.42 xuong dong: dong su kien/bien nhan/sanh/chat dai tu
+           gap xuong, bo thanh cuon ngang (Cau phan A 08:06 25/12) -->
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+      <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
+      <Setter Property="ItemContainerStyle">
+        <Setter.Value>
+          <Style TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="4,3"/>
+          </Style>
+        </Setter.Value>
+      </Setter>
     </Style>
     <Style TargetType="DataGrid">
       <Setter Property="Background" Value="#1B2531"/>
@@ -95,7 +111,8 @@
       <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Margin" Value="4"/>
-      <Setter Property="RowHeight" Value="40"/>
+      <!-- 1.1.42: hang tu cao theo noi dung da xuong dong, khong cat chu -->
+      <Setter Property="MinRowHeight" Value="40"/>
       <Setter Property="AutoGenerateColumns" Value="False"/>
       <Setter Property="IsReadOnly" Value="True"/>
       <Setter Property="GridLinesVisibility" Value="Horizontal"/>

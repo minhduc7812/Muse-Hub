@@ -50,7 +50,7 @@ _m = _re.search(r'CurrentVersion = "([^"]+)"', (root/"MuseHub.Core/Logic.cs").re
 if _m: _versions.add(_m.group(1))
 if len(_versions) != 1: fails.append(f"version Hub lech nhau: {_versions}")
 elif next(iter(_versions)) not in xaml: fails.append("nhan version giao dien lech ban")
-for _old in ("1.1.27", "1.1.28", "1.1.29", "1.1.30", "1.1.31", "1.1.32", "1.1.33", "1.1.34", "1.1.39"):
+for _old in ("1.1.27", "1.1.28", "1.1.29", "1.1.30", "1.1.31", "1.1.32", "1.1.33", "1.1.34", "1.1.39", "1.1.41"):
     if _old in xaml: fails.append(f"giao dien con nhan version cu {_old}")
 for needle in ("MonitorTaskArgs", "DescribeMonitorResult", "schtasks.exe",
                "_monitorBusy", "Hub vẫn chạy, không thoát"):
@@ -140,6 +140,22 @@ for needle in ("EventStore", "HubEvent", '"/events"', "WaitSince",
                "pendingEvents", "latestEventSeq", "su-kien-hub.json",
                "Sự kiện gần nhất"):
     if needle not in all_src: fails.append(f"su kien day thieu {needle}")
+
+# 1.1.42 xuong dong (Cau phan A 08:06 25/12): dong su kien/bien nhan/
+# sanh/chat dai tu wrap, bo thanh ngang o ListBox/ScrollViewer/TextBox,
+# hang DataGrid tu cao theo noi dung, cot phai cuon doc.
+app_xaml = (root/"MuseHub/App.xaml").read_text()
+for needle in ("ScrollViewer.HorizontalScrollBarVisibility",
+               "HorizontalContentAlignment", "MinRowHeight",
+               'TextWrapping" Value="Wrap"'):
+    if needle not in app_xaml: fails.append(f"xuong dong App.xaml thieu {needle}")
+for name in ("HallList", "ChatList", "LocalList"):
+    if f'x:Name="{name}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"' not in xaml:
+        fails.append(f"xuong dong {name} con thanh ngang")
+if 'x:Name="RailLog" Text="" Margin="12" TextWrapping="Wrap"' not in xaml:
+    fails.append("xuong dong RailLog thieu wrap")
+if " RowHeight=" in xaml or 'Property="RowHeight"' in app_xaml:
+    fails.append("xuong dong con RowHeight co dinh cat chu")
 print(f"nút: {len(buttons)} · x:Name: {len(names)} · trùng: {len(dups)}")
 print("lớp Core không ai gọi ngoài file:", ", ".join(dead) if dead else "không có")
 for f in fails: print("FAIL", f)
