@@ -270,7 +270,7 @@ public static class TailscaleHall
         localStorage.setItem('hubToken',token);let since=0,target='@tatca';
         const H={'X-Hub-Token':token,'Content-Type':'application/json'};
         const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-        for(const t of ['@tatca','@Quan','@Beacon','@Ember','@Milo','@Rocky','@TTS','@Local']){const b=document.createElement('button');b.className='chip';b.textContent=t;b.onclick=()=>{target=t;st.textContent='Gửi tới '+t};chips.appendChild(b)}
+        for(const t of ['@tatca','@Quan','@Beacon','@Ember','@Milo','@Rocky','@TTS','@Local','@Chính']){const b=document.createElement('button');b.className='chip';b.textContent=t;b.onclick=()=>{target=t;st.textContent='Gửi tới '+t};chips.appendChild(b)}
         function show(id){for(const s of ['sanh','viec','tram','sach'])document.getElementById(s).hidden=s!==id;bar.hidden=id!=='sanh';if(id==='viec')loadTasks();if(id==='tram')loadStatus()}
         async function load(){try{const r=await fetch('messages?since='+since,{headers:H});
         if(!r.ok){st.textContent='Khóa chưa đúng hoặc Hub chưa mở kênh.';return}

@@ -43,7 +43,7 @@ public sealed class MuseNetworkBridgeStore(string file)
         return t.Length > max ? t[..max] : t;
     }
 
-    /// <summary>Chỉ 5 trạm đã nối Muse Network mới qua cầu; Quan là cầu,
+    /// <summary>Chỉ trạm đã nối Muse Network mới qua cầu; Quan là cầu,
     /// Local đi Tailnet/Hermes tại máy, không xếp hàng cầu.</summary>
     public static bool IsBridgeStation(string? station) =>
         station is not null && MuseNetwork.Connected.ContainsKey(station);

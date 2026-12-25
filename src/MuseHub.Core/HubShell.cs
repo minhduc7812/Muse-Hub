@@ -328,7 +328,8 @@ public static class BeeBudget
 public sealed record NetworkStation(string Station, string Role, string Receipt);
 public static class MuseNetwork
 {
-    // 5 trạm đã nối Muse Network với Quản gia sáng 22/12/2026 (verified).
+    // 5 trạm nối Muse Network 22/12/2026 + Chính nối 25/12/2026 (verified,
+    // Cậu phán ghép vào Hub cùng ngày).
     // Hub không gọi thẳng Muse Network: Quản gia là cầu chuyển qua 8765.
     public static readonly NetworkStation[] Stations =
     {
@@ -337,6 +338,7 @@ public static class MuseNetwork
         new("Milo", "ghế ký kiểm chứng chính", "nạp điều phối 22/12/2026"),
         new("TTS", "ghế điều phối/checkpoint App Sổ-TTVH", "giữ ghế điều phối/checkpoint 22/12/2026"),
         new("Rocky", "trạm dự phòng hạ tầng, báo cáo về Quản gia", "CLAIM/nộp sổ việc treo 10:11-10:14 22/12/2026"),
+        new("Chính", "trạm Chính, giữ hồ sơ Mao Sơn Cấm Kỵ Lục", "nối Muse Network + ghép Hub 25/12/2026"),
     };
     public static readonly Dictionary<string,string> Connected =
         Stations.ToDictionary(s => s.Station,
@@ -434,9 +436,9 @@ public static class TaskBoard
         var list = tasks.ToList();
         return $"Nhiệm vụ: {list.Count} · chờ CLAIM {list.Count(t => t.State == "chờ CLAIM")} · đang làm {list.Count(t => t.State == "đang làm")} · nộp nghiệm thu {list.Count(t => t.State == "nộp nghiệm thu")} · đạt {list.Count(t => t.State == "đạt")} · không đạt {list.Count(t => t.State == "không đạt")}";
     }
-    /// <summary>7 trạm trên bảng phân việc, đúng thứ tự thẻ.</summary>
+    /// <summary>8 trạm trên bảng phân việc, đúng thứ tự thẻ.</summary>
     public static readonly string[] BoardStations =
-        { "Quan", "Beacon", "Ember", "Milo", "Rocky", "TTS", "Local" };
+        { "Quan", "Beacon", "Ember", "Milo", "Rocky", "TTS", "Local", "Chính" };
     /// <summary>Việc xong = đạt/xong; «không đạt» là vướng, vẫn hiện để xử lý.</summary>
     public static bool IsDone(string? state) => state is "đạt" or "xong";
     /// <summary>Lọc bảng: trạm rỗng/Tất cả = mọi trạm; ẩn việc xong theo ô tích.</summary>
@@ -671,7 +673,7 @@ public sealed class TaskStore(string file)
 /// trạm nhận và trả target Quan/Cậu; không mở ShardBrowser/web.</summary>
 public static class ChatStationRoute
 {
-    public static readonly string[] Stations = { "Quan", "Beacon", "Ember", "Milo", "Rocky", "TTS", "Local" };
+    public static readonly string[] Stations = { "Quan", "Beacon", "Ember", "Milo", "Rocky", "TTS", "Local", "Chính" };
     public static string TargetFor(string station) => Stations.Contains(station) ? station : "";
     public static bool IsReplyFor(string station, string sender, string? target) =>
         sender == station && (target is "Quan" or "Cậu" or "@tatca" or "tatca");

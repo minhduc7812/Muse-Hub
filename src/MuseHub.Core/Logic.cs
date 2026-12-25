@@ -26,6 +26,7 @@ public static class Stations
         "Beacon" => "ducdao7812@outlook.com.vn",
         "Ember" => "minhduc.anhhao78@outlook.com.vn",
         "Milo" => "minhducdao7812@outlook.com.vn",
+        "Chính" => "minhduc7812@gmail.com",
         _ => _custom.FirstOrDefault(c => c.Name == name)?.Mail ?? "",
     };
     public static void SetCustom(IEnumerable<CustomStation> custom)
@@ -41,7 +42,7 @@ public static class Stations
         if (n.Length == 0) return "Chưa nhập tên trạm.";
         if (n.Any(char.IsWhiteSpace) || n.Contains('@')) return "Tên trạm 1 từ, không khoảng trắng/@ để gọi @tên trong sảnh.";
         if (Canonical(n) is not null) return $"Đã có trạm {Canonical(n)} rồi.";
-        if (string.Equals(StripDiacritics(n), "Chinh", StringComparison.OrdinalIgnoreCase) || string.Equals(n, "PA2", StringComparison.OrdinalIgnoreCase)) return "Trạm này đã bỏ theo phán Cậu.";
+        if (string.Equals(n, "PA2", StringComparison.OrdinalIgnoreCase)) return "Trạm này đã bỏ theo phán Cậu.";
         var m = (mail ?? "").Trim();
         if (!Regex.IsMatch(m, @"^[^@\s]+@[^@\s]+\.[^@\s]+$")) return "Mail chưa đúng dạng ten@domain.";
         return null;
@@ -57,6 +58,7 @@ public static class Stations
         ("Rocky", "Build TTVH", "Đóng băng"),
         ("TTS", "Giọng đọc", "Cần đăng nhập"),
         ("Local", "AI Local · Hermes/n8n", "Đang thức"),
+        ("Chính", "Trạm Chính · minhduc7812@gmail.com", "Đang thức"),
     };
     public static bool IsValid(string? name) => name is not null && All.Any(s => s.Name == name);
     /// <summary>Chuẩn hoá tên trạm không phân biệt hoa thường/dấu: @ember/@EMBER -> Ember, @quan -> Quan.</summary>
@@ -137,12 +139,12 @@ public static class CustomStationStore
         var list = Load(file); list.Add(new CustomStation(name.Trim(), mail.Trim()));
         Save(file, list); Stations.SetCustom(list); return null;
     }
-    /// <summary>V20: gỡ Chính/minhduc7812 + PA2/daominhduc7812 khỏi trạm tự thêm.</summary>
+    /// <summary>V20 gỡ PA2 khỏi trạm tự thêm; 1.1.52 Chính là trạm mặc định
+    /// theo phán Cậu 25/12/2026 nên không gỡ nữa.</summary>
     public static bool RemoveLegacyPa2(string file)
     {
         var list = Load(file);
-        var kept = list.Where(c => !string.Equals(c.Name, "PA2", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(Stations.StripDiacritics(c.Name), "Chinh", StringComparison.OrdinalIgnoreCase)).ToList();
+        var kept = list.Where(c => !string.Equals(c.Name, "PA2", StringComparison.OrdinalIgnoreCase)).ToList();
         if (kept.Count == list.Count) return false;
         Save(file, kept); Stations.SetCustom(kept); return true;
     }
@@ -352,7 +354,7 @@ public static class HallQueue
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "1.1.51";
+    public const string CurrentVersion = "1.1.52";
     public const string DefaultLatestUrl =
         "https://github.com/minhduc7812/Muse-Hub/releases/latest/download/latest.json";
     // Chỉ tin đường latest.json của đúng repo nhà; URL đã lưu cũ/lạ bị bỏ, dùng mặc định.

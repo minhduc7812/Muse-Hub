@@ -15,7 +15,7 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <!-- 1.1.48: nén single-file cho exe nhẹ hơn, updater cũ tải/ghi đỡ treo máy yếu -->
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    <Version>1.1.51</Version>
+    <Version>1.1.52</Version>
   </PropertyGroup>
   <ItemGroup>
     <!-- WinForms chỉ dùng NotifyIcon thông báo Windows, gọi tường minh;

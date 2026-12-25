@@ -134,9 +134,9 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien kinh toi Glass Sidebar", !HubTheme.IsLight(HubTheme.Bg) && !HubTheme.IsLight(HubTheme.Card) && HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#9BE7B4" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.51", Updater.CurrentVersion == "1.1.51" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.52", Updater.CurrentVersion == "1.1.52" && Updater.AutoCheckIntervalMinutes == 15);
 Check("updater khong tu cap nhat vong lap ban hien tai",
-    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.52"));
+    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.53"));
 Check("chuong 15/30/45 schtasks truc tiep khong cmd",
     AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py").Contains("/Create")
     && AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py")
@@ -156,9 +156,9 @@ var boardTasks = new List<TaskItem>
 };
 var cards = TaskBoard.Cards(boardTasks,
     new Dictionary<string, string> { ["Beacon"] = "đang chạm kênh" });
-Check("the bang phan viec du 7 tram dung thu tu",
-    cards.Count == 7 && cards[0].Station == "Quan" && cards[1].Station == "Beacon"
-    && cards[6].Station == "Local");
+Check("the bang phan viec du 8 tram dung thu tu",
+    cards.Count == 8 && cards[0].Station == "Quan" && cards[1].Station == "Beacon"
+    && cards[6].Station == "Local" && cards[7].Station == "Chính");
 Check("the tram dem viec chua xong va trang thai",
     cards[1].OpenCount == 1 && cards[1].DoneCount == 1 && cards[1].StatusLabel.Contains("Đang làm")
     && cards[1].OpenLabel.Contains("đang chạm kênh")
@@ -228,15 +228,24 @@ var ctxTask = new TaskItem{Title="build ngu canh day",Station="Rocky",State="n�
     SpecPlan="Spec/Plan",Reviewer="Milo",ReviewVerdict="ĐẠT",TestEvidence="test xanh",ContextPct=90};
 Check("cong build chan thieu checkpoint ngu canh",
     TaskBoard.MissingForAccept(ctxTask).Any(m=>m.Contains("checkpoint")) && !TaskBoard.Advance(ctxTask));
-Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
-    && MuseNetwork.Summary().Contains("5 trạm")
+Check("mang tram 6 tram da noi", MuseNetwork.Connected.Count == 6
+    && MuseNetwork.Summary().Contains("6 trạm")
+    && MuseNetwork.ReceiptOf("Chính").Contains("25/12/2026")
     && MuseNetwork.ReceiptOf("Beacon").Contains("09:20")
     && MuseNetwork.ReceiptOf("Ember").Contains("09:34")
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.52") && !Updater.IsNewer("1.1.51") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.52") && !Updater.IsAcceptableUpdate("1.1.51") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("tram Chinh ghep Hub 1.1.52", Stations.IsValid("Chính")
+    && Stations.MailFor("Chính") == "minhduc7812@gmail.com"
+    && Stations.Canonical("chinh") == "Chính"
+    && ChatStationRoute.Stations.Contains("Chính")
+    && ChatStationRoute.IsForStation("Chính", "Cậu", "@Chính")
+    && MuseNetworkBridgeStore.IsBridgeStation("Chính")
+    && Stations.ValidateCustom("Chính", "minhduc7812@gmail.com") is not null
+    && Stations.ValidateCustom("PA2", "daominhduc7812@gmail.com") is not null);
+Check("so version", Updater.IsNewer("1.1.53") && !Updater.IsNewer("1.1.52") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.53") && !Updater.IsAcceptableUpdate("1.1.52") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
