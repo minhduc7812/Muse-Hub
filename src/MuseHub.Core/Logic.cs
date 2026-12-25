@@ -352,7 +352,7 @@ public static class HallQueue
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "1.1.44";
+    public const string CurrentVersion = "1.1.46";
     public const string DefaultLatestUrl =
         "https://github.com/minhduc7812/Muse-Hub/releases/latest/download/latest.json";
     // Chỉ tin đường latest.json của đúng repo nhà; URL đã lưu cũ/lạ bị bỏ, dùng mặc định.
@@ -575,13 +575,13 @@ public static class HermesApi
 // không bê mã/giao diện của họ. App.xaml dùng đúng các mã này.
 public static class HubTheme
 {
-    public const string Bg = "#0E141B";
-    public const string Panel = "#16202B";
-    public const string Card = "#1B2531";
+    public const string Bg = "#101010";
+    public const string Panel = "#161616";
+    public const string Card = "#1E1E1E";
     public const string CardHover = "#27333F";
-    public const string TextMain = "#EAF1F5";
-    public const string TextMuted = "#97A6B4";
-    public const string Accent = "#A3E635";
+    public const string TextMain = "#F2F2F2";
+    public const string TextMuted = "#A3A3A3";
+    public const string Accent = "#9BE7B4";
     public const string AccentSoft = "#33451F";
     public const string Line = "#2E3D4B";
     public const string FontFamily = "Segoe UI Variable Text, Segoe UI";

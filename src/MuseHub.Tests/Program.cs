@@ -133,10 +133,10 @@ Check("chan doan hermes status-restart-status + che khoa",
     && AiLocalLauncher.LogPath("/tmp/x").EndsWith("ai-local.log"));
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
-Check("giao dien kinh toi Glass Sidebar", !HubTheme.IsLight(HubTheme.Bg) && !HubTheme.IsLight(HubTheme.Card) && HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#A3E635" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.44", Updater.CurrentVersion == "1.1.44" && Updater.AutoCheckIntervalMinutes == 15);
+Check("giao dien kinh toi Glass Sidebar", !HubTheme.IsLight(HubTheme.Bg) && !HubTheme.IsLight(HubTheme.Card) && HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#9BE7B4" && HubTheme.FontFamily.Contains("Segoe UI"));
+Check("version 1.1.46", Updater.CurrentVersion == "1.1.46" && Updater.AutoCheckIntervalMinutes == 15);
 Check("updater khong tu cap nhat vong lap ban hien tai",
-    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.45"));
+    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.47"));
 Check("chuong 15/30/45 schtasks truc tiep khong cmd",
     AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py").Contains("/Create")
     && AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py")
@@ -235,8 +235,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.45") && !Updater.IsNewer("1.1.44") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.45") && !Updater.IsAcceptableUpdate("1.1.44") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.47") && !Updater.IsNewer("1.1.46") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.47") && !Updater.IsAcceptableUpdate("1.1.46") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -1127,26 +1127,30 @@ Check("module radar-quota trong catalog/profile quan",
     && HubModules.ResolveProfile("quan").Any(m => m.Id == "radar-quota")
     && HubModules.Validate().Count == 0);
 
-// 1.1.43: menu 5 nhóm gọn khoa học phủ đúng 15 trang, cài đặt cuối
-Check("menu 5 nhom phu dung 15 trang khong trung",
-    HubNav.Groups.Length == 5 && HubNav.Validate().Count == 0
+// 1.1.46: giao diện muse2api 4 nhóm phủ đúng 15 trang, kiểm soát
+// Tailnet/ShardBrowser/Hermes/n8n/duyệt quyền/Radar gom Cài đặt,
+// menu chính Tổng quan/Chat trạm/Thư viện/Tài khoản trạm.
+Check("menu muse2api 4 nhom phu dung 15 trang khong trung",
+    HubNav.Groups.Length == 4 && HubNav.Validate().Count == 0
     && HubNav.Groups.SelectMany(g => g.PageIds).Count() == 15);
-Check("menu thu tu viec hang ngay truoc he thong cuoi",
+Check("menu muse2api tong quan chat thu vien tai khoan tram",
     HubNav.Groups[0].PageIds[0] == "tong-quan"
-    && HubNav.GroupOf("so-da-loc") == "Sổ & duyệt"
-    && HubNav.GroupOf("sanh-chat") == "Điều hành"
+    && HubNav.GroupIdOf("sanh-chat") == "khong-gian"
+    && HubNav.GroupIdOf("thu-vien") == "khong-gian"
+    && HubNav.GroupIdOf("tai-khoan") == "quan-ly"
+    && HubNav.GroupOf("so-da-loc") == "Sổ"
     && HubNav.Groups[^1].PageIds[^1] == "cai-dat");
-Check("menu 1.1.43 gom khoa hoc dung nhom",
+Check("menu muse2api kiem soat gom cai dat",
     HubNav.Groups.Select(g => g.Title).SequenceEqual(
-        new[] { "Điều hành", "Sổ & duyệt", "Trạm", "Thư viện", "Cài đặt" })
-    && HubNav.GroupIdOf("dieu-phoi") == "dieu-hanh"
-    && HubNav.GroupIdOf("radar-quyet-dinh") == "tram"
-    && HubNav.GroupIdOf("thu-vien") == "thu-vien"
-    && HubNav.GroupIdOf("tai-khoan") == "cai-dat"
-    && HubNav.Groups.All(g => g.PageIds.Length == 3));
-Check("menu 1.1.43 chuyen trang thai thu gon nhom cu",
-    HubNav.MigrateCollapsed(new[] { "noi-dung", "he-thong", "tram", "nhom-la" })
-        .SetEquals(new[] { "thu-vien", "cai-dat", "tram" }));
+        new[] { "Không gian làm việc", "Sổ", "Quản lý", "Cài đặt" })
+    && HubNav.GroupIdOf("duyet-quyen") == "cai-dat"
+    && HubNav.GroupIdOf("radar-quyet-dinh") == "cai-dat"
+    && HubNav.GroupIdOf("mang-tram") == "cai-dat"
+    && HubNav.GroupIdOf("ai-local") == "cai-dat"
+    && HubNav.GroupIdOf("kho-khoa") == "cai-dat");
+Check("menu muse2api chuyen trang thai thu gon nhom cu",
+    HubNav.MigrateCollapsed(new[] { "noi-dung", "he-thong", "tram", "dieu-hanh", "so-duyet", "nhom-la" })
+        .SetEquals(new[] { "khong-gian", "cai-dat", "so" }));
 
 // 1.1.44 Desk trạm (chưng cất Muse Desk/Hoạt Asahi, Cậu phán A
 // 08:20 25/12/2026): bảng hồ sơ bấm mở khung chat trong Hub,
@@ -1166,22 +1170,46 @@ Check("desk dien thoai khong mat khau cookie",
     && deskSummary.Contains("không nhận mật khẩu/cookie")
     && !deskSummary.Contains("@outlook") && !deskSummary.Contains("@gmail"));
 
+// 1.1.45 cửa sổ chat riêng từng trạm realtime (ý muse2api, Cậu
+// phán A 08:48 25/12/2026): đủ cửa sổ, badge chưa đọc, sự kiện
+// đúng trạm, điện thoại không mật khẩu/cookie, không pool cookie.
+var chatWins = StationChatWindows.Build(
+    new Dictionary<string, int> { ["Beacon"] = 2 },
+    new Dictionary<string, long> { ["Beacon"] = 99 });
+Check("chat cua so rieng du tram badge",
+    chatWins.Count == ChatStationRoute.Stations.Length
+    && StationChatWindows.Validate(chatWins).Count == 0
+    && chatWins.First(w => w.Station == "Beacon").Label == "Beacon (2)"
+    && chatWins.First(w => w.Station == "Milo").Label == "Milo");
+Check("chat badge chi tin den cua so chua mo",
+    StationChatWindows.NextUnread(0, isActive: false, isIncoming: true) == 1
+    && StationChatWindows.NextUnread(3, isActive: true, isIncoming: true) == 3
+    && StationChatWindows.NextUnread(3, isActive: false, isIncoming: false) == 3);
+var chatEv = new HubEvent { Seq = 99, Type = "station.done",
+    Station = "Beacon", Title = "xong" };
+Check("chat realtime su kien dung tram khong pool cookie",
+    StationChatWindows.IsEventFor("Beacon", chatEv)
+    && !StationChatWindows.IsEventFor("Milo", chatEv)
+    && StationChatWindows.RealtimeNote.Contains("long-poll")
+    && StationChatWindows.RealtimeNote.Contains("không pool cookie")
+    && StationChatWindows.PhoneWindows().All(w => w.Route.Length > 0));
+
 // 1.1.36: nút sổ/thu gọn nhóm menu, nhớ bền, id lạ không chế nhóm
-var collapsed1 = HubNav.ToggleCollapsed(null, "tram");
-Check("menu thu gon nhom tram",
-    collapsed1.SetEquals(new[] { "tram" })
-    && HubNav.HeaderLabel(HubNav.Groups[2], true) == "▸  TRẠM"
-    && HubNav.HeaderLabel(HubNav.Groups[2], false) == "▾  TRẠM");
+var collapsed1 = HubNav.ToggleCollapsed(null, "cai-dat");
+Check("menu thu gon nhom cai dat",
+    collapsed1.SetEquals(new[] { "cai-dat" })
+    && HubNav.HeaderLabel(HubNav.Groups[3], true) == "▸  CÀI ĐẶT"
+    && HubNav.HeaderLabel(HubNav.Groups[3], false) == "▾  CÀI ĐẶT");
 Check("menu bam lai so nhom + id la giu nguyen",
-    HubNav.ToggleCollapsed(collapsed1, "tram").Count == 0
+    HubNav.ToggleCollapsed(collapsed1, "cai-dat").Count == 0
     && HubNav.ToggleCollapsed(collapsed1, "nhom-la").SetEquals(collapsed1)
-    && HubNav.GroupIdOf("ai-local") == "tram"
+    && HubNav.GroupIdOf("ai-local") == "cai-dat"
     && HubNav.GroupIdOf("trang-la") == "");
 var navSettingsFile = Path.Combine(Path.GetTempPath(), "hub-nav-" + Guid.NewGuid().ToString("N"), "settings.json");
-new HubSettings { CollapsedNavGroups = new() { "tram", "cai-dat" } }.Save(navSettingsFile);
+new HubSettings { CollapsedNavGroups = new() { "khong-gian", "cai-dat" } }.Save(navSettingsFile);
 Check("menu thu gon nho ben settings",
     HubSettings.Load(navSettingsFile).CollapsedNavGroups
-        .OrderBy(x => x).SequenceEqual(new[] { "cai-dat", "tram" }));
+        .OrderBy(x => x).SequenceEqual(new[] { "cai-dat", "khong-gian" }));
 
 
 // 1.1.37 gom loi y Rustrak: fingerprint gom trung khac so, loc bi mat,

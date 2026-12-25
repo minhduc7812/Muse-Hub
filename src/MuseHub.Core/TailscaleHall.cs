@@ -498,6 +498,12 @@ public sealed class TailscaleHallServer : IDisposable
                       session = c.Session, network = c.NetworkLabel,
                       chatRoute = c.ChatRoute }).ToList(),
                 deskNote = StationDesk.CoreKeepsSessionNote,
+                // 1.1.45 cửa sổ chat riêng từng trạm cho điện thoại:
+                // chỉ nhãn trạm/đường chat, không mật khẩu/cookie.
+                chatWindows = StationChatWindows.PhoneWindows().Select(w => new
+                    { station = w.Station, label = w.Label,
+                      chatRoute = w.Route }).ToList(),
+                chatRealtimeNote = StationChatWindows.RealtimeNote,
                 tasks = tasks?.VisibleFor(identityStation).Count ?? 0,
                 pendingApprovals = approvals?.PendingCount ?? 0,
                 pendingSo = soProposals?.PendingCount ?? 0,

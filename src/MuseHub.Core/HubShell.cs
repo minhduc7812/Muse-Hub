@@ -20,33 +20,35 @@ public static class HubPages
     public static bool IsValid(string? id) => All.Any(p => p.Id == id);
 }
 
-/// <summary>Menu trái: 15 trang gom 5 nhóm gọn khoa học (1.1.43,
-/// Cậu phán A 08:16 25/12/2026): Điều hành (bảng phân việc, sảnh),
-/// Sổ &amp; duyệt, Trạm (mạng, radar/quota/sự kiện, AI Local),
-/// Thư viện (Vault/ZeroMem/Bộ não, truyện/video, xưởng),
-/// Cài đặt (tài khoản &amp; proxy, kho khóa, giao diện). Mỗi nhóm
-/// sổ/thu gọn, trạng thái lưu bền; mỗi trang đúng một nhóm.</summary>
+/// <summary>Menu trái kiểu muse2api (1.1.46, Cậu phán A 08:51
+/// 25/12/2026): Không gian làm việc (Tổng quan, Chat trạm, Bảng
+/// phân việc, Thư viện, Bộ truyện/Video, Xưởng), Sổ, Quản lý (Tài
+/// khoản trạm), Cài đặt gom kiểm soát (Duyệt quyền, Radar/Quota/
+/// Sự kiện, Mạng trạm/Tailnet, AI Local Hermes/n8n, Kho khóa,
+/// Cài đặt/Giao diện). Giữ nguyên 15 trang/Tag, chat riêng realtime,
+/// quota, Sổ v107; chỉ đổi nhóm/nhãn, không phá cấu trúc Hub.</summary>
 public sealed record NavGroup(string Id, string Title, string[] PageIds);
 public static class HubNav
 {
     public static readonly NavGroup[] Groups =
     {
-        new("dieu-hanh", "Điều hành", new[] { "tong-quan", "dieu-phoi", "sanh-chat" }),
-        new("so-duyet", "Sổ & duyệt", new[] { "so-da-loc", "kiem-duyet-so", "duyet-quyen" }),
-        new("tram", "Trạm", new[] { "mang-tram", "radar-quyet-dinh", "ai-local" }),
-        new("thu-vien", "Thư viện", new[] { "thu-vien", "bo-truyen", "xuong" }),
-        new("cai-dat", "Cài đặt", new[] { "tai-khoan", "kho-khoa", "cai-dat" }),
+        new("khong-gian", "Không gian làm việc", new[] { "tong-quan", "sanh-chat", "dieu-phoi", "thu-vien", "bo-truyen", "xuong" }),
+        new("so", "Sổ", new[] { "so-da-loc", "kiem-duyet-so" }),
+        new("quan-ly", "Quản lý", new[] { "tai-khoan" }),
+        new("cai-dat", "Cài đặt", new[] { "duyet-quyen", "radar-quyet-dinh", "mang-tram", "ai-local", "kho-khoa", "cai-dat" }),
     };
     public static bool IsGroup(string? id) => Groups.Any(g => g.Id == id);
-    /// <summary>1.1.43 đổi tên 2 nhóm: trạng thái thu gọn đã lưu của
-    /// "noi-dung"/"he-thong" chuyển sang "thu-vien"/"cai-dat", không
-    /// mất trạng thái gọn Cậu đã chọn; id lạ bỏ.</summary>
+    /// <summary>1.1.46 regroup muse2api: trạng thái thu gọn đã lưu
+    /// của nhóm cũ chuyển sang nhóm mới tương ứng (dieu-hanh/thu-vien/
+    /// noi-dung→khong-gian, so-duyet→so, tram/he-thong→cai-dat),
+    /// không mất trạng thái gọn Cậu đã chọn; id lạ bỏ.</summary>
     public static HashSet<string> MigrateCollapsed(IEnumerable<string>? collapsed) =>
         new((collapsed ?? Enumerable.Empty<string>())
             .Select(id => id switch
             {
-                "noi-dung" => "thu-vien",
-                "he-thong" => "cai-dat",
+                "noi-dung" or "dieu-hanh" or "thu-vien" => "khong-gian",
+                "so-duyet" => "so",
+                "he-thong" or "tram" => "cai-dat",
                 _ => id,
             })
             .Where(IsGroup));
@@ -291,7 +293,7 @@ public static class HarnessGate
         return new[]
         {
             new HarnessItem("Phiên bản Hub", version == Updater.CurrentVersion ? "ĐẠT" : "LỖI", version),
-            new HarnessItem("Menu 5 nhóm 15 trang", HubNav.Validate().Count == 0 ? "ĐẠT" : "LỖI", string.Join(" · ", HubNav.Groups.Select(g => g.Title))),
+            new HarnessItem("Menu muse2api 4 nhóm 15 trang, kiểm soát gom Cài đặt", HubNav.Validate().Count == 0 ? "ĐẠT" : "LỖI", string.Join(" · ", HubNav.Groups.Select(g => g.Title))),
             new HarnessItem("ShardBrowser cookie trạm", shardOk ? "ĐẠT" : "CẢNH BÁO",
                 shardOk ? "API cục bộ trả lời" : "chưa cài/chưa chạy, ghi rõ chưa kiểm"),
             Port("Kênh Tailscale 8765", tailnetRunning),

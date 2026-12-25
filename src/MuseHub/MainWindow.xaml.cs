@@ -61,6 +61,12 @@ public partial class MainWindow : Window
     private CdpStationChatDriver _chatDriver = null!;
     private string _chatStation = "Quan";
     private readonly Dictionary<string, List<string>> _chatHistory = new();
+    // 1.1.45 cửa sổ chat riêng từng trạm (ý muse2api): mỗi trạm một
+    // tab/ListBox riêng trong Hub, badge chưa đọc, realtime long-poll.
+    private readonly Dictionary<string, ListBox> _chatLists = new();
+    private readonly Dictionary<string, TabItem> _chatTabs = new();
+    private readonly Dictionary<string, int> _chatUnread = new();
+    private readonly Dictionary<string, long> _chatLastEventSeq = new();
     private string _channelToken = "";
     private readonly PairingGate _pairing = new();
     private bool _shardOk, _hermesOpen, _n8nOpen;
@@ -131,13 +137,13 @@ public partial class MainWindow : Window
         PillList.ItemsSource = _pills; StartupCardList.ItemsSource = _startupCards; ReloadStartupCards(); ReloadRadar();
         QueueGrid.ItemsSource = _jobs; SeriesGrid.ItemsSource = _series; ApprovalGrid.ItemsSource = _approvals; ReloadApprovals(force: true); SoGrid.ItemsSource = _soProposals; ReloadSo(force: true);
         ArchifyList.ItemsSource = ArchifyMap.Links.Select(l => $"{l.From} → {l.To}").ToList();
-        RefreshKeys(); RefreshQueueStatus(); RefreshDesk();
+        RefreshKeys(); RefreshQueueStatus(); RefreshDesk(); BuildStationChatTabs();
         foreach (var m in new ChatStore(_paths.HallFile).Load())
         {
             HallList.Items.Add(HallSources.Format(m.Sender, null, m.Text, m.Source, m.Kind));
             SeedChatHistory(m.Sender, m.Text);
         }
-        StartChannel();
+        StartChannel(); _ = WatchChatEventsAsync();
         _updateTimer.Tick += async (_, _) => await CheckUpdateAsync(silent: true);
         _statusTimer.Tick += async (_, _) => await RefreshStatusAsync();
         _updateTimer.Start(); _statusTimer.Start();
@@ -471,7 +477,7 @@ public partial class MainWindow : Window
             if (ChatStationRoute.IsForStation(st, sender, target))
             {
                 var line = sender == st ? $"{st}: {text}" : $"{sender} → {st}: {text}";
-                Dispatcher.Invoke(() => AppendChat(st, line));
+                Dispatcher.Invoke(() => AppendChat(st, line, incoming: sender == st));
             }
     }
     /// <summary>Nạp lại lịch sử cửa sổ trạm từ file sảnh khi mở Hub:
@@ -615,9 +621,76 @@ public partial class MainWindow : Window
     });
 
     // ---- Chat trạm qua ShardBrowser (1.1.5) ----
-    private void ChatStation_Click(object sender, RoutedEventArgs e)
+    // 1.1.45: dựng cửa sổ chat riêng từng trạm (tab + ListBox riêng),
+    // lịch sử mỗi trạm tách hẳn, badge chưa đọc trên tiêu đề tab.
+    private void BuildStationChatTabs()
     {
-        if (sender is Button b && b.Tag is string st) { _chatStation = st; RenderChat(); }
+        foreach (var w in StationChatWindows.Build())
+        {
+            var list = new ListBox
+            {
+                Background = (System.Windows.Media.Brush)FindResource("Panel"),
+                Foreground = (System.Windows.Media.Brush)FindResource("TextMain"),
+            };
+            System.Windows.Controls.ScrollViewer.SetHorizontalScrollBarVisibility(
+                list, System.Windows.Controls.ScrollBarVisibility.Disabled);
+            var tab = new TabItem { Header = w.Label, Tag = w.Station, Content = list };
+            _chatLists[w.Station] = list; _chatTabs[w.Station] = tab;
+            StationChatTabs.Items.Add(tab);
+        }
+        OpenChatWindow(_chatStation);
+    }
+    private void StationChatTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (StationChatTabs.SelectedItem is TabItem tab && tab.Tag is string st
+            && st != _chatStation) OpenChatWindow(st);
+    }
+    /// <summary>Mở cửa sổ chat của trạm: chọn đúng tab riêng, xoá
+    /// badge chưa đọc của trạm đó, không mở web ngoài.</summary>
+    private void OpenChatWindow(string station)
+    {
+        var st = StationDesk.OpenTarget(station);
+        if (st.Length == 0) return;
+        _chatStation = st; _chatUnread[st] = 0;
+        if (_chatTabs.TryGetValue(st, out var tab))
+            StationChatTabs.SelectedItem = tab;
+        RenderChat();
+    }
+    private void RefreshChatWindowHeaders()
+    {
+        foreach (var w in StationChatWindows.Build(_chatUnread, _chatLastEventSeq))
+            if (_chatTabs.TryGetValue(w.Station, out var tab))
+                tab.Header = w.Label;
+    }
+    /// <summary>Realtime: nghe hàng sự kiện đẩy bằng long-poll trong
+    /// tiến trình (WaitSince tối đa 25 giây, có sự kiện thức ngay),
+    /// badge đúng cửa sổ trạm chủ sự kiện + dòng trạng thái.</summary>
+    private async Task WatchChatEventsAsync()
+    {
+        var cursor = _eventStore.LatestSeq;
+        while (true)
+        {
+            List<HubEvent> items;
+            try { items = await Task.Run(() => _eventStore.WaitSince(cursor, 25)); }
+            catch { await Task.Delay(5000); continue; }
+            foreach (var e in items)
+            {
+                cursor = Math.Max(cursor, e.Seq);
+                Dispatcher.Invoke(() =>
+                {
+                    if (StationChatWindows.IsEventFor(e.Station, e))
+                    {
+                        _chatLastEventSeq[e.Station] = e.Seq;
+                        _chatUnread[e.Station] = StationChatWindows.NextUnread(
+                            _chatUnread.GetValueOrDefault(e.Station),
+                            e.Station == _chatStation, isIncoming: true);
+                    }
+                    ChatRealtimeStatus.Text = StationChatWindows.RealtimeNote +
+                        $" Sự kiện gần nhất {e.Label}";
+                    RefreshChatWindowHeaders();
+                });
+            }
+        }
     }
     // 1.1.44 Desk trạm (chưng cất Muse Desk): bảng hồ sơ từ hàng
     // trạm thật; bấm thẻ mở khung chat trạm đó ngay trong Hub,
@@ -634,7 +707,7 @@ public partial class MainWindow : Window
         if (sender is not Button b || b.Tag is not string tag) return;
         var st = StationDesk.OpenTarget(tag);
         if (st.Length == 0) return;
-        _chatStation = st; RenderChat(); ShowPage("sanh-chat");
+        OpenChatWindow(st); ShowPage("sanh-chat");
         SanhChatTabs.SelectedIndex = 1;
         ChatInput.Focus();
     }
@@ -643,22 +716,36 @@ public partial class MainWindow : Window
         ChatStationStatus.Text = MuseNetworkBridgeStore.IsBridgeStation(_chatStation)
             ? $"Cửa sổ chat: {_chatStation} · cầu Muse Network qua Quan (hàng đợi bền seq), CDP ShardBrowser chỉ dự phòng"
             : $"Cửa sổ chat: {_chatStation} · qua sảnh Hub/bộ canh, không mở web";
-        ChatList.Items.Clear();
-        if (_chatHistory.TryGetValue(_chatStation, out var lines))
-            foreach (var l in lines) ChatList.Items.Add(l);
+        RefreshChatWindowHeaders();
+        if (_chatLists.TryGetValue(_chatStation, out var list)
+            && _chatHistory.TryGetValue(_chatStation, out var lines)
+            && list.Items.Count != lines.Count)
+        {
+            list.Items.Clear();
+            foreach (var l in lines) list.Items.Add(l);
+        }
     }
-    private int AppendChat(string station, string line)
+    private int AppendChat(string station, string line, bool incoming = false)
     {
         if (!_chatHistory.TryGetValue(station, out var lines)) _chatHistory[station] = lines = new();
         lines.Add(line);
-        if (station == _chatStation) { RenderChat(); ChatList.ScrollIntoView(line); }
+        // Tin hiện ngay trong cửa sổ riêng của trạm kể cả khi tab
+        // chưa mở; trạm gửi tới cửa sổ chưa mở thì badge chưa đọc.
+        if (_chatLists.TryGetValue(station, out var list))
+        { list.Items.Add(line); list.ScrollIntoView(line); }
+        _chatUnread[station] = StationChatWindows.NextUnread(
+            _chatUnread.GetValueOrDefault(station),
+            station == _chatStation, incoming);
+        RefreshChatWindowHeaders();
         return lines.Count - 1;
     }
     private void UpdateChat(string station, int index, string line)
     {
         if (!_chatHistory.TryGetValue(station, out var lines) || index < 0 || index >= lines.Count) return;
         lines[index] = line;
-        if (station == _chatStation) { RenderChat(); ChatList.ScrollIntoView(line); }
+        if (_chatLists.TryGetValue(station, out var list)
+            && index < list.Items.Count)
+        { list.Items[index] = line; list.ScrollIntoView(line); }
     }
     private void ChatInput_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
@@ -713,7 +800,7 @@ public partial class MainWindow : Window
     private void Pill_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button b && b.Tag is string st)
-        { _chatStation = st; RenderChat(); ShowPage("sanh-chat"); }
+        { OpenChatWindow(st); ShowPage("sanh-chat"); }
     }
     // Gõ "/" trong ô chat: hiện lệnh/kỹ năng của trạm đang chọn.
     private void ChatInput_TextChanged(object sender, TextChangedEventArgs e)
@@ -747,7 +834,7 @@ public partial class MainWindow : Window
         if (sender is not Button b || b.Tag is not string name) return;
         var card = _startupCards.FirstOrDefault(c => c.Name == name);
         if (card is null) return;
-        _chatStation = card.Station; RenderChat();
+        OpenChatWindow(card.Station);
         ChatInput.Text = card.Text; CardName.Text = card.Name;
         ChatInput.CaretIndex = ChatInput.Text.Length; ChatInput.Focus();
         ChatStatus.Text = $"Đã chèn thẻ lệnh «{card.Name}» cho {card.Station}; sửa nếu cần rồi bấm Gửi trạm này.";
@@ -1288,7 +1375,7 @@ public partial class MainWindow : Window
     {
         if (DecisionGrid.SelectedItem is not DecisionItem d)
         { RadarStatus.Text = "Chọn một việc trong hộp quyết định trước."; return; }
-        _chatStation = d.Station; RenderChat(); ShowPage("sanh-chat");
+        OpenChatWindow(d.Station); ShowPage("sanh-chat");
     }
     private void ApproveDecision_Click(object sender, RoutedEventArgs e) => DecideDecision(true);
     private void RejectDecision_Click(object sender, RoutedEventArgs e) => DecideDecision(false);

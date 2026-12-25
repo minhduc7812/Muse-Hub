@@ -3,15 +3,15 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
   <Application.Resources>
-    <SolidColorBrush x:Key="Bg" Color="#0E141B"/>
-    <SolidColorBrush x:Key="Panel" Color="#16202B"/>
-    <SolidColorBrush x:Key="Card" Color="#1B2531"/>
-    <SolidColorBrush x:Key="CardHover" Color="#27333F"/>
-    <SolidColorBrush x:Key="TextMain" Color="#EAF1F5"/>
-    <SolidColorBrush x:Key="TextMuted" Color="#97A6B4"/>
-    <SolidColorBrush x:Key="Accent" Color="#A3E635"/>
-    <SolidColorBrush x:Key="AccentSoft" Color="#33451F"/>
-    <SolidColorBrush x:Key="Line" Color="#2E3D4B"/>
+    <SolidColorBrush x:Key="Bg" Color="#101010"/>
+    <SolidColorBrush x:Key="Panel" Color="#161616"/>
+    <SolidColorBrush x:Key="Card" Color="#1E1E1E"/>
+    <SolidColorBrush x:Key="CardHover" Color="#2A2A2A"/>
+    <SolidColorBrush x:Key="TextMain" Color="#F2F2F2"/>
+    <SolidColorBrush x:Key="TextMuted" Color="#A3A3A3"/>
+    <SolidColorBrush x:Key="Accent" Color="#9BE7B4"/>
+    <SolidColorBrush x:Key="AccentSoft" Color="#1F3328"/>
+    <SolidColorBrush x:Key="Line" Color="#2E2E2E"/>
 
     <Style TargetType="Window">
       <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
@@ -149,7 +149,7 @@
       </Setter>
     </Style>
 
-    <!-- 1.1.43: menu gọn khoa học, mục thấp hơn, khoảng cách chặt hơn -->
+    <!-- 1.1.46: giao diện tối gọn kiểu muse2api, mục thấp, chặt -->
     <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="MinHeight" Value="36"/>
       <Setter Property="Margin" Value="10,1"/>

@@ -88,7 +88,7 @@ for needle in ("RadarQuota", "DecisionBox", "JobApiPolicy", "QuotaStore",
     if needle not in all_src: fails.append(f"radar/quota/jobs thieu {needle}")
 # 1.1.35: menu 5 nhom theo viec + o tim muc + muc dang mo noi ro.
 for needle in ("HubNav", "NavGroupHeader", "NavSearch", "MarkActiveNav",
-               "ĐIỀU HÀNH", "SỔ &amp; DUYỆT", "THƯ VIỆN", "CÀI ĐẶT", "Ctrl+K"):
+               "KHÔNG GIAN LÀM VIỆC", "QUẢN LÝ", "CÀI ĐẶT", "Ctrl+K"):
     if needle not in all_src: fails.append(f"menu nhom thieu {needle}")
 # 1.1.35 sua nut duyet: hop quyet dinh phai co nut Duyet/Tu choi bam
 # that (1.1.34 chi mo trang/chat, Cậu khong bam duyet duoc) + chon san
@@ -100,8 +100,7 @@ for needle in ("ApproveDecision_Click", "RejectDecision_Click",
 # 1.1.36: tieu de nhom menu la nut so/thu gon tab nho, nho ben
 # settings, tim kiem tam so nhom thu, nut thu/so tat ca.
 for needle in ("NavGroup_Click", "NavCollapseAll_Click", "ApplyNavState",
-               "ToggleCollapsed", "CollapsedNavGroups", "nav-group:dieu-hanh",
-               "nav-group:cai-dat", "Thu gọn tất cả nhóm", "▸", "▾"):
+               "ToggleCollapsed", "CollapsedNavGroups",                "nav-group:cai-dat", "nav-group:khong-gian", "Thu gọn tất cả nhóm", "▸", "▾"):
     if needle not in all_src: fails.append(f"menu so/thu gon thieu {needle}")
 # 1.1.37 gom loi y Rustrak: fingerprint + loc bi mat + tai phat +
 # suc khoe ban + API /errors + nut dong loi, khong gui loi ra ngoai.
@@ -149,7 +148,7 @@ for needle in ("ScrollViewer.HorizontalScrollBarVisibility",
                "HorizontalContentAlignment", "MinRowHeight",
                'TextWrapping" Value="Wrap"'):
     if needle not in app_xaml: fails.append(f"xuong dong App.xaml thieu {needle}")
-for name in ("HallList", "ChatList", "LocalList"):
+for name in ("HallList", "LocalList"):
     if f'x:Name="{name}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"' not in xaml:
         fails.append(f"xuong dong {name} con thanh ngang")
 if 'x:Name="RailLog" Text="" Margin="12" TextWrapping="Wrap"' not in xaml:
@@ -159,12 +158,12 @@ if " RowHeight=" in xaml or 'Property="RowHeight"' in app_xaml:
 # 1.1.43 gop menu gon khoa hoc (Cau phan A 08:16 25/12): 5 nhom
 # Dieu hanh/So & Duyet/Tram/Thu vien/Cai dat, radar-quota-su kien o
 # Tram, tai khoan & proxy o Cai dat, chuyen trang thai thu gon cu.
-for needle in ("nav-group:thu-vien", "Radar · Quota · Sự kiện",
+for needle in ("nav-group:khong-gian", "Radar · Quota · Sự kiện",
                "Vault · ZeroMem · Bộ não", "Cài đặt · Giao diện",
-               "MigrateCollapsed", '"noi-dung" => "thu-vien"',
-               '"he-thong" => "cai-dat"'):
+               "MigrateCollapsed", '"noi-dung" or "dieu-hanh" or "thu-vien" => "khong-gian"',
+               '"he-thong" or "tram" => "cai-dat"'):
     if needle not in all_src: fails.append(f"menu gon 1.1.43 thieu {needle}")
-for old in ("nav-group:noi-dung", "nav-group:he-thong", "▾  NỘI DUNG", "▾  HỆ THỐNG"):
+for old in ("nav-group:noi-dung", "nav-group:he-thong", "nav-group:dieu-hanh", "nav-group:tram", "▾  ĐIỀU HÀNH", "▾  TRẠM"):
     if old in xaml: fails.append(f"menu gon 1.1.43 con nhom cu {old}")
 _nav_tags = re.findall(r'Style="\{StaticResource NavButton\}"[^>]*Tag="([\w-]+)"', xaml)
 if len(_nav_tags) != 15 or len(set(_nav_tags)) != 15:
@@ -179,6 +178,27 @@ for needle in ("StationDesk", "DeskCard", "DeskCards", "DeskCard_Click",
                "PhoneCards", "deskNote", "pickStation",
                "Mở khung chat", "SanhChatTabs"):
     if needle not in all_src: fails.append(f"desk tram 1.1.44 thieu {needle}")
+
+# 1.1.45 cua so chat rieng tung tram realtime (y muse2api, Cau
+# phan A 08:48 25/12): tab rieng tung tram, badge chua doc, su
+# kien day long-poll, khong pool cookie/cai goc, giu Desk/cau.
+for needle in ("StationChatWindows", "StationChatWindow",
+               "StationChatTabs", "ChatRealtimeStatus",
+               "Cửa sổ chat riêng từng trạm", "không pool cookie",
+               "không cài muse2api gốc", "WatchChatEventsAsync",
+               "WaitSince(cursor, 25)", "NextUnread", "chatWindows",
+               "chatRealtimeNote", "OpenChatWindow"):
+    if needle not in all_src: fails.append(f"chat tram realtime 1.1.45 thieu {needle}")
+
+# 1.1.46 giao dien muse2api (Cau phan A 08:51 25/12): menu Tong
+# quan/Chat tram/Thu vien/Tai khoan tram, kiem soat Tailnet/
+# ShardBrowser/Hermes/n8n/duyet quyen/Radar gom Cai dat, toi gon.
+for needle in ("KHÔNG GIAN LÀM VIỆC", "Chat trạm", "Thư viện",
+               "Tài khoản trạm", "Kiểm soát gom tại đây",
+               "Kiểm soát Tailnet · ShardBrowser · Hermes/n8n · Duyệt quyền · Radar",
+               "nav-group:quan-ly", "nav-group:so",
+               '"khong-gian"', '"quan-ly"'):
+    if needle not in all_src: fails.append(f"giao dien muse2api 1.1.46 thieu {needle}")
 print(f"nút: {len(buttons)} · x:Name: {len(names)} · trùng: {len(dups)}")
 print("lớp Core không ai gọi ngoài file:", ", ".join(dead) if dead else "không có")
 for f in fails: print("FAIL", f)
