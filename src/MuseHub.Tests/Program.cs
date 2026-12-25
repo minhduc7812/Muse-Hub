@@ -11,7 +11,7 @@ void Check(string name, bool ok)
 }
 
 // Trang + bảng trạm
-Check("15 trang radar + sanh chat + so", HubPages.All.Length == 15 && HubPages.IsValid("radar-quyet-dinh") && HubPages.IsValid("sanh-chat") && !HubPages.IsValid("sanh") && !HubPages.IsValid("chat-tram") && HubPages.IsValid("ai-local") && HubPages.IsValid("so-da-loc"));
+Check("16 trang tram token nhip tim + radar + sanh chat + so", HubPages.All.Length == 16 && HubPages.IsValid("tram") && HubPages.IsValid("radar-quyet-dinh") && HubPages.IsValid("sanh-chat") && !HubPages.IsValid("sanh") && !HubPages.IsValid("chat-tram") && HubPages.IsValid("ai-local") && HubPages.IsValid("so-da-loc"));
 Check("chat tram qua sanh bo canh", ChatStationRoute.Stations.Contains("Beacon") && ChatStationRoute.TargetFor("Beacon") == "Beacon" && ChatStationRoute.IsReplyFor("Beacon", "Beacon", "Quan") && !ChatStationRoute.IsReplyFor("Beacon", "Ember", "Quan"));
 Check("dinh tuyen Beacon target Quan vao cua so Beacon", ChatStationRoute.IsForStation("Beacon", "Beacon", "Quan") && !ChatStationRoute.IsForStation("Ember", "Beacon", "Quan"));
 Check("dinh tuyen Cau target Beacon vao cua so Beacon", ChatStationRoute.IsForStation("Beacon", "Cậu", "Beacon") && ChatStationRoute.IsForStation("Beacon", "Cậu", "@Beacon") && ChatStationRoute.IsForStation("Beacon", "Quan", "Beacon,Ember") && !ChatStationRoute.IsForStation("Milo", "Cậu", "Beacon"));
@@ -134,9 +134,9 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien kinh toi Glass Sidebar", !HubTheme.IsLight(HubTheme.Bg) && !HubTheme.IsLight(HubTheme.Card) && HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#9BE7B4" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.46", Updater.CurrentVersion == "1.1.46" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.47", Updater.CurrentVersion == "1.1.47" && Updater.AutoCheckIntervalMinutes == 15);
 Check("updater khong tu cap nhat vong lap ban hien tai",
-    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.47"));
+    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.48"));
 Check("chuong 15/30/45 schtasks truc tiep khong cmd",
     AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py").Contains("/Create")
     && AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py")
@@ -235,8 +235,8 @@ Check("mang tram 5 tram da noi", MuseNetwork.Connected.Count == 5
     && MuseNetwork.RoleOf("Milo").Contains("ký kiểm chứng")
     && MuseNetwork.RoleOf("TTS").Contains("điều phối/checkpoint")
     && MuseNetwork.ReceiptOf("Rocky").Contains("10:11"));
-Check("so version", Updater.IsNewer("1.1.47") && !Updater.IsNewer("1.1.46") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.47") && !Updater.IsAcceptableUpdate("1.1.46") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.48") && !Updater.IsNewer("1.1.47") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.48") && !Updater.IsAcceptableUpdate("1.1.47") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -1130,9 +1130,10 @@ Check("module radar-quota trong catalog/profile quan",
 // 1.1.46: giao diện muse2api 4 nhóm phủ đúng 15 trang, kiểm soát
 // Tailnet/ShardBrowser/Hermes/n8n/duyệt quyền/Radar gom Cài đặt,
 // menu chính Tổng quan/Chat trạm/Thư viện/Tài khoản trạm.
-Check("menu muse2api 4 nhom phu dung 15 trang khong trung",
+Check("menu muse2api 4 nhom phu dung 16 trang khong trung",
     HubNav.Groups.Length == 4 && HubNav.Validate().Count == 0
-    && HubNav.Groups.SelectMany(g => g.PageIds).Count() == 15);
+    && HubNav.Groups.SelectMany(g => g.PageIds).Count() == 16
+    && HubNav.GroupIdOf("tram") == "quan-ly");
 Check("menu muse2api tong quan chat thu vien tai khoan tram",
     HubNav.Groups[0].PageIds[0] == "tong-quan"
     && HubNav.GroupIdOf("sanh-chat") == "khong-gian"
@@ -1151,6 +1152,42 @@ Check("menu muse2api kiem soat gom cai dat",
 Check("menu muse2api chuyen trang thai thu gon nhom cu",
     HubNav.MigrateCollapsed(new[] { "noi-dung", "he-thong", "tram", "dieu-hanh", "so-duyet", "nhom-la" })
         .SetEquals(new[] { "khong-gian", "cai-dat", "so" }));
+
+// 1.1.47 mục riêng Trạm · Token · Nhịp tim (Cậu phán A 08:54
+// 25/12/2026): bảng hạn mức tuần kiểu muse2api, số thật chưa đo
+// ghi chưa đo, lọc Tất cả/Sắp hết/Đã hết/Chưa rõ, nhịp tim/RAM.
+var tramQuota = new StationQuota { Station = "Milo", WeeklyPercent = 53,
+    WeeklyReset = "2026-12-26T13:35+07:00", ExtraPercent = 0,
+    ExtraRemaining = "1 tỷ", MeasuredAt = "2026-12-25 08:00", RamKb = 350 * 1024 };
+var tramRows = StationStatusBoard.Build(TaskBoard.BoardStations,
+    RadarQuota.Radar(TaskBoard.BoardStations, Array.Empty<TaskItem>(),
+        Array.Empty<DurableRun>(), Array.Empty<DecisionItem>(),
+        Array.Empty<SilenceAlert>(), new[] { tramQuota }),
+    new[] { tramQuota },
+    new[] { ("Milo", "@milo", true, (DateTime?)new DateTime(2026,12,25,8,50,0)) },
+    st => st != "TTS", new DateTime(2026,12,25,8,51,0));
+Check("bang tram du tram khong trung",
+    tramRows.Count == TaskBoard.BoardStations.Length
+    && StationStatusBoard.Validate(tramRows, TaskBoard.BoardStations).Count == 0);
+Check("bang tram token tuan con lai reset bo sung ram",
+    tramRows.First(r => r.Station == "Milo") is { WeeklyRemainingPercent: 47 } miloRow
+    && miloRow.WeeklyLabel.Contains("47%")
+    && miloRow.ResetLabel.Contains("26 tháng 12")
+    && miloRow.ExtraLabel.Contains("1 tỷ")
+    && miloRow.RamLabel.Contains("350 MB")
+    && miloRow.HeartbeatLabel.Contains("đang chạm kênh"));
+Check("bang tram chua bao ghi chua do khong bia so",
+    tramRows.First(r => r.Station == "Beacon") is { WeeklyRemainingPercent: -1 } beaconRow
+    && beaconRow.WeeklyLabel == "chưa đo"
+    && beaconRow.RamLabel.Contains("chưa đo")
+    && beaconRow.FilterKey == "chua-ro");
+Check("bang tram loc sap het da het chua ro tat ca",
+    StationStatusBoard.Filter(tramRows, "chua-ro", null).Count == tramRows.Count - 1
+    && StationStatusBoard.Filter(tramRows, "tat-ca", "milo").Count == 1
+    && StationStatusBoard.Summary(tramRows).Contains("Chưa rõ"));
+Check("bang tram bat tat dung bang tai khoan",
+    tramRows.First(r => r.Station == "TTS").Enabled == false
+    && tramRows.First(r => r.Station == "Milo").EnabledLabel.Contains("Bật"));
 
 // 1.1.44 Desk trạm (chưng cất Muse Desk/Hoạt Asahi, Cậu phán A
 // 08:20 25/12/2026): bảng hồ sơ bấm mở khung chat trong Hub,

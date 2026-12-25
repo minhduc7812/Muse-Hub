@@ -12,7 +12,7 @@ public static class HubPages
     public static readonly PageDef[] All =
     {
         new("tong-quan", "Tổng quan"), new("dieu-phoi", "Điều phối"), new("radar-quyet-dinh", "Radar & Quyết định"), new("duyet-quyen", "Duyệt quyền"), new("so-da-loc", "Sổ đã lọc"), new("kiem-duyet-so", "Kiểm duyệt Sổ"), new("sanh-chat", "Sảnh & Chat trạm"), new("mang-tram", "Mạng trạm"),
-        new("tai-khoan", "Tài khoản & Proxy"), new("thu-vien", "Thư viện"),
+        new("tram", "Trạm · Token · Nhịp tim"), new("tai-khoan", "Tài khoản & Proxy"), new("thu-vien", "Thư viện"),
         new("bo-truyen", "Bộ truyện / Dự án Video"), new("xuong", "Xưởng"),
         new("ai-local", "AI Local"), new("kho-khoa", "Kho khóa"),
         new("cai-dat", "Cài đặt"),
@@ -34,7 +34,7 @@ public static class HubNav
     {
         new("khong-gian", "Không gian làm việc", new[] { "tong-quan", "sanh-chat", "dieu-phoi", "thu-vien", "bo-truyen", "xuong" }),
         new("so", "Sổ", new[] { "so-da-loc", "kiem-duyet-so" }),
-        new("quan-ly", "Quản lý", new[] { "tai-khoan" }),
+        new("quan-ly", "Quản lý", new[] { "tram", "tai-khoan" }),
         new("cai-dat", "Cài đặt", new[] { "duyet-quyen", "radar-quyet-dinh", "mang-tram", "ai-local", "kho-khoa", "cai-dat" }),
     };
     public static bool IsGroup(string? id) => Groups.Any(g => g.Id == id);
@@ -64,7 +64,8 @@ public static class HubNav
     /// <summary>Nhãn nút nhóm: ▾ đang sổ, ▸ đang thu gọn.</summary>
     public static string HeaderLabel(NavGroup group, bool collapsed) =>
         (collapsed ? "▸  " : "▾  ") + group.Title.ToUpperInvariant();
-    /// <summary>Rỗng = menu phủ đúng 15 trang, không trùng, không trang lạ.</summary>
+    /// <summary>Rỗng = menu phủ đúng 16 trang (1.1.47 thêm mục riêng
+    /// Trạm · Token · Nhịp tim), không trùng, không trang lạ.</summary>
     public static List<string> Validate()
     {
         var ids = Groups.SelectMany(g => g.PageIds).ToList();
@@ -293,7 +294,7 @@ public static class HarnessGate
         return new[]
         {
             new HarnessItem("Phiên bản Hub", version == Updater.CurrentVersion ? "ĐẠT" : "LỖI", version),
-            new HarnessItem("Menu muse2api 4 nhóm 15 trang, kiểm soát gom Cài đặt", HubNav.Validate().Count == 0 ? "ĐẠT" : "LỖI", string.Join(" · ", HubNav.Groups.Select(g => g.Title))),
+            new HarnessItem("Menu muse2api 4 nhóm 16 trang (thêm Trạm · Token · Nhịp tim), kiểm soát gom Cài đặt", HubNav.Validate().Count == 0 ? "ĐẠT" : "LỖI", string.Join(" · ", HubNav.Groups.Select(g => g.Title))),
             new HarnessItem("ShardBrowser cookie trạm", shardOk ? "ĐẠT" : "CẢNH BÁO",
                 shardOk ? "API cục bộ trả lời" : "chưa cài/chưa chạy, ghi rõ chưa kiểm"),
             Port("Kênh Tailscale 8765", tailnetRunning),

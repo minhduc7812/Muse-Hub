@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
-        Title="Muse Hub 1.1.46" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
+        Title="Muse Hub 1.1.47" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
         Background="{StaticResource Bg}" PreviewKeyDown="Window_PreviewKeyDown">
   <Grid>
     <Grid.ColumnDefinitions>
@@ -23,7 +23,7 @@
         </Border>
         <TextBlock x:Name="NavTitle" Text="  Muse Hub" FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center"/>
       </DockPanel>
-      <TextBlock x:Name="NavSubtitle" Text="Điều hành trạm nhà · 1.1.46" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="18,0,18,10"/>
+      <TextBlock x:Name="NavSubtitle" Text="Điều hành trạm nhà · 1.1.47" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="18,0,18,10"/>
       <TextBox x:Name="NavSearch" Margin="12,0,12,4" MinHeight="38" Padding="10,6"
                TextChanged="NavSearch_TextChanged" PreviewKeyDown="NavSearch_PreviewKeyDown"
                ToolTip="Gõ để lọc mục menu (Ctrl+K). Enter mở mục đầu tiên khớp, Esc xoá lọc."/>
@@ -47,6 +47,7 @@
       <Button Style="{StaticResource NavButton}" Content="▤  Sổ" Tag="so-da-loc" Click="Nav_Click" ToolTip="Sổ nhúng nguyên xi trong Hub, không mở trình duyệt web; sửa qua kiểm duyệt"/>
       <Button Style="{StaticResource NavButton}" Content="✓  Kiểm duyệt Sổ" x:Name="NavSo" Tag="kiem-duyet-so" Click="Nav_Click" ToolTip="Đề xuất sửa Sổ chờ Cậu duyệt"/>
       <Button Style="{StaticResource NavGroupHeader}" Content="▾  QUẢN LÝ" Tag="nav-group:quan-ly" Click="NavGroup_Click" ToolTip="Bấm để sổ/thu gọn các mục trong nhóm"/>
+      <Button Style="{StaticResource NavButton}" Content="◉  Trạm · Token · Nhịp tim" Tag="tram" Click="Nav_Click" ToolTip="Mục riêng trạng thái trạm, hạn mức tuần token, reset, nhịp tim, RAM; chưa báo ghi chưa đo"/>
       <Button Style="{StaticResource NavButton}" Content="♟  Tài khoản trạm" Tag="tai-khoan" Click="Nav_Click" ToolTip="Tài khoản &amp; Proxy từng trạm, ShardBrowser, proxy mặc định tắt, quota 2 bể"/>
       <Button Style="{StaticResource NavGroupHeader}" Content="▾  CÀI ĐẶT" Tag="nav-group:cai-dat" Click="NavGroup_Click" ToolTip="Kiểm soát gom tại đây: duyệt quyền, Radar, Tailnet, Hermes/n8n, kho khóa"/>
       <Button Style="{StaticResource NavButton}" Content="⛨  Duyệt quyền" x:Name="NavApprovals" Tag="duyet-quyen" Click="Nav_Click" ToolTip="Yêu cầu quyền và lệnh AI của trạm chờ Cậu duyệt"/>
@@ -426,6 +427,86 @@
       </ScrollViewer>
 
       <!-- Tài khoản & Proxy -->
+      <!-- 1.1.47 mục riêng Trạm · Token · Nhịp tim (Cậu phán A
+           08:54 25/12/2026, kiểu HẠN MỨC TUẦN muse2api): trạng
+           thái, token tuần còn lại/reset, bổ sung, nhịp tim
+           presence, RAM, bật/tắt, thao tác chat; chưa đo ghi rõ -->
+      <ScrollViewer x:Name="Page_tram" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel>
+        <TextBlock Text="HẠN MỨC TUẦN — Trạm · Token · Nhịp tim" FontSize="24" FontWeight="SemiBold"/>
+        <TextBlock Text="Trạng thái radar, token tuần còn lại và ngày cấp lại, token bổ sung, nhịp tim chạm kênh Tailnet, RAM trạm báo kèm phiếu quota. Số thật kèm giờ đo; trạm chưa báo ghi chưa đo, không bịa số. Bật/tắt tại đây là bật/tắt sảnh như trang Tài khoản trạm."/>
+        <TextBlock x:Name="StationStatusSummary" Text="Trạm: chưa tải"/>
+        <WrapPanel>
+          <Button Content="Tất cả" Tag="tat-ca" Click="StationFilter_Click"/>
+          <Button Content="Sắp hết" Tag="sap-het" Click="StationFilter_Click"/>
+          <Button Content="Đã hết" Tag="da-het" Click="StationFilter_Click"/>
+          <Button Content="Chưa rõ" Tag="chua-ro" Click="StationFilter_Click"/>
+          <TextBox x:Name="StationSearch" Width="240" ToolTip="Tìm tên trạm hoặc mail"/>
+          <Button Content="Tìm / lọc" Click="StationSearch_Click"/>
+          <Button Content="Làm mới hạn mức" Click="RefreshStationStatus_Click"/>
+        </WrapPanel>
+        <DataGrid x:Name="StationStatusGrid" Height="520" MinRowHeight="64">
+          <DataGrid.Columns>
+            <DataGridTemplateColumn Header="Trạm" Width="170">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <StackPanel>
+                    <TextBlock Text="{Binding Station}" FontWeight="SemiBold" Margin="0"/>
+                    <TextBlock Text="{Binding Mail}" FontSize="11" Margin="0" Foreground="{StaticResource TextMuted}"/>
+                  </StackPanel>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="Trạng thái" Binding="{Binding StateLabel}" Width="150"/>
+            <DataGridTemplateColumn Header="Token tuần còn lại" Width="240">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <StackPanel>
+                    <ProgressBar Minimum="0" Maximum="100" Height="6" Margin="0,2,6,1"
+                                 Value="{Binding WeeklyBarPercent, Mode=OneWay}"
+                                 Foreground="{StaticResource Accent}" Background="{StaticResource Line}"/>
+                    <TextBlock Margin="0">
+                      <Run Text="{Binding WeeklyLabel, Mode=OneWay}" FontWeight="SemiBold"/>
+                      <Run Text=" · "/><Run Text="{Binding WeeklyDetail, Mode=OneWay}"/>
+                    </TextBlock>
+                  </StackPanel>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="Cấp lại" Binding="{Binding ResetLabel}" Width="130"/>
+            <DataGridTextColumn Header="Token bổ sung" Binding="{Binding ExtraLabel}" Width="170"/>
+            <DataGridTemplateColumn Header="Nhịp tim · RAM" Width="280">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <StackPanel>
+                    <TextBlock Text="{Binding HeartbeatLabel}" Margin="0"/>
+                    <TextBlock Text="{Binding RamLabel}" FontSize="11" Margin="0" Foreground="{StaticResource TextMuted}"/>
+                  </StackPanel>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn Header="Bật" Width="90">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <Button Content="{Binding EnabledLabel}" Tag="{Binding Station}" Click="ToggleStation_Click"
+                          ToolTip="Bật/tắt trạm trong sảnh"/>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn Header="Thao tác" Width="110">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <Button Content="Chat trạm" Tag="{Binding Station}" Click="OpenStationChat_Click"
+                          ToolTip="Mở cửa sổ chat riêng trạm này trong Hub"/>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+          </DataGrid.Columns>
+        </DataGrid>
+        <TextBlock x:Name="StationStatusNote" Text=""/>
+      </StackPanel>
+      </ScrollViewer>
+
       <StackPanel x:Name="Page_tai_khoan" Visibility="Collapsed">
         <TextBlock Text="Tài khoản &amp; Proxy — cookie trạm bằng ShardBrowser" FontSize="24" FontWeight="SemiBold"/>
         <TextBlock x:Name="ShardStatus" Text="ShardBrowser: chưa kiểm"/>
@@ -590,7 +671,7 @@
         <StackPanel>
           <TextBlock Text="Cài đặt — kiểm soát gom tại đây" FontSize="24" FontWeight="SemiBold"/>
           <TextBlock Text="Kiểm soát Tailnet · ShardBrowser · Hermes/n8n · Duyệt quyền · Radar/Quota/Sự kiện · Kho khóa gom trong nhóm Cài đặt ở menu trái; menu chính chỉ giữ Tổng quan, Chat trạm, Thư viện, Tài khoản trạm."/>
-          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.1.46 — điện thoại: mở Tailscale rồi vào http://100.83.33.62:8765/phone"/>
+          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.1.47 — điện thoại: mở Tailscale rồi vào http://100.83.33.62:8765/phone"/>
           <WrapPanel>
             <Button Content="Kiểm bản mới ngay" Click="CheckUpdate_Click"/>
             <Button Content="Bật kênh Tailscale 8765" Click="ConnectTailnet_Click"/>
@@ -626,7 +707,7 @@
       <Button Content="Tailnet 8765: chưa kiểm" x:Name="RailTailnet" Tag="cai-dat" Click="Nav_Click"/>
       <Button Content="ShardBrowser: chưa kiểm" x:Name="RailShard" Tag="tai-khoan" Click="Nav_Click"/>
       <Button Content="Hermes/n8n: chưa kiểm" x:Name="RailAiLocal" Tag="ai-local" Click="Nav_Click"/>
-      <Button Content="Cập nhật: 1.1.46" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
+      <Button Content="Cập nhật: 1.1.47" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
       <TextBlock x:Name="RailLog" Text="" Margin="12" TextWrapping="Wrap"/>
     </StackPanel>
     </ScrollViewer>

@@ -166,7 +166,7 @@ for needle in ("nav-group:khong-gian", "Radar · Quota · Sự kiện",
 for old in ("nav-group:noi-dung", "nav-group:he-thong", "nav-group:dieu-hanh", "nav-group:tram", "▾  ĐIỀU HÀNH", "▾  TRẠM"):
     if old in xaml: fails.append(f"menu gon 1.1.43 con nhom cu {old}")
 _nav_tags = re.findall(r'Style="\{StaticResource NavButton\}"[^>]*Tag="([\w-]+)"', xaml)
-if len(_nav_tags) != 15 or len(set(_nav_tags)) != 15:
+if len(_nav_tags) != 16 or len(set(_nav_tags)) != 16:  # 1.1.47 them muc Tram
     fails.append(f"menu gon 1.1.43 muc menu {_nav_tags}")
 # 1.1.44 Desk tram (chung cat Muse Desk/Hoat Asahi, Cau phan A
 # 08:20 25/12): bang ho so bam mo khung chat trong Hub, dien thoai
@@ -199,6 +199,14 @@ for needle in ("KHÔNG GIAN LÀM VIỆC", "Chat trạm", "Thư viện",
                "nav-group:quan-ly", "nav-group:so",
                '"khong-gian"', '"quan-ly"'):
     if needle not in all_src: fails.append(f"giao dien muse2api 1.1.46 thieu {needle}")
+# 1.1.47 muc rieng Tram Token Nhip tim (Cau phan A 08:54 25/12):
+# bang han muc tuan kieu muse2api, loc, nhip tim/RAM, bat/tat,
+# thao tac chat, chua bao ghi chua do.
+for needle in ("StationStatusBoard", "StationStatusRow", "Page_tram",
+               "StationStatusGrid", "HẠN MỨC TUẦN", "Token tuần còn lại",
+               "Nhịp tim · RAM", "Làm mới hạn mức", "ToggleStation_Click",
+               "OpenStationChat_Click", "ram_kb", "chưa đo"):
+    if needle not in all_src: fails.append(f"muc tram token nhip tim 1.1.47 thieu {needle}")
 print(f"nút: {len(buttons)} · x:Name: {len(names)} · trùng: {len(dups)}")
 print("lớp Core không ai gọi ngoài file:", ", ".join(dead) if dead else "không có")
 for f in fails: print("FAIL", f)

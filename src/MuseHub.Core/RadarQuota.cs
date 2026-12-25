@@ -27,6 +27,8 @@ public sealed class StationQuota
     public int ExtraPercent { get; set; } = -1;
     public string ExtraRemaining { get; set; } = "";
     public string MeasuredAt { get; set; } = "";
+    // 1.1.47 RAM khả dụng trạm báo kèm phiếu quota (ram_kb), 0 = chưa đo.
+    public long RamKb { get; set; }
     public int Percent => Limit > 0 ? (int)Math.Min(999, Used * 100 / Limit) : -1;
     public bool AtCap => Limit > 0 && Used >= Limit;
     public bool NearCap => Limit > 0 && !AtCap && Percent >= 80;
@@ -169,6 +171,9 @@ public sealed class QuotaStore(string file)
             var x = Pct("bo_sung"); if (x >= 0) { q.ExtraPercent = x; q.ExtraRemaining = Str("bo_sung", "con_lai"); }
             if (r.TryGetProperty("do_luc", out var d) && d.ValueKind == JsonValueKind.String)
                 q.MeasuredAt = Cut(d.GetString(), 60);
+            if (r.TryGetProperty("ram_kb", out var ram) && ram.TryGetInt64(out var ramKb)
+                && ramKb > 0 && ramKb < 1024L * 1024 * 1024)
+                q.RamKb = ramKb;
         }
         catch { }
     }

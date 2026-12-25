@@ -40,6 +40,9 @@ public partial class MainWindow : Window
     private readonly EventStore _eventStore; // sự kiện đẩy long-poll 1.1.41
     private readonly ObservableCollection<ErrorGroup> _errorGroups = new();
     private readonly ObservableCollection<RadarCard> _radarCards = new();
+    // 1.1.47 mục riêng Trạm · Token · Nhịp tim
+    private readonly ObservableCollection<StationStatusRow> _stationStatus = new();
+    private string _stationFilter = "tat-ca";
     private readonly ObservableCollection<SubAgentPill> _pills = new();
     private readonly ObservableCollection<StartupCard> _startupCards = new();
     private readonly ObservableCollection<DecisionItem> _decisions = new();
@@ -133,7 +136,7 @@ public partial class MainWindow : Window
         NewTaskStation.ItemsSource = TaskBoard.BoardStations; NewTaskStation.Text = "Beacon";
         NewTaskRole.ItemsSource = TaskBoard.BuildRoles; NewTaskRole.Text = "";
         RefreshBoard();
-        RadarGrid.ItemsSource = _radarCards; DecisionGrid.ItemsSource = _decisions; ErrorGrid.ItemsSource = _errorGroups;
+        RadarGrid.ItemsSource = _radarCards; StationStatusGrid.ItemsSource = _stationStatus; DecisionGrid.ItemsSource = _decisions; ErrorGrid.ItemsSource = _errorGroups;
         PillList.ItemsSource = _pills; StartupCardList.ItemsSource = _startupCards; ReloadStartupCards(); ReloadRadar();
         QueueGrid.ItemsSource = _jobs; SeriesGrid.ItemsSource = _series; ApprovalGrid.ItemsSource = _approvals; ReloadApprovals(force: true); SoGrid.ItemsSource = _soProposals; ReloadSo(force: true);
         ArchifyList.ItemsSource = ArchifyMap.Links.Select(l => $"{l.From} → {l.To}").ToList();
@@ -173,7 +176,7 @@ public partial class MainWindow : Window
     {
         var pages = new Dictionary<string, FrameworkElement>
         {
-            ["tong-quan"] = Page_tong_quan, ["dieu-phoi"] = Page_dieu_phoi, ["radar-quyet-dinh"] = Page_radar_quyet_dinh, ["duyet-quyen"] = Page_duyet_quyen, ["so-da-loc"] = Page_so_da_loc, ["kiem-duyet-so"] = Page_kiem_duyet_so, ["sanh-chat"] = Page_sanh_chat, ["mang-tram"] = Page_mang_tram, ["tai-khoan"] = Page_tai_khoan, ["thu-vien"] = Page_thu_vien,
+            ["tong-quan"] = Page_tong_quan, ["dieu-phoi"] = Page_dieu_phoi, ["radar-quyet-dinh"] = Page_radar_quyet_dinh, ["duyet-quyen"] = Page_duyet_quyen, ["so-da-loc"] = Page_so_da_loc, ["kiem-duyet-so"] = Page_kiem_duyet_so, ["sanh-chat"] = Page_sanh_chat, ["mang-tram"] = Page_mang_tram, ["tram"] = Page_tram, ["tai-khoan"] = Page_tai_khoan, ["thu-vien"] = Page_thu_vien,
             ["bo-truyen"] = Page_bo_truyen, ["xuong"] = Page_xuong,
             ["ai-local"] = Page_ai_local, ["kho-khoa"] = Page_kho_khoa,
             ["cai-dat"] = Page_cai_dat,
@@ -187,6 +190,7 @@ public partial class MainWindow : Window
         // Sổ nhúng thật trong Hub: chỉ khởi tạo WebView2 khi trang Sổ hiện
         // (khởi tạo lúc trang ẩn dễ trắng/lỗi rồi phải mở web ngoài).
         if (id == "so-da-loc" && !_soLiveReady) _ = InitSoLiveAsync();
+        if (id == "tram") ReloadStationStatus();
     }
 
     /// <summary>Mục menu đang mở nổi nền xanh nhạt + chữ đậm để Cậu
@@ -1364,6 +1368,52 @@ public partial class MainWindow : Window
     }
     private void RefreshRadar_Click(object sender, RoutedEventArgs e)
     { ReloadRadar(); RadarStatus.Text = "Đã đọc lại radar/hộp quyết định/quota tại máy."; }
+
+    // ---- 1.1.47 mục riêng Trạm · Token · Nhịp tim ----
+    private void ReloadStationStatus()
+    {
+        var decisions = RadarQuota.DecisionBox(_approvalStore.Load(),
+            _runStore.Load(), _soStore.Load(), _commandStore.Load());
+        var cards = RadarQuota.Radar(TaskBoard.BoardStations, _tasks,
+            _runStore.Load(), decisions, _runStore.SilenceAlerts(),
+            _quotaStore.Load());
+        var rows = StationStatusBoard.Build(TaskBoard.BoardStations, cards,
+            _quotaStore.Load(), _registry.Presence(),
+            st => _rows.FirstOrDefault(r => r.Station == st)?.Enabled != false);
+        var shown = StationStatusBoard.Filter(rows, _stationFilter, StationSearch.Text);
+        _stationStatus.Clear(); foreach (var r in shown) _stationStatus.Add(r);
+        StationStatusGrid.Items.Refresh();
+        StationStatusSummary.Text = StationStatusBoard.Summary(rows) +
+            $" · đang hiện {shown.Count} dòng.";
+    }
+    private void StationFilter_Click(object sender, RoutedEventArgs e)
+    {
+        _stationFilter = (sender as Button)?.Tag as string ?? "tat-ca";
+        ReloadStationStatus();
+    }
+    private void StationSearch_Click(object sender, RoutedEventArgs e) =>
+        ReloadStationStatus();
+    private void RefreshStationStatus_Click(object sender, RoutedEventArgs e)
+    {
+        ReloadRadar(); ReloadStationStatus();
+        StationStatusNote.Text = "Đã đọc lại hạn mức/nhịp tim tại máy; số chưa báo ghi chưa đo.";
+    }
+    private void ToggleStation_Click(object sender, RoutedEventArgs e)
+    {
+        var st = (sender as Button)?.Tag as string ?? "";
+        var row = _rows.FirstOrDefault(r => r.Station == st);
+        if (row is null) { StationStatusNote.Text = "Không thấy trạm " + st; return; }
+        row.Enabled = !row.Enabled;
+        AccountGrid.Items.Refresh(); OverviewGrid.Items.Refresh();
+        StationStatusNote.Text = $"Đã {(row.Enabled ? "bật" : "tắt")} trạm {st} trong sảnh.";
+        ReloadStationStatus();
+    }
+    private void OpenStationChat_Click(object sender, RoutedEventArgs e)
+    {
+        var st = (sender as Button)?.Tag as string ?? "";
+        if (st.Length == 0) return;
+        OpenChatWindow(st); ShowPage("sanh-chat");
+    }
     private void OpenDecision_Click(object sender, RoutedEventArgs e)
     {
         if (DecisionGrid.SelectedItem is not DecisionItem d)
