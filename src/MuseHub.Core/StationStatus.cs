@@ -56,27 +56,27 @@ public static class StationStatusBoard
             var weeklyLabel = remaining >= 0
                 ? $"{remaining}% còn lại" : "chưa đo";
             var weeklyDetail = q is null
-                ? "trạm chưa báo số kèm nguồn"
+                ? "chưa báo số"
                 : q.WeeklyPercent >= 0
                     ? $"đã dùng {q.WeeklyPercent}% · {q.MeasuredLabel}"
                     : q.Percent >= 0
                         ? $"đã dùng {q.Percent}% ({q.Used}/{q.Limit} {q.Unit}) · {q.MeasuredLabel}"
-                        : "trạm chưa báo số kèm nguồn";
+                        : "chưa báo số";
             var reset = q is { WeeklyReset.Length: > 0 }
                 ? StationQuota.ResetLabel(q.WeeklyReset)
-                : q is { ResetAt.Length: > 0 } ? q.ResetAt : "chưa ghi reset";
+                : q is { ResetAt.Length: > 0 } ? q.ResetAt : "chưa ghi";
             var extra = q is { ExtraPercent: >= 0 }
                 ? $"đã dùng {q.ExtraPercent}%" +
                   (q.ExtraRemaining.Length > 0 ? $" · còn {q.ExtraRemaining}" : "")
                 : "chưa đo";
             var heartbeat = p.LastSeen is { } seen
                 ? p.Online
-                    ? $"● nhịp tim đang chạm kênh · {seen:HH:mm:ss}"
+                    ? $"● chạm kênh {seen:HH:mm:ss}"
                     : $"nhịp tim cuối {seen:yyyy-MM-dd HH:mm:ss} " +
                       $"({Math.Max(0, (int)(at - seen).TotalMinutes)} phút trước)"
-                : "nhịp tim: chưa chạm kênh · chưa đo";
+                : "chưa chạm kênh";
             var ram = q is { RamKb: > 0 }
-                ? $"RAM khả dụng {q.RamKb / 1024} MB · {q.MeasuredLabel}"
+                ? $"RAM {q.RamKb / 1024} MB · {q.MeasuredLabel}"
                 : "RAM: chưa đo";
             return new StationStatusRow(st, Stations.MailFor(st),
                 card?.StateLabel ?? "● Chưa kiểm", remaining,

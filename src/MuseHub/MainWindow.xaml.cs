@@ -194,6 +194,7 @@ public partial class MainWindow : Window
         // (khởi tạo lúc trang ẩn dễ trắng/lỗi rồi phải mở web ngoài).
         if (id == "so-da-loc" && !_soLiveReady) _ = InitSoLiveAsync();
         if (id == "tram") ReloadStationStatus();
+        if (id == "sanh-chat") { ScrollListToLatest(HallList); RenderChat(); }
     }
 
     /// <summary>Mục menu đang mở nổi nền xanh nhạt + chữ đậm để Cậu
@@ -718,6 +719,34 @@ public partial class MainWindow : Window
         SanhChatTabs.SelectedIndex = 1;
         ChatInput.Focus();
     }
+    /// <summary>1.1.50: mở/chuyển tab chat luôn cuộn tới tin mới
+    /// nhất. Chờ layout xong (tab vừa hiện ListBox chưa đo) rồi mới
+    /// ScrollIntoView mục cuối + ScrollToEnd, tránh đứng ở lịch sử cũ.</summary>
+    private void ScrollListToLatest(ListBox list)
+    {
+        if (list.Items.Count == 0) return;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (list.Items.Count == 0) return;
+            list.UpdateLayout();
+            list.ScrollIntoView(list.Items[^1]);
+            list.UpdateLayout();
+            var sv = FindScrollViewer(list);
+            sv?.ScrollToEnd();
+        }), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+    private static System.Windows.Controls.ScrollViewer? FindScrollViewer(
+        System.Windows.DependencyObject root)
+    {
+        if (root is System.Windows.Controls.ScrollViewer sv) return sv;
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var found = FindScrollViewer(
+                System.Windows.Media.VisualTreeHelper.GetChild(root, i));
+            if (found != null) return found;
+        }
+        return null;
+    }
     private void RenderChat()
     {
         ChatStationStatus.Text = MuseNetworkBridgeStore.IsBridgeStation(_chatStation)
@@ -731,6 +760,8 @@ public partial class MainWindow : Window
             list.Items.Clear();
             foreach (var l in lines) list.Items.Add(l);
         }
+        if (_chatLists.TryGetValue(_chatStation, out var current))
+            ScrollListToLatest(current);
     }
     private int AppendChat(string station, string line, bool incoming = false)
     {
@@ -739,7 +770,7 @@ public partial class MainWindow : Window
         // Tin hiện ngay trong cửa sổ riêng của trạm kể cả khi tab
         // chưa mở; trạm gửi tới cửa sổ chưa mở thì badge chưa đọc.
         if (_chatLists.TryGetValue(station, out var list))
-        { list.Items.Add(line); list.ScrollIntoView(line); }
+        { list.Items.Add(line); ScrollListToLatest(list); }
         _chatUnread[station] = StationChatWindows.NextUnread(
             _chatUnread.GetValueOrDefault(station),
             station == _chatStation, incoming);
@@ -752,7 +783,7 @@ public partial class MainWindow : Window
         lines[index] = line;
         if (_chatLists.TryGetValue(station, out var list)
             && index < list.Items.Count)
-        { list.Items[index] = line; list.ScrollIntoView(line); }
+        { list.Items[index] = line; ScrollListToLatest(list); }
     }
     private void ChatInput_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {

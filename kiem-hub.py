@@ -207,6 +207,13 @@ for needle in ("StationStatusBoard", "StationStatusRow", "Page_tram",
                "Nhịp tim · RAM", "Làm mới hạn mức", "ToggleStation_Click",
                "OpenStationChat_Click", "ram_kb", "chưa đo"):
     if needle not in all_src: fails.append(f"muc tram token nhip tim 1.1.47 thieu {needle}")
+# 1.1.49 bang Tram gon trong khung: cot star co theo khung,
+# cam cuon ngang DataGrid Tram, khong cot px cung gay tran.
+_station = xaml[xaml.index('x:Name="StationStatusGrid"'):xaml.index('x:Name="StationStatusNote"')]
+for needle in ('HorizontalScrollBarVisibility="Disabled"', 'Width="1.15*"', 'Width="1.55*"', 'Width="1.45*"'):
+    if needle not in _station: fails.append(f"bang Tram gon khung thieu {needle}")
+if re.search(r'DataGrid(?:Template|Text)Column[^>]*(?<![A-Za-z])Width="\d+"', _station):
+    fails.append("bang Tram con cot px cung gay tran khung")
 print(f"nút: {len(buttons)} · x:Name: {len(names)} · trùng: {len(dups)}")
 print("lớp Core không ai gọi ngoài file:", ", ".join(dead) if dead else "không có")
 for f in fails: print("FAIL", f)
