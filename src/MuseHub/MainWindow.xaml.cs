@@ -32,6 +32,8 @@ public partial class MainWindow : Window
     private readonly TaskStore _taskStore;
     private readonly ObservableCollection<ApprovalItem> _approvals = new();
     private readonly ApprovalStore _approvalStore;
+    private readonly ObservableCollection<DailyReportItem> _dailyReports = new();
+    private readonly DailyReportStore _dailyReportStore; // báo cáo ngày 1.1.53
     private readonly DurableRunStore _runStore;
     private readonly QuotaStore _quotaStore;
     private readonly ErrorStore _errorStore;
@@ -100,6 +102,7 @@ public partial class MainWindow : Window
         _taskStore = new TaskStore(Path.Combine(_paths.DataDir, "dieu-phoi.json"));
         foreach (var t in _taskStore.Load()) _tasks.Add(t);
         _approvalStore = new ApprovalStore(Path.Combine(_paths.DataDir, "duyet-quyen.json"));
+        _dailyReportStore = new DailyReportStore(Path.Combine(_paths.DataDir, "bao-cao-ngay.json"));
         // Workflow bền (chưng cất Sim 23/12/2026): sảnh + seq lưu bền,
         // Hub khởi động lại không reset seq/mất lệnh; lượt chạy bền
         // run/checkpoint/chống trùng/human block/trace tại máy.
@@ -141,7 +144,7 @@ public partial class MainWindow : Window
         RefreshBoard();
         RadarGrid.ItemsSource = _radarCards; StationStatusGrid.ItemsSource = _stationStatus; DecisionGrid.ItemsSource = _decisions; ErrorGrid.ItemsSource = _errorGroups;
         PillList.ItemsSource = _pills; StartupCardList.ItemsSource = _startupCards; ReloadStartupCards(); ReloadRadar();
-        QueueGrid.ItemsSource = _jobs; SeriesGrid.ItemsSource = _series; ApprovalGrid.ItemsSource = _approvals; ReloadApprovals(force: true); SoGrid.ItemsSource = _soProposals; ReloadSo(force: true);
+        QueueGrid.ItemsSource = _jobs; SeriesGrid.ItemsSource = _series; ApprovalGrid.ItemsSource = _approvals; ReloadApprovals(force: true); DailyReportGrid.ItemsSource = _dailyReports; ReloadDailyReports(); SoGrid.ItemsSource = _soProposals; ReloadSo(force: true);
         ArchifyList.ItemsSource = ArchifyMap.Links.Select(l => $"{l.From} → {l.To}").ToList();
         RefreshKeys(); RefreshQueueStatus(); RefreshDesk(); BuildStationChatTabs();
         foreach (var m in new ChatStore(_paths.HallFile).Load())
@@ -179,7 +182,7 @@ public partial class MainWindow : Window
     {
         var pages = new Dictionary<string, FrameworkElement>
         {
-            ["tong-quan"] = Page_tong_quan, ["dieu-phoi"] = Page_dieu_phoi, ["radar-quyet-dinh"] = Page_radar_quyet_dinh, ["duyet-quyen"] = Page_duyet_quyen, ["so-da-loc"] = Page_so_da_loc, ["kiem-duyet-so"] = Page_kiem_duyet_so, ["sanh-chat"] = Page_sanh_chat, ["mang-tram"] = Page_mang_tram, ["tram"] = Page_tram, ["tai-khoan"] = Page_tai_khoan, ["thu-vien"] = Page_thu_vien,
+            ["tong-quan"] = Page_tong_quan, ["dieu-phoi"] = Page_dieu_phoi, ["radar-quyet-dinh"] = Page_radar_quyet_dinh, ["duyet-quyen"] = Page_duyet_quyen, ["so-da-loc"] = Page_so_da_loc, ["kiem-duyet-so"] = Page_kiem_duyet_so, ["sanh-chat"] = Page_sanh_chat, ["bao-cao-ngay"] = Page_bao_cao_ngay, ["mang-tram"] = Page_mang_tram, ["tram"] = Page_tram, ["tai-khoan"] = Page_tai_khoan, ["thu-vien"] = Page_thu_vien,
             ["bo-truyen"] = Page_bo_truyen, ["xuong"] = Page_xuong,
             ["ai-local"] = Page_ai_local, ["kho-khoa"] = Page_kho_khoa,
             ["cai-dat"] = Page_cai_dat,
@@ -194,6 +197,7 @@ public partial class MainWindow : Window
         // (khởi tạo lúc trang ẩn dễ trắng/lỗi rồi phải mở web ngoài).
         if (id == "so-da-loc" && !_soLiveReady) _ = InitSoLiveAsync();
         if (id == "tram") ReloadStationStatus();
+        if (id == "bao-cao-ngay") ReloadDailyReports();
         if (id == "sanh-chat") { ScrollListToLatest(HallList); RenderChat(); }
     }
 
@@ -359,7 +363,7 @@ public partial class MainWindow : Window
     // ---- Trạng thái thật ----
     private async Task RefreshStatusAsync()
     {
-        ReloadApprovals(); ReloadSo(); ReloadRadar();
+        ReloadApprovals(); ReloadSo(); ReloadRadar(); ReloadDailyReports();
         _hermesOpen = await PortChecker.IsOpenAsync("127.0.0.1", AiLocalLauncher.HermesPort);
         _n8nOpen = await PortChecker.IsOpenAsync("127.0.0.1", AiLocalLauncher.N8nPort);
         var probe = await _shard.ProbeAsync();
@@ -431,7 +435,15 @@ public partial class MainWindow : Window
                         NotifyWindows("Lệnh AI chờ Cậu duyệt",
                             $"{c.Station}: {c.Title} — vào Radar & Quyết định bấm Duyệt/Từ chối.");
                     else Log($"DUYET-LENH [{c.Id}] {c.Station}: {c.StateLabel} — {c.Title}."); }),
-                _bridgeStore, _eventStore);
+                _bridgeStore, _eventStore, _dailyReportStore,
+                (r, kind) => Dispatcher.Invoke(() => { ReloadDailyReports();
+                    Log(kind == "BAO-CAO-NGAY"
+                        ? $"BAO-CAO-NGAY [{r.Id}] {r.SourceStation} {r.Date} {r.Slot}: {r.Title} — vào tab Báo cáo ngày trình Cậu."
+                        : $"BAO-CAO-NGAY [{r.Id}] đã trình Cậu: {r.Title}.");
+                    if (kind == "BAO-CAO-NGAY")
+                        NotifyWindows("Báo cáo ngày chờ trình Cậu",
+                            $"{r.Date} {r.Slot} · {r.Title} — mở tab Báo cáo ngày trong Hub.");
+                }));
             _server.Start(bind);
             Log(TailscaleHall.Describe(bind.ToString(), true));
         }
@@ -1581,6 +1593,60 @@ public partial class MainWindow : Window
         ReloadRadar();
         RadarStatus.Text = $"Đã chuyển [{moved.RunId}] sang {moved.Station} kèm tóm tắt, chờ trạm CLAIM lại.";
         Log(RadarStatus.Text);
+    }
+
+
+    // ---- Báo cáo hàng ngày 1.1.53 (Trạm Chính -> Quan -> Cậu) ----
+    private void ReloadDailyReports()
+    {
+        var q = DailyReportSearch?.Text ?? "";
+        var state = DailyReportPendingOnly?.IsChecked == true ? "cho-trinh" : "";
+        var items = _dailyReportStore.List(query: q, state: state);
+        var selectedId = (DailyReportGrid.SelectedItem as DailyReportItem)?.Id;
+        _dailyReports.Clear();
+        foreach (var r in items) _dailyReports.Add(r);
+        DailyReportGrid.Items.Refresh();
+        var pending = _dailyReportStore.PendingCount;
+        var total = _dailyReportStore.Load().Count;
+        DailyReportSummary.Text =
+            $"Báo cáo ngày: {pending} chờ trình Cậu · {total} bản lưu bền data/bao-cao-ngay.json tại máy" +
+            (items.Count != total ? $" · đang lọc thấy {items.Count}" : "") + ".";
+        SetNavLabel(NavDailyReports, pending > 0
+            ? $"☰  Báo cáo ngày ({pending} chờ trình)" : "☰  Báo cáo ngày");
+        var sel = _dailyReports.FirstOrDefault(r => r.Id == selectedId)
+            ?? _dailyReports.FirstOrDefault();
+        if (sel is not null) DailyReportGrid.SelectedItem = sel;
+        else DailyReportDetail.Text = total == 0
+            ? "Chưa có báo cáo ngày nào. Trạm Chính gửi qua POST /daily-reports bằng khóa Chính, bản báo cáo sẽ nằm tại tab này, không trôi theo chat."
+            : "Không có báo cáo khớp bộ lọc hiện tại.";
+    }
+    private void RefreshDailyReports_Click(object sender, RoutedEventArgs e)
+    { ReloadDailyReports(); DailyReportStatus.Text = "Đã đọc lại báo cáo ngày từ bao-cao-ngay.json tại máy."; }
+    private void DailyReportFilter_Click(object sender, RoutedEventArgs e) => ReloadDailyReports();
+    private void DailyReportGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (DailyReportGrid.SelectedItem is not DailyReportItem r) return;
+        DailyReportDetail.Text =
+            $"{r.Title}\nNgày {r.Date} · mốc {r.Slot} · nguồn {r.SourceStation} · nhận {r.CreatedAt} · {r.StateLabel}" +
+            (r.PresentedAt.Length > 0 ? $" · trình {r.PresentedAt} bởi {r.PresentedBy}" : "") +
+            $"\nSHA-256 {r.Sha256}\n\n{r.Body}";
+    }
+    private void CopyDailyReport_Click(object sender, RoutedEventArgs e)
+    {
+        if (DailyReportGrid.SelectedItem is not DailyReportItem r)
+        { DailyReportStatus.Text = "Chọn một báo cáo trong bảng trước."; return; }
+        Clipboard.SetText(r.Body);
+        DailyReportStatus.Text = $"Đã sao chép toàn văn [{r.Id}] {r.Date} {r.Slot} để trình Cậu.";
+    }
+    private void MarkDailyReportPresented_Click(object sender, RoutedEventArgs e)
+    {
+        if (DailyReportGrid.SelectedItem is not DailyReportItem sel)
+        { DailyReportStatus.Text = "Chọn một báo cáo CHỜ TRÌNH trong bảng trước."; return; }
+        var (item, error) = _dailyReportStore.MarkPresented(sel.Id, "Quan");
+        if (item is null) { DailyReportStatus.Text = error ?? "Không đánh dấu được."; return; }
+        ReloadDailyReports();
+        DailyReportStatus.Text = $"Đã đánh dấu [{item.Id}] {item.Date} {item.Slot} ĐÃ TRÌNH CẬU lúc {item.PresentedAt}.";
+        Log(DailyReportStatus.Text);
     }
 
     // ---- Duyệt quyền ----

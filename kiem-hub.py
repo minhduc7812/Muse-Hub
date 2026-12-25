@@ -166,7 +166,7 @@ for needle in ("nav-group:khong-gian", "Radar · Quota · Sự kiện",
 for old in ("nav-group:noi-dung", "nav-group:he-thong", "nav-group:dieu-hanh", "nav-group:tram", "▾  ĐIỀU HÀNH", "▾  TRẠM"):
     if old in xaml: fails.append(f"menu gon 1.1.43 con nhom cu {old}")
 _nav_tags = re.findall(r'Style="\{StaticResource NavButton\}"[^>]*Tag="([\w-]+)"', xaml)
-if len(_nav_tags) != 16 or len(set(_nav_tags)) != 16:  # 1.1.47 them muc Tram
+if len(_nav_tags) != 17 or len(set(_nav_tags)) != 17:  # 1.1.53 them Bao cao ngay
     fails.append(f"menu gon 1.1.43 muc menu {_nav_tags}")
 # 1.1.44 Desk tram (chung cat Muse Desk/Hoat Asahi, Cau phan A
 # 08:20 25/12): bang ho so bam mo khung chat trong Hub, dien thoai
@@ -222,6 +222,14 @@ for needle in ('TargetType="TabControl"', 'TargetType="TabItem"',
                'TargetType="CheckBox"', 'TargetType="ComboBox"',
                'Property="IsSelected"'):
     if needle not in _app: fails.append(f"tuong phan tab 1.1.51 thieu {needle}")
+# 1.1.53 tab Bao cao hang ngay tai Quan (Cau phan 16:25 25/12):
+# Tram Chinh gui POST /daily-reports, Quan trinh Cau, kho ben
+# bao-cao-ngay.json, cho trinh len truoc, khong troi theo chat.
+for needle in ("DailyReportStore", "DailyReportItem", "Page_bao_cao_ngay",
+               "DailyReportGrid", "Báo cáo hàng ngày", "/daily-reports",
+               "bao-cao-ngay.json", "pendingDailyReports",
+               "MarkDailyReportPresented_Click", "NavDailyReports"):
+    if needle not in all_src: fails.append(f"bao cao ngay 1.1.53 thieu {needle}")
 print(f"nút: {len(buttons)} · x:Name: {len(names)} · trùng: {len(dups)}")
 print("lớp Core không ai gọi ngoài file:", ", ".join(dead) if dead else "không có")
 for f in fails: print("FAIL", f)

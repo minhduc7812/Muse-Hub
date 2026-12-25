@@ -11,7 +11,7 @@ void Check(string name, bool ok)
 }
 
 // Trang + bảng trạm
-Check("16 trang tram token nhip tim + radar + sanh chat + so", HubPages.All.Length == 16 && HubPages.IsValid("tram") && HubPages.IsValid("radar-quyet-dinh") && HubPages.IsValid("sanh-chat") && !HubPages.IsValid("sanh") && !HubPages.IsValid("chat-tram") && HubPages.IsValid("ai-local") && HubPages.IsValid("so-da-loc"));
+Check("17 trang bao cao ngay + tram token nhip tim + radar + sanh chat + so", HubPages.All.Length == 17 && HubPages.IsValid("bao-cao-ngay") && HubPages.IsValid("tram") && HubPages.IsValid("radar-quyet-dinh") && HubPages.IsValid("sanh-chat") && !HubPages.IsValid("sanh") && !HubPages.IsValid("chat-tram") && HubPages.IsValid("ai-local") && HubPages.IsValid("so-da-loc"));
 Check("chat tram qua sanh bo canh", ChatStationRoute.Stations.Contains("Beacon") && ChatStationRoute.TargetFor("Beacon") == "Beacon" && ChatStationRoute.IsReplyFor("Beacon", "Beacon", "Quan") && !ChatStationRoute.IsReplyFor("Beacon", "Ember", "Quan"));
 Check("dinh tuyen Beacon target Quan vao cua so Beacon", ChatStationRoute.IsForStation("Beacon", "Beacon", "Quan") && !ChatStationRoute.IsForStation("Ember", "Beacon", "Quan"));
 Check("dinh tuyen Cau target Beacon vao cua so Beacon", ChatStationRoute.IsForStation("Beacon", "Cậu", "Beacon") && ChatStationRoute.IsForStation("Beacon", "Cậu", "@Beacon") && ChatStationRoute.IsForStation("Beacon", "Quan", "Beacon,Ember") && !ChatStationRoute.IsForStation("Milo", "Cậu", "Beacon"));
@@ -134,9 +134,9 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien kinh toi Glass Sidebar", !HubTheme.IsLight(HubTheme.Bg) && !HubTheme.IsLight(HubTheme.Card) && HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#9BE7B4" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.52", Updater.CurrentVersion == "1.1.52" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.53", Updater.CurrentVersion == "1.1.53" && Updater.AutoCheckIntervalMinutes == 15);
 Check("updater khong tu cap nhat vong lap ban hien tai",
-    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.53"));
+    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.54"));
 Check("chuong 15/30/45 schtasks truc tiep khong cmd",
     AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py").Contains("/Create")
     && AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py")
@@ -244,8 +244,8 @@ Check("tram Chinh ghep Hub 1.1.52", Stations.IsValid("Chính")
     && MuseNetworkBridgeStore.IsBridgeStation("Chính")
     && Stations.ValidateCustom("Chính", "minhduc7812@gmail.com") is not null
     && Stations.ValidateCustom("PA2", "daominhduc7812@gmail.com") is not null);
-Check("so version", Updater.IsNewer("1.1.53") && !Updater.IsNewer("1.1.52") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.53") && !Updater.IsAcceptableUpdate("1.1.52") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.54") && !Updater.IsNewer("1.1.53") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.54") && !Updater.IsAcceptableUpdate("1.1.53") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -1139,9 +1139,10 @@ Check("module radar-quota trong catalog/profile quan",
 // 1.1.46: giao diện muse2api 4 nhóm phủ đúng 15 trang, kiểm soát
 // Tailnet/ShardBrowser/Hermes/n8n/duyệt quyền/Radar gom Cài đặt,
 // menu chính Tổng quan/Chat trạm/Thư viện/Tài khoản trạm.
-Check("menu muse2api 4 nhom phu dung 16 trang khong trung",
+Check("menu muse2api 4 nhom phu dung 17 trang khong trung",
     HubNav.Groups.Length == 4 && HubNav.Validate().Count == 0
-    && HubNav.Groups.SelectMany(g => g.PageIds).Count() == 16
+    && HubNav.Groups.SelectMany(g => g.PageIds).Count() == 17
+    && HubNav.GroupIdOf("bao-cao-ngay") == "khong-gian"
     && HubNav.GroupIdOf("tram") == "quan-ly");
 Check("menu muse2api tong quan chat thu vien tai khoan tram",
     HubNav.Groups[0].PageIds[0] == "tong-quan"
@@ -1601,6 +1602,78 @@ Check("su kien sai khoa bi chan", !evNoKey.Status.StartsWith("200"));
     attemptStore.Clear();
     Check("cau chi xoa khi da moi nhat", attemptStore.Load() is null
         && attemptStore.ShouldAutoAttempt("1.1.49", now));
+}
+
+
+// 1.1.53 tab Bao cao hang ngay tai Quan: Tram Chinh gui, Quan trinh Cau,
+// kho ben khong troi, chong trung, loc/tim, danh dau da trinh.
+{
+    var dir = Path.Combine(tmp, "bao-cao-ngay-1153"); Directory.CreateDirectory(dir);
+    var drStore = new DailyReportStore(Path.Combine(dir, "bao-cao-ngay.json"));
+    var (r1, dup1, err1) = drStore.Create("Chính", "2026-12-25", "20:00",
+        "Báo cáo 20:00 ngày 25/12/2026", "Nội dung thật mốc 20:00.", "bc-2512-2000");
+    Check("bao cao ngay Chinh gui luu ben hash",
+        r1 is not null && !dup1 && err1 is null && r1.Sha256.Length == 64
+        && r1.State == "cho-trinh" && drStore.PendingCount == 1
+        && new DailyReportStore(Path.Combine(dir, "bao-cao-ngay.json")).Load().Count == 1);
+    var (rDup, dup2, _) = drStore.Create("Chính", "2026-12-25", "20:00",
+        "Báo cáo trùng", "Nội dung thật mốc 20:00.", "bc-2512-2000");
+    Check("bao cao ngay trung requestId khong nhan ban",
+        dup2 && rDup!.Id == r1!.Id && drStore.Load().Count == 1);
+    var (rBad, _, errBad) = drStore.Create("Beacon", "2026-12-25", "12:00", "", "x", "");
+    var (rBadDate, _, errDate) = drStore.Create("Chính", "25/12/2026", "12:00", "", "x", "");
+    Check("bao cao ngay chan tram phu + ngay sai",
+        rBad is null && errBad is not null && rBadDate is null && errDate is not null);
+    drStore.Create("Chính", "2026-12-25", "07:30", "Báo cáo sáng", "Học nền sự kiện đẩy.", "bc-2512-0730");
+    Check("bao cao ngay loc tim cho trinh len truoc",
+        drStore.List(query: "sự kiện đẩy").Count == 1
+        && drStore.List(date: "2026-12-25", state: "cho-trinh").Count == 2
+        && drStore.List()[0].Slot == "20:00");
+    var (presented, _) = drStore.MarkPresented(r1.Id, "Quan");
+    var (presentedAgain, _) = drStore.MarkPresented(r1.Id, "Quan");
+    Check("bao cao ngay Quan danh dau da trinh giu moc dau",
+        presented!.State == "da-trinh" && presented.PresentedBy == "Quan"
+        && presentedAgain!.PresentedAt == presented.PresentedAt
+        && drStore.PendingCount == 1 && drStore.List()[0].State == "cho-trinh");
+
+    // API that: chi khoa Chinh/Quan gui/doc, tram phu bi chan.
+    var hall = new TailscaleHallStore();
+    var drRegistry = StationTailnetRegistry.LoadOrCreate(dir,
+        new[] { "Quan", "Chính", "Beacon" });
+    Dictionary<string,string> H(string st) => new()
+        { ["X-Hub-Token"] = drRegistry.ForStation(st)!.Token };
+    var apiStore = new DailyReportStore(Path.Combine(dir, "api-bao-cao.json"));
+    var payload = "{\"date\":\"2026-12-25\",\"slot\":\"12:00\",\"title\":\"Báo cáo trưa\",\"body\":\"Nội dung trưa thật.\",\"requestId\":\"api-2512-1200\"}";
+    var postChinh = TailscaleHallServer.RouteRequest(hall, "khoa-chung",
+        "POST", "/daily-reports", H("Chính"), payload,
+        stations: drRegistry, dailyReports: apiStore);
+    var postBeacon = TailscaleHallServer.RouteRequest(hall, "khoa-chung",
+        "POST", "/daily-reports", H("Beacon"), payload,
+        stations: drRegistry, dailyReports: apiStore);
+    var getQuan = TailscaleHallServer.RouteRequest(hall, "khoa-chung",
+        "GET", "/daily-reports?date=2026-12-25", H("Quan"), "",
+        stations: drRegistry, dailyReports: apiStore);
+    var getBeacon = TailscaleHallServer.RouteRequest(hall, "khoa-chung",
+        "GET", "/daily-reports", H("Beacon"), "",
+        stations: drRegistry, dailyReports: apiStore);
+    Check("api bao cao ngay Chinh gui Quan doc tram phu chan",
+        postChinh.Status.StartsWith("200") && postChinh.Payload.Contains("\"pendingDailyReports\":1")
+        && postBeacon.Status.StartsWith("403")
+        && getQuan.Status.StartsWith("200") && getQuan.Payload.Contains("Nội dung trưa thật")
+        && getBeacon.Status.StartsWith("403"));
+    var reportId = apiStore.Load()[0].Id;
+    var markChinh = TailscaleHallServer.RouteRequest(hall, "khoa-chung",
+        "POST", "/daily-reports/presented", H("Chính"),
+        "{\"id\":\"" + reportId + "\"}", stations: drRegistry, dailyReports: apiStore);
+    var markQuan = TailscaleHallServer.RouteRequest(hall, "khoa-chung",
+        "POST", "/daily-reports/presented", H("Quan"),
+        "{\"id\":\"" + reportId + "\"}", stations: drRegistry, dailyReports: apiStore);
+    var health = TailscaleHallServer.RouteRequest(hall, "khoa-chung",
+        "GET", "/health", H("Quan"), "", stations: drRegistry, dailyReports: apiStore);
+    Check("api bao cao ngay chi Quan danh dau da trinh + health dem cho",
+        markChinh.Status.StartsWith("403") && markQuan.Status.StartsWith("200")
+        && apiStore.PendingCount == 0
+        && health.Payload.Contains("\"pendingDailyReports\":0"));
 }
 
 Console.WriteLine($"TONG: {pass} PASS / {fail} FAIL");

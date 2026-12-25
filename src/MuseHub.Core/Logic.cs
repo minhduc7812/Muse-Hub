@@ -139,7 +139,7 @@ public static class CustomStationStore
         var list = Load(file); list.Add(new CustomStation(name.Trim(), mail.Trim()));
         Save(file, list); Stations.SetCustom(list); return null;
     }
-    /// <summary>V20 gỡ PA2 khỏi trạm tự thêm; 1.1.52 Chính là trạm mặc định
+    /// <summary>V20 gỡ PA2 khỏi trạm tự thêm; 1.1.53 Chính là trạm mặc định
     /// theo phán Cậu 25/12/2026 nên không gỡ nữa.</summary>
     public static bool RemoveLegacyPa2(string file)
     {
@@ -354,7 +354,7 @@ public static class HallQueue
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "1.1.52";
+    public const string CurrentVersion = "1.1.53";
     public const string DefaultLatestUrl =
         "https://github.com/minhduc7812/Muse-Hub/releases/latest/download/latest.json";
     // Chỉ tin đường latest.json của đúng repo nhà; URL đã lưu cũ/lạ bị bỏ, dùng mặc định.

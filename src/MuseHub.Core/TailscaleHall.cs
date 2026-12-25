@@ -321,6 +321,8 @@ public sealed class TailscaleHallServer : IDisposable
     private readonly Action<CommandProposal, string>? _onCommand;
     private readonly MuseNetworkBridgeStore? _bridge; // cau Muse Network qua Quan (1.1.40)
     private readonly EventStore? _events; // su kien day long-poll (1.1.41)
+    private readonly DailyReportStore? _dailyReports; // bao cao ngay Tram Chinh -> Quan (1.1.53)
+    private readonly Action<DailyReportItem, string>? _onDailyReport;
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
 
@@ -337,8 +339,9 @@ public sealed class TailscaleHallServer : IDisposable
         SoLocalStore? soLocal = null, SoFilteredStore? soFiltered = null, SoPkgStore? soPkg = null,
         DurableRunStore? runs = null, Action<DurableRun, string>? onRun = null, QuotaStore? quota = null, ErrorStore? errors = null,
         CommandGateStore? commands = null, Action<CommandProposal, string>? onCommand = null,
-        MuseNetworkBridgeStore? bridge = null, EventStore? events = null)
-    { _store = store; _token = token ?? ""; _onMessage = onMessage; _stations = stations; _library = library; _pairing = pairing; _onPairRequest = onPairRequest; _tasks = tasks; _onTask = onTask; _approvals = approvals; _onApproval = onApproval; _soProposals = soProposals; _onSoProposal = onSoProposal; _soLocal = soLocal; _soFiltered = soFiltered; _soPkg = soPkg; _runs = runs; _onRun = onRun; _quota = quota; _errors = errors; _commands = commands; _onCommand = onCommand; _bridge = bridge; _events = events; }
+        MuseNetworkBridgeStore? bridge = null, EventStore? events = null,
+        DailyReportStore? dailyReports = null, Action<DailyReportItem, string>? onDailyReport = null)
+    { _store = store; _token = token ?? ""; _onMessage = onMessage; _stations = stations; _library = library; _pairing = pairing; _onPairRequest = onPairRequest; _tasks = tasks; _onTask = onTask; _approvals = approvals; _onApproval = onApproval; _soProposals = soProposals; _onSoProposal = onSoProposal; _soLocal = soLocal; _soFiltered = soFiltered; _soPkg = soPkg; _runs = runs; _onRun = onRun; _quota = quota; _errors = errors; _commands = commands; _onCommand = onCommand; _bridge = bridge; _events = events; _dailyReports = dailyReports; _onDailyReport = onDailyReport; }
 
     public void Start(IPAddress bindIp, int port = TailscaleHall.Port)
     {
@@ -441,7 +444,7 @@ public sealed class TailscaleHallServer : IDisposable
 
     private (string Status, string ContentType, string Payload) Route(
         string method, string rawPath, Dictionary<string, string> headers, string body)
-        => RouteRequest(_store, _token, method, rawPath, headers, body, _onMessage, _stations, _library, _pairing, _onPairRequest, _tasks, _onTask, _approvals, _onApproval, _soProposals, _onSoProposal, _soLocal, _soFiltered, _soPkg, _runs, _onRun, _quota, _errors, _commands, _onCommand, _bridge, _events);
+        => RouteRequest(_store, _token, method, rawPath, headers, body, _onMessage, _stations, _library, _pairing, _onPairRequest, _tasks, _onTask, _approvals, _onApproval, _soProposals, _onSoProposal, _soLocal, _soFiltered, _soPkg, _runs, _onRun, _quota, _errors, _commands, _onCommand, _bridge, _events, _dailyReports, _onDailyReport);
 
     /// <summary>Định tuyến HTTP kênh chung (tách khỏi socket để test thật
     /// routing/auth/store/callback ngay cả khi máy build chặn TCP).</summary>
@@ -455,7 +458,8 @@ public sealed class TailscaleHallServer : IDisposable
         SoLocalStore? soLocal = null, SoFilteredStore? soFiltered = null, SoPkgStore? soPkg = null,
         DurableRunStore? runs = null, Action<DurableRun, string>? onRun = null, QuotaStore? quota = null, ErrorStore? errors = null,
         CommandGateStore? commands = null, Action<CommandProposal, string>? onCommand = null,
-        MuseNetworkBridgeStore? bridge = null, EventStore? events = null)
+        MuseNetworkBridgeStore? bridge = null, EventStore? events = null,
+        DailyReportStore? dailyReports = null, Action<DailyReportItem, string>? onDailyReport = null)
     {
         headers.TryGetValue("X-Hub-Token", out var presented);
         // V43: khóa riêng trạm -> danh tính trạm; khóa chung -> Cậu/điện thoại.
@@ -507,6 +511,7 @@ public sealed class TailscaleHallServer : IDisposable
                 tasks = tasks?.VisibleFor(identityStation).Count ?? 0,
                 pendingApprovals = approvals?.PendingCount ?? 0,
                 pendingSo = soProposals?.PendingCount ?? 0,
+                pendingDailyReports = dailyReports?.PendingCount ?? 0,
                 soFilteredRecords = soFiltered?.Status().Records ?? 0 }));
         }
         if (method == "GET" && path == "/health")
@@ -519,6 +524,7 @@ public sealed class TailscaleHallServer : IDisposable
               quotaAtCap = quota?.Load().Count(q => q.AtCap) ?? 0,
               openErrors = errors?.Load().Count(g => g.Status == "open") ?? 0,
               regressionErrors = errors?.Load().Count(g => g.Regression) ?? 0,
+              pendingDailyReports = dailyReports?.PendingCount ?? 0,
               pendingCommands = commands?.PendingCount ?? 0,
               pendingBridge = bridge?.PendingCount ?? 0,
               pendingEvents = events?.PendingCount ?? 0,
@@ -545,6 +551,76 @@ public sealed class TailscaleHallServer : IDisposable
             if (id is null) return ("503 Service Unavailable", "application/json", Json(new { ok = false, error = "trạm chưa có khóa" }));
             stations!.Touch(id.Station);
             return ("200 OK", "application/json", Json(new { ok = true, pending = false, station = id.Station, token = id.Token }));
+        }
+        if (path.StartsWith("/daily-reports"))
+        {
+            if (!Authorized())
+                return ("401 Unauthorized", "application/json", Json(new { ok = false, error = "thiếu/sai X-Hub-Token" }));
+            if (dailyReports is null)
+                return ("503 Service Unavailable", "application/json", Json(new { ok = false, error = "tab báo cáo ngày chưa nối tại Hub" }));
+            // Báo cáo ngày là việc Trạm Chính -> Quan trình Cậu:
+            // chỉ khóa Chính/Quan (hoặc khóa chung của Cậu/điện thoại
+            // khi đọc) chạm được, trạm phụ không đọc/ghi thay.
+            var commonKey = token.Length > 0 && presented == token;
+            if (identityStation is not null) stations!.Touch(identityStation);
+            object ReportJson(DailyReportItem r) => new { id = r.Id, requestId = r.RequestId,
+                date = r.Date, slot = r.Slot, title = r.Title, body = r.Body,
+                sourceStation = r.SourceStation, createdAt = r.CreatedAt,
+                sha256 = r.Sha256, state = r.State, stateLabel = r.StateLabel,
+                presentedAt = r.PresentedAt, presentedBy = r.PresentedBy };
+            if (method == "GET" && path == "/daily-reports")
+            {
+                if (identityStation is not ("Chính" or "Quan") && !commonKey)
+                    return ("403 Forbidden", "application/json", Json(new { ok = false, error = "báo cáo ngày chỉ Quan/Chính đọc" }));
+                query.TryGetValue("date", out var qDate);
+                query.TryGetValue("q", out var qText);
+                query.TryGetValue("state", out var qState);
+                var list = dailyReports.List(qDate, qText, qState).Select(ReportJson).ToList();
+                return ("200 OK", "application/json", Json(new { ok = true, reports = list,
+                    pendingDailyReports = dailyReports.PendingCount }));
+            }
+            if (method == "POST" && path == "/daily-reports")
+            {
+                if (identityStation is not ("Chính" or "Quan"))
+                    return ("403 Forbidden", "application/json", Json(new { ok = false, error = "gửi báo cáo ngày cần khóa riêng Trạm Chính hoặc Quan" }));
+                string date = "", slot = "", title = "", reportBody = "", requestId = "";
+                try { using var doc = JsonDocument.Parse(body ?? "");
+                    string G(string n) => doc.RootElement.TryGetProperty(n, out var v) ? v.GetString() ?? "" : "";
+                    date = G("date"); slot = G("slot"); title = G("title");
+                    reportBody = G("body"); requestId = G("requestId");
+                } catch { }
+                var (item, duplicate, error) = dailyReports.Create(
+                    identityStation, date, slot, title, reportBody, requestId);
+                if (item is null)
+                    return ("400 Bad Request", "application/json", Json(new { ok = false, error }));
+                if (!duplicate)
+                {
+                    Emit($"daily-report-{item.Id}", "daily-report.received",
+                        identityStation, identityStation, item.Title,
+                        $"{item.Date} {item.Slot} · SHA-256 {item.Sha256}", item.Id);
+                    try { onDailyReport?.Invoke(item, "BAO-CAO-NGAY"); } catch { }
+                }
+                return ("200 OK", "application/json", Json(new { ok = true,
+                    duplicate, report = ReportJson(item),
+                    pendingDailyReports = dailyReports.PendingCount }));
+            }
+            if (method == "POST" && path == "/daily-reports/presented")
+            {
+                if (identityStation != "Quan")
+                    return ("403 Forbidden", "application/json", Json(new { ok = false, error = "đánh dấu đã trình Cậu cần khóa Quan" }));
+                string id = "";
+                try { using var doc = JsonDocument.Parse(body ?? "");
+                    id = doc.RootElement.GetProperty("id").GetString() ?? "";
+                } catch { }
+                var (item, error) = dailyReports.MarkPresented(id, "Quan");
+                if (item is null)
+                    return ("404 Not Found", "application/json", Json(new { ok = false, error }));
+                try { onDailyReport?.Invoke(item, "DA-TRINH"); } catch { }
+                return ("200 OK", "application/json", Json(new { ok = true,
+                    report = ReportJson(item),
+                    pendingDailyReports = dailyReports.PendingCount }));
+            }
+            return ("404 Not Found", "application/json", Json(new { ok = false, error = "không có đường này" }));
         }
         if (path.StartsWith("/library"))
         {
