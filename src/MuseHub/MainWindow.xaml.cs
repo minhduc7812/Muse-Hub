@@ -77,8 +77,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Directory.CreateDirectory(_paths.DataDir);
-        _collapsedNavGroups = new HashSet<string>(
-            Settings.CollapsedNavGroups.Where(HubNav.IsGroup));
+        // 1.1.43: chuyển trạng thái thu gọn nhóm cũ sang nhóm mới.
+        _collapsedNavGroups = HubNav.MigrateCollapsed(Settings.CollapsedNavGroups);
         _sidebarCollapsed = Settings.SidebarCollapsed;
         foreach (var b in NavPanel.Children.OfType<Button>().Where(IsNavPageButton))
             _navLabels[(string)b.Tag!] = b.Content?.ToString() ?? "";

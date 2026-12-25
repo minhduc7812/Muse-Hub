@@ -88,7 +88,7 @@ for needle in ("RadarQuota", "DecisionBox", "JobApiPolicy", "QuotaStore",
     if needle not in all_src: fails.append(f"radar/quota/jobs thieu {needle}")
 # 1.1.35: menu 5 nhom theo viec + o tim muc + muc dang mo noi ro.
 for needle in ("HubNav", "NavGroupHeader", "NavSearch", "MarkActiveNav",
-               "ĐIỀU HÀNH", "SỔ &amp; DUYỆT", "HỆ THỐNG", "Ctrl+K"):
+               "ĐIỀU HÀNH", "SỔ &amp; DUYỆT", "THƯ VIỆN", "CÀI ĐẶT", "Ctrl+K"):
     if needle not in all_src: fails.append(f"menu nhom thieu {needle}")
 # 1.1.35 sua nut duyet: hop quyet dinh phai co nut Duyet/Tu choi bam
 # that (1.1.34 chi mo trang/chat, Cậu khong bam duyet duoc) + chon san
@@ -101,7 +101,7 @@ for needle in ("ApproveDecision_Click", "RejectDecision_Click",
 # settings, tim kiem tam so nhom thu, nut thu/so tat ca.
 for needle in ("NavGroup_Click", "NavCollapseAll_Click", "ApplyNavState",
                "ToggleCollapsed", "CollapsedNavGroups", "nav-group:dieu-hanh",
-               "nav-group:he-thong", "Thu gọn tất cả nhóm", "▸", "▾"):
+               "nav-group:cai-dat", "Thu gọn tất cả nhóm", "▸", "▾"):
     if needle not in all_src: fails.append(f"menu so/thu gon thieu {needle}")
 # 1.1.37 gom loi y Rustrak: fingerprint + loc bi mat + tai phat +
 # suc khoe ban + API /errors + nut dong loi, khong gui loi ra ngoai.
@@ -156,6 +156,19 @@ if 'x:Name="RailLog" Text="" Margin="12" TextWrapping="Wrap"' not in xaml:
     fails.append("xuong dong RailLog thieu wrap")
 if " RowHeight=" in xaml or 'Property="RowHeight"' in app_xaml:
     fails.append("xuong dong con RowHeight co dinh cat chu")
+# 1.1.43 gop menu gon khoa hoc (Cau phan A 08:16 25/12): 5 nhom
+# Dieu hanh/So & Duyet/Tram/Thu vien/Cai dat, radar-quota-su kien o
+# Tram, tai khoan & proxy o Cai dat, chuyen trang thai thu gon cu.
+for needle in ("nav-group:thu-vien", "Radar · Quota · Sự kiện",
+               "Vault · ZeroMem · Bộ não", "Cài đặt · Giao diện",
+               "MigrateCollapsed", '"noi-dung" => "thu-vien"',
+               '"he-thong" => "cai-dat"'):
+    if needle not in all_src: fails.append(f"menu gon 1.1.43 thieu {needle}")
+for old in ("nav-group:noi-dung", "nav-group:he-thong", "▾  NỘI DUNG", "▾  HỆ THỐNG"):
+    if old in xaml: fails.append(f"menu gon 1.1.43 con nhom cu {old}")
+_nav_tags = re.findall(r'Style="\{StaticResource NavButton\}"[^>]*Tag="([\w-]+)"', xaml)
+if len(_nav_tags) != 15 or len(set(_nav_tags)) != 15:
+    fails.append(f"menu gon 1.1.43 muc menu {_nav_tags}")
 print(f"nút: {len(buttons)} · x:Name: {len(names)} · trùng: {len(dups)}")
 print("lớp Core không ai gọi ngoài file:", ", ".join(dead) if dead else "không có")
 for f in fails: print("FAIL", f)

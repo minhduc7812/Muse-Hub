@@ -20,23 +20,36 @@ public static class HubPages
     public static bool IsValid(string? id) => All.Any(p => p.Id == id);
 }
 
-/// <summary>Menu trái: 15 trang gom 5 nhóm theo việc Cậu làm, việc
-/// dùng hằng ngày lên trước, hệ thống xuống cuối (1.1.35). 1.1.36:
-/// mỗi nhóm là một nút sổ/thu gọn các tab nhỏ trong nhóm, trạng thái
-/// thu gọn lưu bền tại máy. Thứ tự trong nhóm là thứ tự hiện trên
-/// menu; mỗi trang đúng một nhóm.</summary>
+/// <summary>Menu trái: 15 trang gom 5 nhóm gọn khoa học (1.1.43,
+/// Cậu phán A 08:16 25/12/2026): Điều hành (bảng phân việc, sảnh),
+/// Sổ &amp; duyệt, Trạm (mạng, radar/quota/sự kiện, AI Local),
+/// Thư viện (Vault/ZeroMem/Bộ não, truyện/video, xưởng),
+/// Cài đặt (tài khoản &amp; proxy, kho khóa, giao diện). Mỗi nhóm
+/// sổ/thu gọn, trạng thái lưu bền; mỗi trang đúng một nhóm.</summary>
 public sealed record NavGroup(string Id, string Title, string[] PageIds);
 public static class HubNav
 {
     public static readonly NavGroup[] Groups =
     {
-        new("dieu-hanh", "Điều hành", new[] { "tong-quan", "radar-quyet-dinh", "dieu-phoi", "sanh-chat" }),
+        new("dieu-hanh", "Điều hành", new[] { "tong-quan", "dieu-phoi", "sanh-chat" }),
         new("so-duyet", "Sổ & duyệt", new[] { "so-da-loc", "kiem-duyet-so", "duyet-quyen" }),
-        new("tram", "Trạm", new[] { "mang-tram", "tai-khoan", "ai-local" }),
-        new("noi-dung", "Nội dung", new[] { "thu-vien", "bo-truyen", "xuong" }),
-        new("he-thong", "Hệ thống", new[] { "kho-khoa", "cai-dat" }),
+        new("tram", "Trạm", new[] { "mang-tram", "radar-quyet-dinh", "ai-local" }),
+        new("thu-vien", "Thư viện", new[] { "thu-vien", "bo-truyen", "xuong" }),
+        new("cai-dat", "Cài đặt", new[] { "tai-khoan", "kho-khoa", "cai-dat" }),
     };
     public static bool IsGroup(string? id) => Groups.Any(g => g.Id == id);
+    /// <summary>1.1.43 đổi tên 2 nhóm: trạng thái thu gọn đã lưu của
+    /// "noi-dung"/"he-thong" chuyển sang "thu-vien"/"cai-dat", không
+    /// mất trạng thái gọn Cậu đã chọn; id lạ bỏ.</summary>
+    public static HashSet<string> MigrateCollapsed(IEnumerable<string>? collapsed) =>
+        new((collapsed ?? Enumerable.Empty<string>())
+            .Select(id => id switch
+            {
+                "noi-dung" => "thu-vien",
+                "he-thong" => "cai-dat",
+                _ => id,
+            })
+            .Where(IsGroup));
     /// <summary>Bấm tiêu đề nhóm: đang sổ thì thu, đang thu thì sổ.
     /// Id lạ giữ nguyên tập thu gọn, không tự chế nhóm.</summary>
     public static HashSet<string> ToggleCollapsed(IEnumerable<string>? collapsed, string groupId)
