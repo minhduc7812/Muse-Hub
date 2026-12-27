@@ -17,6 +17,30 @@ public sealed record StationStatusRow(
     public int WeeklyBarPercent => WeeklyRemainingPercent < 0
         ? 0 : Math.Min(100, WeeklyRemainingPercent);
     public string EnabledLabel => Enabled ? "● Bật" : "○ Tắt";
+    // Dao quota 27/12/2026: vong tron rong dan theo phan con lai,
+    // dai mau nha theo phan da dung. -1 = chua do, vong trong + chu.
+    public int WeeklyUsedPercent { get; init; } = -1;
+    public int ExtraUsedPercent { get; init; } = -1;
+    public string QuotaBandKey => WeeklyUsedPercent < 0 ? "chua-kiem"
+        : WeeklyUsedPercent >= 95 ? "do" : WeeklyUsedPercent >= 85 ? "cam"
+        : WeeklyUsedPercent >= 70 ? "vang" : "xanh";
+    public string ExtraBandKey => ExtraUsedPercent < 0 ? "chua-kiem"
+        : ExtraUsedPercent >= 95 ? "do" : ExtraUsedPercent >= 85 ? "cam"
+        : ExtraUsedPercent >= 70 ? "vang" : "xanh";
+    // Chu vi vong r=15, net 5: dash don vi = chu vi/net = 18.85.
+    public string WeeklyRingDash => RingDash(WeeklyUsedPercent);
+    public string ExtraRingDash => RingDash(ExtraUsedPercent);
+    private static string RingDash(int usedPercent)
+    {
+        var remain = usedPercent < 0 ? 0 : 100 - Math.Min(100, usedPercent);
+        var arc = remain * 18.85 / 100.0;
+        return FormattableString.Invariant($"{arc:0.00} {18.85 - arc:0.00}");
+    }
+    public string QuotaIslandLabel => WeeklyUsedPercent < 0
+        ? "Đảo quota: chưa kiểm · " + MeasuredLabel
+        : $"Đảo quota: tuần đã dùng {WeeklyUsedPercent}%"
+          + (ExtraUsedPercent >= 0 ? $" · bổ sung {ExtraUsedPercent}%" : " · bổ sung chưa đo")
+          + " · " + MeasuredLabel;
     public string FilterLabel => FilterKey switch
     {
         "sap-het" => "Sắp hết",
@@ -54,7 +78,7 @@ public static class StationStatusBoard
                 : remaining <= 0 || q?.AtCap == true ? "da-het"
                 : remaining <= 20 ? "sap-het" : "con";
             var weeklyLabel = remaining >= 0
-                ? $"{remaining}% còn lại" : "chưa đo";
+                ? $"Miễn phí tuần: {remaining}% còn lại" : "Miễn phí tuần: chưa đo";
             var weeklyDetail = q is null
                 ? "chưa báo số"
                 : q.WeeklyPercent >= 0
@@ -66,9 +90,9 @@ public static class StationStatusBoard
                 ? StationQuota.ResetLabel(q.WeeklyReset)
                 : q is { ResetAt.Length: > 0 } ? q.ResetAt : "chưa ghi";
             var extra = q is { ExtraPercent: >= 0 }
-                ? $"đã dùng {q.ExtraPercent}%" +
+                ? $"Bổ sung: còn {100 - q.ExtraPercent}% · đã dùng {q.ExtraPercent}%" +
                   (q.ExtraRemaining.Length > 0 ? $" · còn {q.ExtraRemaining}" : "")
-                : "chưa đo";
+                : "Bổ sung: chưa đo";
             var heartbeat = p.LastSeen is { } seen
                 ? p.Online
                     ? $"● chạm kênh {seen:HH:mm:ss}"
@@ -82,7 +106,12 @@ public static class StationStatusBoard
                 card?.StateLabel ?? "● Chưa kiểm", remaining,
                 weeklyLabel, weeklyDetail, reset, extra, heartbeat, ram,
                 q?.MeasuredLabel ?? "chưa ghi giờ đo",
-                enabled(st), filter);
+                enabled(st), filter)
+            {
+                WeeklyUsedPercent = q is { WeeklyPercent: >= 0 } ? q.WeeklyPercent
+                    : q is { Percent: >= 0 } ? Math.Min(100, q.Percent) : -1,
+                ExtraUsedPercent = q?.ExtraPercent ?? -1,
+            };
         }).ToList();
     }
 
@@ -124,7 +153,7 @@ public static class StationStatusBoard
         foreach (var st in expected.Where(s => list.All(r => r.Station != s)))
             errs.Add("thiếu trạm bảng Trạm: " + st);
         foreach (var r in list.Where(r => r.WeeklyRemainingPercent < 0
-                     && r.WeeklyLabel != "chưa đo"))
+                     && !r.WeeklyLabel.Contains("chưa đo")))
             errs.Add("chưa đo mà nhãn không ghi chưa đo: " + r.Station);
         return errs;
     }

@@ -1,0 +1,20 @@
+{
+  "goi": "GOI-HUB-1.1.54-DAO-QUOTA-SMOOTH-2712.zip",
+  "version_hien_thi": "1.1.54",
+  "nen_candidate_sha256": "c76f6c7d2900c4770c32b87a191dd286d2515ff9124718049d6e260faec02a76",
+  "goi_va_drive_id": "1yqRTFCYD4jgHLbDvwl8ICVNuAD967xa7",
+  "goi_va_sha256": "e927b6b37a11bf8371c0471b86b2b8ad89b5f7f2257c0775748816c14f4e6ece",
+  "file_va": ["src/MuseHub.Core/QuotaIsland.cs", "src/MuseHub.Core/StationStatus.cs", "src/MuseHub/MainWindow.xaml", "src/MuseHub/MainWindow.xaml.cs"],
+  "dieu_kien_milo": {
+    "merge_measured_at": "da xu ly: moi hon moi ghi de, cu hon/bang giu so cu, thieu/sai dang khong ghi de; test trong kiem-hub.py",
+    "phieu_build_json": "file nay",
+    "build_exe_windows_dung_sha": "chua: Rocky Linux khong dotnet/WPF/project day du; Quan build ghi sha_exe duoi day",
+    "kiem_dao_so_that_kem_gio_do": "chua: can exe Windows + data/quota-hub.json so that sinh bang tao-quota-json.py; phieu trong goi la mau khong phai so that",
+    "chuan_gac_khoi_phuc": "chua code: cap-nhat-trang-thai.json/hub-song.json/gac tra .old/--restore chua nhung, ghi ro trong phieu-build.md",
+    "tram_chinh_nghiem_thu_moi_phat_hanh": "chua qua cong, khong phat hanh/deploy"
+  },
+  "chua_bump_tai_rocky": ["Updater.CurrentVersion", "version .csproj/assembly"],
+  "kiem_tai_rocky": "kiem-hub.py tinh 29 PASS / 0 FAIL, nhan mau/script",
+  "sha_exe": null,
+  "moc": {"tich_hop_test_rocky": "xong 27/12/2026", "build_exe_sha": "cho Quan", "kiem_dao_so_that": "cho exe", "milo_ky_qa_dung_sha": "cho exe", "tram_chinh_nghiem_thu": "cho Milo", "phat_hanh": "chua"}
+}

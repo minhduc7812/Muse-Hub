@@ -142,7 +142,7 @@ public partial class MainWindow : Window
         NewTaskStation.ItemsSource = TaskBoard.BoardStations; NewTaskStation.Text = "Beacon";
         NewTaskRole.ItemsSource = TaskBoard.BuildRoles; NewTaskRole.Text = "";
         RefreshBoard();
-        RadarGrid.ItemsSource = _radarCards; StationStatusGrid.ItemsSource = _stationStatus; DecisionGrid.ItemsSource = _decisions; ErrorGrid.ItemsSource = _errorGroups;
+        RadarGrid.ItemsSource = _radarCards; StationStatusGrid.ItemsSource = _stationStatus; StationDetailRail.ItemsSource = _stationStatus; DecisionGrid.ItemsSource = _decisions; ErrorGrid.ItemsSource = _errorGroups;
         PillList.ItemsSource = _pills; StartupCardList.ItemsSource = _startupCards; ReloadStartupCards(); ReloadRadar();
         QueueGrid.ItemsSource = _jobs; SeriesGrid.ItemsSource = _series; ApprovalGrid.ItemsSource = _approvals; ReloadApprovals(force: true); DailyReportGrid.ItemsSource = _dailyReports; ReloadDailyReports(); SoGrid.ItemsSource = _soProposals; ReloadSo(force: true);
         ArchifyList.ItemsSource = ArchifyMap.Links.Select(l => $"{l.From} → {l.To}").ToList();
@@ -1460,11 +1460,14 @@ public partial class MainWindow : Window
     {
         var decisions = RadarQuota.DecisionBox(_approvalStore.Load(),
             _runStore.Load(), _soStore.Load(), _commandStore.Load());
+        // Dao quota 27/12/2026: gop data/quota-hub.json (tao-quota-json.py)
+        // vao quota san co; file thieu/hong thi giu so cu, khong bia so.
+        var quotas = QuotaIsland.Merge(_quotaStore.Load(),
+            Path.Combine(_paths.DataDir, "quota-hub.json"));
         var cards = RadarQuota.Radar(TaskBoard.BoardStations, _tasks,
-            _runStore.Load(), decisions, _runStore.SilenceAlerts(),
-            _quotaStore.Load());
+            _runStore.Load(), decisions, _runStore.SilenceAlerts(), quotas);
         var rows = StationStatusBoard.Build(TaskBoard.BoardStations, cards,
-            _quotaStore.Load(), _registry.Presence(),
+            quotas, _registry.Presence(),
             st => _rows.FirstOrDefault(r => r.Station == st)?.Enabled != false);
         var shown = StationStatusBoard.Filter(rows, _stationFilter, StationSearch.Text);
         _stationStatus.Clear(); foreach (var r in shown) _stationStatus.Add(r);

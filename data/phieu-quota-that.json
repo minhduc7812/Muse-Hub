@@ -1,0 +1,6 @@
+{"tram":[
+ {"ten":"Beacon","nguon":"bien nhan Beacon 11:23:39 27/12/2026","do_luc":"2026-12-27T11:23:39+07:00","tuan":{"label":"Mien phi tuan","used":100,"resets_at":"2026-12-30T14:40:00+07:00","minutes":10080},"bo_sung":{"label":"Token bo sung","used":22,"con_lai":"1,5B"}},
+ {"ten":"Ember","nguon":"bien nhan Ember 19:10 26/12/2026","do_luc":"2026-12-26T19:10:00+07:00","tuan":{"label":"Mien phi tuan","used":3,"resets_at":"2027-01-02T13:58:00+07:00","minutes":10080},"bo_sung":{"label":"Token bo sung","used":1,"con_lai":"29B"}},
+ {"ten":"Rocky","nguon":"Rocky do 06:23:39 27/12/2026","do_luc":"2026-12-27T06:23:39+07:00","tuan":{"label":"Mien phi tuan","used":65,"resets_at":"2026-12-28T15:22:00+07:00","minutes":10080},"bo_sung":{"label":"Token bo sung","used":0,"con_lai":"1 ty"}},
+ {"ten":"Milo","nguon":"Milo do 02:28:10 27/12/2026","do_luc":"2026-12-27T02:28:10+07:00","tuan":{"label":"Mien phi tuan","used":7,"resets_at":"2027-01-02T13:35:00+07:00","minutes":10080},"bo_sung":{"label":"Token bo sung","used":0}}
+]}

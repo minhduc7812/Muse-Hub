@@ -134,9 +134,9 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien kinh toi Glass Sidebar", !HubTheme.IsLight(HubTheme.Bg) && !HubTheme.IsLight(HubTheme.Card) && HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#9BE7B4" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.53", Updater.CurrentVersion == "1.1.53" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.54", Updater.CurrentVersion == "1.1.54" && Updater.AutoCheckIntervalMinutes == 15);
 Check("updater khong tu cap nhat vong lap ban hien tai",
-    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.54"));
+    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.55"));
 Check("chuong 15/30/45 schtasks truc tiep khong cmd",
     AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py").Contains("/Create")
     && AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py")
@@ -244,8 +244,8 @@ Check("tram Chinh ghep Hub 1.1.52", Stations.IsValid("Chính")
     && MuseNetworkBridgeStore.IsBridgeStation("Chính")
     && Stations.ValidateCustom("Chính", "minhduc7812@gmail.com") is not null
     && Stations.ValidateCustom("PA2", "daominhduc7812@gmail.com") is not null);
-Check("so version", Updater.IsNewer("1.1.54") && !Updater.IsNewer("1.1.53") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.54") && !Updater.IsAcceptableUpdate("1.1.53") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.55") && !Updater.IsNewer("1.1.54") && !Updater.IsNewer("1.1.53") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.55") && !Updater.IsAcceptableUpdate("1.1.54") && !Updater.IsAcceptableUpdate("1.1.53") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -1676,6 +1676,28 @@ Check("su kien sai khoa bi chan", !evNoKey.Status.StartsWith("200"));
         && health.Payload.Contains("\"pendingDailyReports\":0"));
 }
 
+
+// Dao quota 1.1.54 (chung cat Smooth): Merge so measured_at
+{
+    var dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "hub-quota-test-" + Guid.NewGuid().ToString("N")));
+    string Write(string name, string measured, int weekly, int extra)
+    {
+        var f = Path.Combine(dir.FullName, name);
+        File.WriteAllText(f, "{\"schema\":\"quota-hub/1\",\"accounts\":[{\"name\":\"Beacon\",\"source\":\"test\",\"measured_at\":\"" + measured + "\",\"windows\":[{\"pool\":\"tuan\",\"used\":" + weekly + ",\"resets_at\":\"2026-12-30T14:40:00+07:00\"},{\"pool\":\"bo_sung\",\"used\":" + extra + ",\"con_lai\":\"1,5B\"}]}]}");
+        return f;
+    }
+    var cur = new List<StationQuota> { new() { Station = "Beacon", WeeklyPercent = 100, ExtraPercent = 22, MeasuredAt = "2026-12-27T11:23:39+07:00" } };
+    var older = QuotaIsland.Merge(cur, Write("cu.json", "2026-12-27T10:00:00+07:00", 50, 5));
+    Check("dao quota so cu hon khong ghi de", older[0].WeeklyPercent == 100 && older[0].ExtraPercent == 22);
+    var equal = QuotaIsland.Merge(cur, Write("bang.json", "2026-12-27T11:23:39+07:00", 50, 5));
+    Check("dao quota measured_at bang nhau khong ghi de", equal[0].WeeklyPercent == 100);
+    var newer = QuotaIsland.Merge(cur, Write("moi.json", "2026-12-27T12:00:00+07:00", 50, 5));
+    Check("dao quota so moi hon ghi de", newer[0].WeeklyPercent == 50 && newer[0].ExtraPercent == 5 && newer[0].MeasuredAt.Contains("12:00"));
+    var bad = QuotaIsland.Merge(cur, Write("sai.json", "khong-phai-gio", 1, 1));
+    Check("dao quota measured_at sai dang khong ghi de", bad[0].WeeklyPercent == 50);
+    var missing = QuotaIsland.Merge(cur, Path.Combine(dir.FullName, "khong-co.json"));
+    Check("dao quota thieu file giu so cu", missing[0].WeeklyPercent == 50);
+}
 Console.WriteLine($"TONG: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 
