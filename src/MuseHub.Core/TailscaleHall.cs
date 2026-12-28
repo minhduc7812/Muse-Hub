@@ -1180,7 +1180,7 @@ public sealed class TailscaleHallServer : IDisposable
             return ("404 Not Found", "application/json", Json(new { ok = false, error = "không có đường này" }));
         }
 
-        if (path.StartsWith("/so-de-xuat") || path.StartsWith("/so-local") || path.StartsWith("/so-da-loc") || path.StartsWith("/so-pkg") || path.StartsWith("/so-giam-sat"))
+        if (path.StartsWith("/so-de-xuat") || path.StartsWith("/so-local") || path.StartsWith("/so-da-loc") || path.StartsWith("/so-pkg") || path.StartsWith("/so-giam-sat") || path.StartsWith("/so-canh-bao"))
         {
             if (!Authorized())
                 return ("401 Unauthorized", "application/json", Json(new { ok = false, error = "thiếu/sai X-Hub-Token" }));
@@ -1236,7 +1236,7 @@ public sealed class TailscaleHallServer : IDisposable
                 }
                 return ("404 Not Found", "application/json", Json(new { ok = false, error = "không có đường này" }));
             }
-            if (path.StartsWith("/so-giam-sat"))
+            if (path.StartsWith("/so-giam-sat") || path.StartsWith("/so-canh-bao"))
             {
                 // AI Local giám sát Sổ: báo cáo việc ngày cơ học từ dữ
                 // liệu kèm update; Local đăng báo cáo vào sảnh cho Quan.
@@ -1261,6 +1261,38 @@ public sealed class TailscaleHallServer : IDisposable
                     if (added) { try { onMessage?.Invoke(msg); } catch { } }
                     return ("200 OK", "application/json", Json(new { ok = true, posted = added,
                         notification = SoSupervisor.NotificationText(report), report = ReportJson() }));
+                }
+                return ("404 Not Found", "application/json", Json(new { ok = false, error = "không có đường này" }));
+            }
+            if (path.StartsWith("/so-canh-bao"))
+            {
+                // Trigger cảnh báo Sổ 1.1.59: trạm đọc cảnh báo hạn
+                // 90/60/30/7/quá hạn + độ phủ chưa đo bằng khóa riêng.
+                // Chỉ đọc; sửa Sổ vẫn qua diff/kiểm duyệt/Cậu chốt.
+                if (soFiltered is null)
+                    return ("503 Service Unavailable", "application/json", Json(new { ok = false, error = "kho Sổ đã lọc chưa nối tại Hub" }));
+                if (method == "GET" && path == "/so-canh-bao")
+                {
+                    var (data, st) = soFiltered.Load();
+                    var today = DateOnly.FromDateTime(DateTime.Today);
+                    var (alerts, cov) = SoWorkflowEngine.Scan(data.Records, today);
+                    return ("200 OK", "application/json", Json(new { ok = true,
+                        anchorPkgSha256 = SoWorkflowEngine.AnchorPkgSha256,
+                        anchorRecords = SoWorkflowEngine.AnchorRecords,
+                        records = st.Records, updatedAt = st.UpdatedAt,
+                        coverage = new { total = cov.Total,
+                            expiryMeasured = cov.ExpiryMeasured,
+                            expiryUnmeasured = cov.ExpiryUnmeasured,
+                            closedSkipped = cov.ClosedSkipped,
+                            byTab = cov.ByTab, unmeasuredByTab = cov.UnmeasuredByTab,
+                            hasNvBvField = cov.HasNvBvField,
+                            hasCchtField = cov.HasCchtField,
+                            summary = cov.Summary },
+                        chain = SoWorkflowEngine.Chain,
+                        alerts = alerts.Select(a => new { band = a.Band,
+                            kind = a.Kind, recordId = a.RecordId, name = a.Name,
+                            tab = a.Tab, expiry = a.Expiry, days = a.Days,
+                            action = a.Action }).ToList() }));
                 }
                 return ("404 Not Found", "application/json", Json(new { ok = false, error = "không có đường này" }));
             }
