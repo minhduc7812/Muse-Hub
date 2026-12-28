@@ -15,7 +15,7 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <!-- 1.1.48: nén single-file cho exe nhẹ hơn, updater cũ tải/ghi đỡ treo máy yếu -->
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    <Version>1.1.55</Version>
+    <Version>1.1.59</Version>
     <ApplicationIcon>Assets\hub.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>

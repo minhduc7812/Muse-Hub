@@ -1,4 +1,4 @@
-// Module RamTray — lazy trang, mac dinh thu khay, ngu dong WebView2 tab nen,
+// Module RamTray — lazy trang, bam dup mo hien cua so, thu nho/dong thu khay, ngu dong WebView2 tab nen,
 // an giam nhip, TrimMemory; khoi phuc khi mo lai trang So/cua so
 // Tach tu MainWindow.xaml.cs 27/12/2026 (dung va chong va):
 // giu nguyen hanh vi, chi doi vi tri code sang partial rieng.
@@ -71,15 +71,41 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>Mac dinh khoi dong thu khay (28/12/2026): App.xaml.cs goi
-    /// StartInTray thay Show; icon khay + mo lai lan hai (SingleInstance)
-    /// dua cua so len. WebView2 chua khoi tao vi trang So chua mo.</summary>
-    public void StartInTray()
+    private bool _reallyExit;
+
+    /// <summary>Bam dup mo Hub thi hien cua so ngay (sua 1.1.59 sau khi
+    /// 1.1.56 thu khay ngay lam Cau tuong khong cai duoc). Icon khay van co
+    /// san; chi thu khay khi thu nho/dong cua so hoac bam nut thu khay.
+    /// Mo lai lan hai qua SingleInstance dua cua so len truoc.</summary>
+    public void StartVisible()
     {
         EnsureTrayIcon();
-        if (IsVisible) Hide();
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         ApplyPowerMode();
-        Log("Muse Hub đang chạy thu khay để ăn RAM ít — nháy đúp icon khay để mở.");
+        Activate();
+        Focus();
+        Log("Muse Hub 1.1.59 đã mở — thu nhỏ hoặc đóng cửa sổ sẽ thu khay để ăn RAM ít.");
+    }
+
+    /// <summary>Thu nho bang nut [-] thi thu khay thay vi nam taskbar.</summary>
+    private void OnWindowStateChanged()
+    {
+        if (WindowState == WindowState.Minimized)
+        {
+            MinimizeToTray();
+            return;
+        }
+        ApplyPowerMode();
+    }
+
+    /// <summary>Dong bang nut [X] thi thu khay, Hub van chay; chi thoat
+    /// that qua menu khay Thoat (_reallyExit).</summary>
+    private void OnWindowClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_reallyExit) return;
+        e.Cancel = true;
+        MinimizeToTray();
     }
 
     /// <summary>Ngu dong tab nen WebView2 So: an control truoc (dieu kien
@@ -157,7 +183,7 @@ public partial class MainWindow
         _tray.DoubleClick += (_, _) => RestoreFromTray();
         var menu = new System.Windows.Forms.ContextMenuStrip();
         menu.Items.Add("Mở Muse Hub", null, (_, _) => RestoreFromTray());
-        menu.Items.Add("Thoát", null, (_, _) => { _tray.Visible = false; DisposeSoLive(); Close(); });
+        menu.Items.Add("Thoát", null, (_, _) => { _reallyExit = true; _tray.Visible = false; DisposeSoLive(); Close(); });
         _tray.ContextMenuStrip = menu;
     }
 

@@ -85,12 +85,12 @@ public partial class MainWindow : Window
     private HashSet<string> _collapsedNavGroups = new();
     // 1.1.39 Glass Sidebar: thu gọn cột biểu tượng, nhớ bền settings.
     private bool _sidebarCollapsed;
+    private bool _lightTheme; // 1.1.59 lột xác sáng/tối, nhớ bền settings
     private readonly Dictionary<string,string> _navLabels = new();
     // Toi uu RAM build ke tiep sau 1.1.54 (27/12/2026): trang chua mo
     // chua nap noi dung nang/WebView; an/thu khay giam nhip quet + nha bo nho.
     private readonly HashSet<string> _lazyLoaded = new();
     private bool _lowPower;
-    private string _currentPageId = "tong-quan";
     private bool _soLiveSuspended;
     private bool _soLiveSuspending;
     private static readonly TimeSpan StatusIntervalVisible = TimeSpan.FromSeconds(30);
@@ -105,6 +105,7 @@ public partial class MainWindow : Window
         // 1.1.43: chuyển trạng thái thu gọn nhóm cũ sang nhóm mới.
         _collapsedNavGroups = HubNav.MigrateCollapsed(Settings.CollapsedNavGroups);
         _sidebarCollapsed = Settings.SidebarCollapsed;
+        _lightTheme = Settings.LightTheme; ApplyTheme();
         foreach (var b in NavPanel.Children.OfType<Button>().Where(IsNavPageButton))
             _navLabels[(string)b.Tag!] = b.Content?.ToString() ?? "";
         ApplyNavState(); ApplySidebar();
@@ -166,7 +167,8 @@ public partial class MainWindow : Window
         _updateTimer.Tick += async (_, _) => await CheckUpdateAsync(silent: true);
         _statusTimer.Tick += async (_, _) => await RefreshStatusAsync();
         _updateTimer.Start(); _statusTimer.Start();
-        StateChanged += (_, _) => ApplyPowerMode();
+        StateChanged += (_, _) => OnWindowStateChanged();
+        Closing += OnWindowClosing;
         IsVisibleChanged += (_, _) => ApplyPowerMode();
         // Mot ban chay duy nhat: ban hai kich hoat ban dau (diem noi App.xaml.cs)
         SingleInstance.StartListening(() => Dispatcher.Invoke(BringHubToFront));

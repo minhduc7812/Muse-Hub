@@ -15,7 +15,19 @@ public static class SingleInstance
     /// (da kich hoat ban dau, ban nay phai thoat ngay).</summary>
     public static bool TryAcquire()
     {
-        _mutex = new Mutex(initiallyOwned: true, MutexName, out bool createdNew);
+        bool createdNew;
+        try
+        {
+            _mutex = new Mutex(initiallyOwned: true, MutexName, out createdNew);
+        }
+        catch (AbandonedMutexException)
+        {
+            // 1.1.59: ban cu bi End task/kill de lai mutex bo hoang;
+            // ban nay da giu mutex, coi nhu ban dau, khong chet im lang.
+            StartupLog.Write("Mutex bo hoang tu ban cu bi kill: ban nay tiep quan.");
+            _signal = new EventWaitHandle(false, EventResetMode.AutoReset, SignalName);
+            return true;
+        }
         if (!createdNew)
         {
             try

@@ -134,9 +134,10 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien kinh toi Glass Sidebar", !HubTheme.IsLight(HubTheme.Bg) && !HubTheme.IsLight(HubTheme.Card) && HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#9BE7B4" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.55", Updater.CurrentVersion == "1.1.55" && Updater.AutoCheckIntervalMinutes == 15);
+Check("lot xac 1.1.59 he mau sang/toi mot the", HubTheme.IsLight(HubTheme.LightBg) && !HubTheme.IsLight(HubTheme.LightTextMain) && HubTheme.IsLight(HubTheme.LightPanel) && !HubTheme.IsLight(HubTheme.Bg));
+Check("version 1.1.59", Updater.CurrentVersion == "1.1.59" && Updater.AutoCheckIntervalMinutes == 15);
 Check("updater khong tu cap nhat vong lap ban hien tai",
-    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.55"));
+    !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.60"));
 Check("chuong 15/30/45 schtasks truc tiep khong cmd",
     AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py").Contains("/Create")
     && AiLocalLauncher.MonitorTaskArgs(@"C:\Hub Data\phat-lenh-tram.py")
@@ -244,8 +245,8 @@ Check("tram Chinh ghep Hub 1.1.52", Stations.IsValid("Chính")
     && MuseNetworkBridgeStore.IsBridgeStation("Chính")
     && Stations.ValidateCustom("Chính", "minhduc7812@gmail.com") is not null
     && Stations.ValidateCustom("PA2", "daominhduc7812@gmail.com") is not null);
-Check("so version", Updater.IsNewer("1.1.56") && !Updater.IsNewer("1.1.55") && !Updater.IsNewer("1.1.53") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.56") && !Updater.IsAcceptableUpdate("1.1.55") && !Updater.IsAcceptableUpdate("1.1.53") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.60") && !Updater.IsNewer("1.1.59") && !Updater.IsNewer("1.1.53") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.60") && !Updater.IsAcceptableUpdate("1.1.59") && !Updater.IsAcceptableUpdate("1.1.53") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl
@@ -1698,6 +1699,53 @@ Check("su kien sai khoa bi chan", !evNoKey.Status.StartsWith("200"));
     var missing = QuotaIsland.Merge(cur, Path.Combine(dir.FullName, "khong-co.json"));
     Check("dao quota thieu file giu so cu", missing[0].WeeklyPercent == 50);
 }
+
+// Tich hop sau So 1.1.59: trigger canh bao + Dieu 18/18b + chuoi workflow
+{
+    var today = new DateOnly(2026, 12, 28);
+    SoFilteredRecord R(string id, string tab, string status, string expiry) =>
+        new() { Id = id, Tab = tab, Name = "Don vi " + id, Status = status, Expiry = expiry };
+    var recs = new List<SoFilteredRecord>
+    {
+        R("a", "Khách lẻ – Hợp đồng", "Còn hạn", "2026-12-31"),
+        R("b", "Khách lẻ – Hợp đồng", "Còn hạn", "2027-03-20"),
+        R("c", "Khách lẻ – Hợp đồng", "Đã thanh lý", "2026-10-14"),
+        R("d", "LPBank – Hợp đồng LPBank", "Có HĐ/PL", ""),
+        R("e", "Khách lẻ – Hợp đồng", "Còn hạn", "2026-12-01"),
+        R("f", "VNVC – Hợp đồng VNVC", "Còn hạn", "2027-12-31"),
+    };
+    var (alerts, cov) = SoWorkflowEngine.Scan(recs, today);
+    Check("so trigger band 90/60/30/7/qua han", SoWorkflowEngine.BandFor(-1) == "QUA-HAN"
+        && SoWorkflowEngine.BandFor(7) == "DO-7" && SoWorkflowEngine.BandFor(30) == "DO-30"
+        && SoWorkflowEngine.BandFor(60) == "CAM-60" && SoWorkflowEngine.BandFor(90) == "VANG-90"
+        && SoWorkflowEngine.BandFor(91) is null);
+    Check("so trigger du lieu that: do-7 + vang-90 + qua han, thanh ly bo qua",
+        alerts.Count == 3 && alerts[0].Band == "QUA-HAN"
+        && alerts.Any(a => a.RecordId == "a" && a.Band == "DO-7" && a.Days == 3)
+        && alerts.Any(a => a.RecordId == "b" && a.Band == "VANG-90")
+        && !alerts.Any(a => a.RecordId == "c"));
+    Check("so do phu chua do ghi ro khong bia 0", cov.Total == 6
+        && cov.ExpiryUnmeasured == 1 && cov.ClosedSkipped == 1
+        && !cov.HasNvBvField && !cov.HasCchtField
+        && cov.Summary.Contains("CHƯA CÓ"));
+    Check("dieu 18 giam kem thu hoi CCHT", SoWorkflowEngine.EvaluateReduction("PGD X", 4, 3, 2, 0).Count == 1
+        && SoWorkflowEngine.EvaluateReduction("PGD X", 4, 3, 2, 1).Count == 0
+        && SoWorkflowEngine.EvaluateReduction("PGD X", 3, 3, 2, 0).Count == 0);
+    Check("dieu 18b pgd 0 nvbv + pgd 3 giam duoi 3",
+        SoWorkflowEngine.EvaluateReduction("PGD Y", 2, 0, 2, 0)[0].Kind == "pgd-0-nvbv-con-ccht"
+        && SoWorkflowEngine.EvaluateReduction("PGD Z", 3, 2, 2, 0)[0].Kind == "pgd-3-giam-duoi-3-giu-2-cay");
+    Check("chuoi workflow moc neo vang + chang de xuat",
+        SoWorkflowEngine.AnchorRecords == 601
+        && SoWorkflowEngine.AnchorPkgSha256.StartsWith("8e3d4139")
+        && SoWorkflowEngine.Chain.Length == 7
+        && SoWorkflowEngine.StageOf("pending").Contains("Kiểm duyệt chéo")
+        && SoWorkflowEngine.StageOf("approved").Contains("Mốc neo mới"));
+    var rep = SoWorkflowEngine.Report(recs, new List<SoProposalItem>
+        { new() { State = "pending" } }, today, SoWorkflowEngine.AnchorPkgSha256, 601);
+    Check("bao cao lien chuoi ghi chua do + hang diff", rep.Contains("khớp mốc neo vàng")
+        && rep.Contains("CHƯA ĐO") && rep.Contains("1 chờ kiểm duyệt"));
+}
+
 Console.WriteLine($"TONG: {pass} PASS / {fail} FAIL");
 return fail == 0 ? 0 : 1;
 

@@ -61,6 +61,7 @@ public partial class MainWindow
             $"Room nhiều trạm: lead {roomCfg.Lead} · round {roomCfg.RoundUsed}" +
             (roomCfg.RoundLimit > 0 ? $"/{roomCfg.RoundLimit}" : " (chưa đặt trần)") +
             " · rules/skills/shared memory-folder-todo/ngân sách token/editor ở Điều hành · Room.";
+        RefreshHomeHero();
         SanhStatus.Text = "Đã làm mới sảnh từ dữ liệu thật tại máy; số chưa đo ghi chưa kiểm, không nút giả.";
     }
     private void RefreshSanh_Click(object sender, RoutedEventArgs e)

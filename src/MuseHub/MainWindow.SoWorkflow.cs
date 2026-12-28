@@ -1,7 +1,10 @@
-// Module SoWorkflow — truy van lien chuoi Hub-So, bao cao ngay viec sap toi
-// Tich hop sau 27/12/2026: mot chuoi duy nhat, khong gay truy van.
-// TTS quan ly chinh So; Hub khong sua du lieu So goc, khong deploy.
+// Module SoWorkflow — tích hợp sâu Sổ 1.1.59: trigger cảnh báo tự động
+// + chuỗi liền mạch mốc neo Hub → cảnh báo → TTS diff → kiểm duyệt chéo
+// → Quản/Chính → Cậu chốt → ghi gốc Hub + up Drive → mốc neo mới.
+// Engine duy nhất MuseHub.Core.SoWorkflowEngine; trang này chỉ hiển thị
+// dữ liệu thật tại máy, thiếu trường ghi chưa đo, không nút giả.
 using System.Windows;
+using MuseHub.Core;
 
 namespace MuseHub;
 
@@ -9,26 +12,25 @@ public partial class MainWindow
 {
     private void RunSoWorkflow_Click(object sender, RoutedEventArgs e)
     {
-        var q = SoWorkflowQuery.Text.Trim();
         ReloadSo(force: true);
+        var (data, st) = _soFiltered.Load();
         var pkg = _soPkg.Status();
-        var local = _soLocal.Status();
         var proposals = _soStore.VisibleFor("Quan");
-        var matched = q.Length == 0 ? proposals : proposals.Where(p =>
-            (p.Tab + p.Range + p.OldValue + p.NewValue + p.Source + p.Reason)
-            .Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
-        var pending = proposals.Count(p => p.State == "pending");
-        SoWorkflowResult.Text = string.Join("\n", new[]
+        var q = SoWorkflowQuery.Text.Trim();
+        var report = SoWorkflowEngine.Report(data.Records, proposals,
+            DateOnly.FromDateTime(DateTime.Today),
+            pkg.Exists ? pkg.Sha256 : "", st.Records);
+        if (q.Length > 0)
         {
-            "Chuỗi: Hub → Sổ → khách/CN/PGD → HĐ/PL → quân số/phí/CCHT → cảnh báo việc sắp tới → đề xuất → Trạm Chính tiền duyệt → Cậu chốt → cập nhật → đọc lại biên nhận.",
-            $"1 Hub→Sổ: gói Sổ offline {(pkg.Exists ? $"v{pkg.Version}, mốc {pkg.MetaUpdated}, SHA-256 {pkg.Sha256}" : "chưa kiểm — chưa có kho dữ liệu Sổ offline tại máy")}.",
-            $"2 khách/CN/PGD → HĐ/PL: truy vấn '{(q.Length == 0 ? "(toàn bộ)" : q)}' khớp {matched.Count}/{proposals.Count} đề xuất tại máy; chi tiết khách/HĐ/PL đọc trong Sổ Live, điểm nối dữ liệu thật chờ TTS/Quản cấp gói Sổ.",
-            "3 quân số/phí/CCHT: số thật chưa đo ghi chưa kiểm — không suy diễn từ đề xuất.",
-            $"4 cảnh báo việc sắp tới: {pending} đề xuất Sổ chờ kiểm duyệt, {_commandStore.PendingCount} lệnh AI chờ, {_dailyReportStore.PendingCount} báo cáo ngày chờ trình.",
-            $"5 đề xuất → Trạm Chính tiền duyệt → Cậu chốt: duyệt/từ chối ở tab Kiểm duyệt Sổ; kho local {(local.Exists ? $"{local.Bytes} byte, SHA-256 {local.Sha256}" : "chưa kiểm")}.",
-            "6 cập nhật → đọc lại biên nhận: sau Cậu chốt, Quản/TTS cập nhật Sổ gốc kèm sao lưu/SHA/nhật ký rồi biên nhận; Hub đọc lại bằng nút Đọc lại biên nhận.",
-        });
-        SoWorkflowStatus.Text = "Đã truy vấn liền chuỗi từ dữ liệu tại máy; bước thiếu dữ liệu thật ghi chưa kiểm, không nút giả.";
+            var hits = SoFilteredLogic.Search(data.Records, q);
+            report += $"\nTruy vấn '{q}': khớp {hits.Count}/{data.Records.Count} bản ghi" +
+                (hits.Count == 0 ? "." : ":\n" + string.Join("\n", hits.Take(20).Select(r =>
+                    $"  {r.Name} ({r.Tab}) {r.Status} hạn {(r.Expiry.Length > 0 ? r.Expiry : "chưa đo")}")));
+        }
+        SoWorkflowResult.Text = report;
+        SoWorkflowStatus.Text = st.Exists
+            ? $"Đã chạy trigger cảnh báo trên {st.Records} bản ghi thật tại máy (cập nhật {st.UpdatedAt}); phần thiếu trường ghi chưa đo."
+            : "Chưa có dữ liệu Sổ tại máy — chưa kiểm, không suy diễn.";
     }
     private void ReadSoReceipt_Click(object sender, RoutedEventArgs e)
     {
@@ -37,15 +39,19 @@ public partial class MainWindow
         SoWorkflowResult.Text = decided.Count == 0
             ? "Biên nhận: chưa kiểm — chưa có đề xuất Sổ đã quyết tại máy."
             : string.Join("\n", decided.Select(p =>
-                $"[{p.Id}] {p.StateLabel}: tab {p.Tab} ô {p.Range}: {p.OldValue} → {p.NewValue}"));
+                $"[{p.Id}] {p.StateLabel}: tab {p.Tab} ô {p.Range}: {p.OldValue} → {p.NewValue}\n  Chặng kế: {SoWorkflowEngine.StageOf(p.State)}"));
         SoWorkflowStatus.Text = "Đã đọc lại biên nhận quyết định Sổ tại máy.";
     }
     private void RefreshUpcomingWork()
     {
+        var (data, _) = _soFiltered.Load();
+        var (alerts, _) = SoWorkflowEngine.Scan(data.Records,
+            DateOnly.FromDateTime(DateTime.Today));
+        var doCount = alerts.Count(a => a.Band is "QUA-HAN" or "DO-7" or "DO-30");
         UpcomingWork.Text =
-            $"Việc sắp tới: {_decisions.Count} việc chờ phán · {_commandStore.PendingCount} lệnh AI chờ · " +
+            $"Việc sắp tới: {doCount} cảnh báo Sổ đỏ/quá hạn · {_decisions.Count} việc chờ phán · {_commandStore.PendingCount} lệnh AI chờ · " +
             $"{_dailyReportStore.PendingCount} báo cáo ngày chờ trình · {_tasks.Count} việc phân việc · " +
-            $"{_jobs.Count} việc hàng đợi. Mốc trình Cậu 07:30/12:00/20:00; số chưa đo ghi chưa kiểm.";
+            $"{_jobs.Count} việc hàng đợi. Mốc trình Cậu 08:00/12:00/20:00; số chưa đo ghi chưa kiểm.";
         VideoProductionStatus.Text = $"Sản xuất video: {_jobs.Count} việc trong Hàng đợi dùng chung.";
     }
     private void RefreshUpcomingWork_Click(object sender, RoutedEventArgs e)

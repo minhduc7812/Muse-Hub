@@ -187,7 +187,7 @@ public partial class MainWindow
         NavCollapseAll.Visibility = _sidebarCollapsed ? Visibility.Collapsed
             : NavSearch.Text.Trim().Length > 0 ? Visibility.Collapsed : Visibility.Visible;
         NavStationSummary.Visibility = vis;
-        NavQuotaMini.Visibility = vis; NavVersion.Visibility = vis;
+        NavQuotaMini.Visibility = vis; NavVersion.Visibility = vis; NavTheme.Visibility = vis;
         NavAvatar.HorizontalAlignment = _sidebarCollapsed
             ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         foreach (var child in NavPanel.Children)
