@@ -15,7 +15,8 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <!-- 1.1.48: nén single-file cho exe nhẹ hơn, updater cũ tải/ghi đỡ treo máy yếu -->
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    <Version>1.1.54</Version>
+    <Version>1.1.55</Version>
+    <ApplicationIcon>Assets\hub.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <!-- WinForms chỉ dùng NotifyIcon thông báo Windows, gọi tường minh;
@@ -27,5 +28,6 @@
     <EmbeddedResource Include="SoLive\index.html" LogicalName="MuseHub.SoLive.index.html" />
     <!-- Hat giong du lieu So co dinh offline (cau truc day du, khong du lieu that) -->
     <EmbeddedResource Include="SoLive\so-pkg-offline.json" LogicalName="MuseHub.SoLive.so-pkg-offline.json" />
+      <Resource Include="Assets\hub.ico" />
   </ItemGroup>
 </Project>

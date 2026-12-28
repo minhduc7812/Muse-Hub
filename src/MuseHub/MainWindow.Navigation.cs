@@ -38,6 +38,7 @@ public partial class MainWindow
             ["ai-local"] = Page_ai_local, ["kho-khoa"] = Page_kho_khoa,
             ["cai-dat"] = Page_cai_dat, ["so-workflow"] = Page_so_workflow, ["san-xuat-video"] = Page_san_xuat_video, ["youtube"] = Page_youtube, ["room"] = Page_room,
         };
+        _currentPageId = id;
         foreach (var (k, v) in pages) v.Visibility = k == id ? Visibility.Visible : Visibility.Collapsed;
         // Mở trang trong nhóm đang thu (vd qua ô tìm) thì sổ nhóm đó
         // ra để Cậu thấy mình đang ở đâu; thu tay sau vẫn được.
@@ -45,12 +46,11 @@ public partial class MainWindow
         { SaveCollapsedNavGroups(); ApplyNavState(); }
         MarkActiveNav(id);
         EnsurePageLoaded(id);
-        // Ngu dong WebView2 nen khi roi trang So, danh thuc khi vao lai
-        // (module SleepTabs, chung cat y Banana Browser 28/12/2026).
-        OnPageShownForSleep(id);
         // Sổ nhúng thật trong Hub: chỉ khởi tạo WebView2 khi trang Sổ hiện
         // (khởi tạo lúc trang ẩn dễ trắng/lỗi rồi phải mở web ngoài).
         if (id == "so-da-loc" && !_soLiveReady) _ = InitSoLiveAsync();
+        else if (id == "so-da-loc") ResumeSoLive();
+        else _ = SuspendSoLiveAsync();
         if (id == "tong-quan") RefreshSanh();
         if (id == "room") RefreshRoom();
         if (id == "tram") ReloadStationStatus();

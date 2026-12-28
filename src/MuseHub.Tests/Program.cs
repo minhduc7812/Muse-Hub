@@ -134,7 +134,7 @@ Check("chan doan hermes status-restart-status + che khoa",
 Check("n8n reset args", N8nPasswordReset.ResetArgs().Contains("user-management:reset"));
 Check("tailscale setup hostname", TailscaleSetup.UpArgs.Contains("muse-hub-van-phong"));
 Check("giao dien kinh toi Glass Sidebar", !HubTheme.IsLight(HubTheme.Bg) && !HubTheme.IsLight(HubTheme.Card) && HubTheme.IsLight(HubTheme.TextMain) && HubTheme.Accent == "#9BE7B4" && HubTheme.FontFamily.Contains("Segoe UI"));
-Check("version 1.1.54", Updater.CurrentVersion == "1.1.54" && Updater.AutoCheckIntervalMinutes == 15);
+Check("version 1.1.55", Updater.CurrentVersion == "1.1.55" && Updater.AutoCheckIntervalMinutes == 15);
 Check("updater khong tu cap nhat vong lap ban hien tai",
     !Updater.IsNewer(Updater.CurrentVersion) && Updater.IsNewer("1.1.55"));
 Check("chuong 15/30/45 schtasks truc tiep khong cmd",
@@ -244,8 +244,8 @@ Check("tram Chinh ghep Hub 1.1.52", Stations.IsValid("Chính")
     && MuseNetworkBridgeStore.IsBridgeStation("Chính")
     && Stations.ValidateCustom("Chính", "minhduc7812@gmail.com") is not null
     && Stations.ValidateCustom("PA2", "daominhduc7812@gmail.com") is not null);
-Check("so version", Updater.IsNewer("1.1.55") && !Updater.IsNewer("1.1.54") && !Updater.IsNewer("1.1.53") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
-Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.55") && !Updater.IsAcceptableUpdate("1.1.54") && !Updater.IsAcceptableUpdate("1.1.53") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
+Check("so version", Updater.IsNewer("1.1.56") && !Updater.IsNewer("1.1.55") && !Updater.IsNewer("1.1.53") && !Updater.IsNewer("1.1.35") && !Updater.IsNewer("1.1.33"));
+Check("chan kenh cu de 1.0.0", Updater.IsAcceptableUpdate("1.1.56") && !Updater.IsAcceptableUpdate("1.1.55") && !Updater.IsAcceptableUpdate("1.1.53") && !Updater.IsAcceptableUpdate("48.0.0") && !Updater.IsAcceptableUpdate("2.0.0"));
 Check("url cap nhat cu/lạ ve mac dinh",
     Updater.ResolveLatestUrl(null) == Updater.DefaultLatestUrl
     && Updater.ResolveLatestUrl("") == Updater.DefaultLatestUrl

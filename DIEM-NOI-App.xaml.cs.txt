@@ -1,0 +1,22 @@
+DIEM NOI App.xaml.cs (ngoai goi 4 file cu, Quan ap khi build project day du)
+Mot ban chay duy nhat — chen vao OnStartup truoc khi mo MainWindow:
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        if (!SingleInstance.TryAcquire())
+        {
+            // Da co Hub dang chay: ban dau da duoc kich hoat, ban nay thoat.
+            Shutdown();
+            return;
+        }
+        base.OnStartup(e);
+        // Mac dinh thu khay giam RAM (28/12/2026): khong Show cua so;
+        // icon khay / mo Hub lan hai (SingleInstance) dua cua so len.
+        new MainWindow().StartInTray();
+    }
+
+Neu App.xaml dung StartupUri="MainWindow.xaml" thi bo StartupUri,
+de OnStartup tu tao cua so thu khay sau khi qua cong Mutex.
+File SingleInstance.cs nam cung project MuseHub (src/MuseHub/).
+MainWindow da goi SingleInstance.StartListening de dua cua so len truoc
+khi ban hai kich hoat.

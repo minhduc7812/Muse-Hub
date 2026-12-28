@@ -138,8 +138,6 @@ public partial class MainWindow
             };
             NavigateSoLive();
             _soLiveReady = true;
-            _soSleepNote = "Sổ Live đang sống (renderer WebView2 chạy).";
-            RefreshSleepTabsStatus();
         }
         catch (Exception ex)
         {
@@ -165,7 +163,7 @@ public partial class MainWindow
     private void ReloadSoLive_Click(object sender, RoutedEventArgs e)
     {
         if (!_soLiveReady) { _ = InitSoLiveAsync(); return; }
-        WakeSoLive();
+        ResumeSoLive();
         NavigateSoLive(); Log("Đã tải lại Sổ Live trong Hub từ gói dữ liệu tại máy.");
     }
     private async void OnSoLiveMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)

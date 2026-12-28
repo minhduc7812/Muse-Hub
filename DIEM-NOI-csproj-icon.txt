@@ -1,0 +1,19 @@
+DIEM NOI MuseHub.csproj — icon B Sanh 8 tram nen toi (duyet 28/12/2026)
+Quan ap khi build project day du (goi nguon Rocky khong co .csproj):
+
+  <PropertyGroup>
+    <!-- Icon exe + taskbar: ICO da co 16/24/32/48/64/128/256,
+         Windows tu chon co nho ro net cho taskbar/tray. -->
+    <ApplicationIcon>Assets\hub.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Window Icon="Assets/hub.ico" (MainWindow.xaml) can Resource;
+         ApplicationIcon chi nhung vao exe, khong tu thanh WPF Resource. -->
+    <Resource Include="Assets\hub.ico" />
+  </ItemGroup>
+
+File: src/MuseHub/Assets/hub.ico (mau B, SHA-256 ghi trong bao cao).
+Tray NotifyIcon lay ExtractAssociatedIcon(exe) trong MainWindow.RamTray.cs,
+fallback SystemIcons.Application neu loi.
+Kiem Windows that: exe/taskbar/tray o 16/24/32px nen sang + toi ro net.

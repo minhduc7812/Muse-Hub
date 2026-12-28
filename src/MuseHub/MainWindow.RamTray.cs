@@ -1,4 +1,5 @@
-// Module RamTray — lazy trang/WebView, an giam nhip, thu khay TrimMemory
+// Module RamTray — lazy trang, mac dinh thu khay, ngu dong WebView2 tab nen,
+// an giam nhip, TrimMemory; khoi phuc khi mo lai trang So/cua so
 // Tach tu MainWindow.xaml.cs 27/12/2026 (dung va chong va):
 // giu nguyen hanh vi, chi doi vi tri code sang partial rieng.
 using System.Collections.ObjectModel;
@@ -58,11 +59,73 @@ public partial class MainWindow
         _lowPower = hidden;
         _statusTimer.Interval = hidden ? StatusIntervalHidden : StatusIntervalVisible;
         _updateTimer.Interval = hidden ? UpdateIntervalHidden : UpdateIntervalVisible;
-        // Thu khay/an: ngu dong renderer WebView2 nen that (SleepTabs);
-        // hien lai o trang So thi danh thuc, trang khac giu ngu.
-        OnPowerModeForSleep(hidden);
-        if (hidden) TrimMemory();
-        else _ = RefreshStatusAsync();
+        if (hidden)
+        {
+            _ = SuspendSoLiveAsync();
+            TrimMemory();
+        }
+        else
+        {
+            if (_currentPageId == "so-da-loc") ResumeSoLive();
+            _ = RefreshStatusAsync();
+        }
+    }
+
+    /// <summary>Mac dinh khoi dong thu khay (28/12/2026): App.xaml.cs goi
+    /// StartInTray thay Show; icon khay + mo lai lan hai (SingleInstance)
+    /// dua cua so len. WebView2 chua khoi tao vi trang So chua mo.</summary>
+    public void StartInTray()
+    {
+        EnsureTrayIcon();
+        if (IsVisible) Hide();
+        ApplyPowerMode();
+        Log("Muse Hub đang chạy thu khay để ăn RAM ít — nháy đúp icon khay để mở.");
+    }
+
+    /// <summary>Ngu dong tab nen WebView2 So: an control truoc (dieu kien
+    /// TrySuspendAsync), renderer dung + nha RAM; loi/thieu Core thi giu
+    /// nguyen trang, khong Dispose (tranh mat trang thai/form dang dien).
+    /// Chi Dispose khi thoat that (DisposeSoLive).</summary>
+    private async Task SuspendSoLiveAsync()
+    {
+        if (!_soLiveReady || _soLiveSuspended || _soLiveSuspending) return;
+        if (SoLiveView.CoreWebView2 is null) return;
+        _soLiveSuspending = true;
+        try
+        {
+            SoLiveView.Visibility = Visibility.Collapsed;
+            _soLiveSuspended = await SoLiveView.CoreWebView2.TrySuspendAsync();
+            if (_soLiveSuspended)
+                SoLiveStatus.Text = "Sổ Live đang ngủ đông giảm RAM — mở lại mục Sổ để khôi phục đúng trang.";
+        }
+        catch
+        {
+            // Runtime cu/khong ho tro suspend: giu WebView song, chi an trang;
+            // khong danh dau suspended de lan mo lai khong Resume nham.
+            _soLiveSuspended = false;
+        }
+        finally { _soLiveSuspending = false; }
+    }
+
+    /// <summary>Mo lai muc So/cua so: Resume renderer truoc khi hien control.</summary>
+    private void ResumeSoLive()
+    {
+        if (!_soLiveReady) return;
+        try
+        {
+            if (_soLiveSuspended) SoLiveView.CoreWebView2?.Resume();
+        }
+        catch { /* Resume loi: trang van hien, nut Tai lai So khoi tao lai */ }
+        _soLiveSuspended = false;
+        SoLiveView.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Thoat that tu menu khay: giai phong WebView2 truoc Close.</summary>
+    private void DisposeSoLive()
+    {
+        try { SoLiveView.Dispose(); } catch { }
+        _soLiveReady = false;
+        _soLiveSuspended = false;
     }
 
     [System.Runtime.InteropServices.DllImport("psapi.dll")]
@@ -87,15 +150,34 @@ public partial class MainWindow
         if (_tray is not null) { _tray.Visible = true; return; }
         _tray = new System.Windows.Forms.NotifyIcon
         {
-            Icon = System.Drawing.SystemIcons.Application,
+            Icon = LoadHubTrayIcon(),
             Visible = true,
-            Text = "Muse Hub",
+            Text = "Muse Hub — nháy đúp để mở",
         };
         _tray.DoubleClick += (_, _) => RestoreFromTray();
         var menu = new System.Windows.Forms.ContextMenuStrip();
         menu.Items.Add("Mở Muse Hub", null, (_, _) => RestoreFromTray());
-        menu.Items.Add("Thoát", null, (_, _) => { _tray.Visible = false; Close(); });
+        menu.Items.Add("Thoát", null, (_, _) => { _tray.Visible = false; DisposeSoLive(); Close(); });
         _tray.ContextMenuStrip = menu;
+    }
+
+    /// <summary>Icon khay mau B Sanh 8 tram nen toi (duyet 28/12/2026):
+    /// lay icon nhung exe (ApplicationIcon = Assets/hub.ico, du 7 co
+    /// 16..256) de Windows chon co nho ro net cho tray/taskbar;
+    /// loi/thieu thi fallback icon he thong, khong vo khoi dong.</summary>
+    private static System.Drawing.Icon LoadHubTrayIcon()
+    {
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(exe))
+            {
+                var icon = System.Drawing.Icon.ExtractAssociatedIcon(exe);
+                if (icon is not null) return icon;
+            }
+        }
+        catch { /* fallback duoi */ }
+        return System.Drawing.SystemIcons.Application;
     }
     private void RestoreFromTray()
     {

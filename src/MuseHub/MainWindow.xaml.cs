@@ -90,6 +90,9 @@ public partial class MainWindow : Window
     // chua nap noi dung nang/WebView; an/thu khay giam nhip quet + nha bo nho.
     private readonly HashSet<string> _lazyLoaded = new();
     private bool _lowPower;
+    private string _currentPageId = "tong-quan";
+    private bool _soLiveSuspended;
+    private bool _soLiveSuspending;
     private static readonly TimeSpan StatusIntervalVisible = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan StatusIntervalHidden = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan UpdateIntervalVisible = TimeSpan.FromMinutes(15);

@@ -252,7 +252,9 @@ public partial class MainWindow
     /// <summary>Đưa cửa sổ Hub lên trước sau khi hồ sơ ShardBrowser mở/thu nhỏ.</summary>
     private void BringHubToFront() => Dispatcher.Invoke(() =>
     {
+        if (!IsVisible) Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        ApplyPowerMode();
         Topmost = true; Activate(); Focus(); Topmost = false;
     });
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""kiem-hub 1.1.54 + dao quota Smooth + quy hoach thanh trai 8 muc tich hop Hub-So 27/12/2026 — test TINH tren nguon
+"""kiem-hub 1.1.55 + dao quota Smooth + quy hoach thanh trai 8 muc tich hop Hub-So 27/12/2026 — test TINH tren nguon
 that cua goi + gia lap logic dao/Merge bang phieu mau/sai (nhan MAU/SCRIPT,
 khong phai kiem Windows that, so trong phieu mau khong phai so that).
 Dieu kien Milo ky dat co dieu kien: Merge so measured_at, moi hon moi ghi de."""
@@ -13,7 +13,6 @@ core = (base/'src/MuseHub.Core/StationStatus/StationStatus.cs').read_text(encodi
 island = (base/'src/MuseHub.Core/Quota/QuotaIsland.cs').read_text(encoding='utf-8')
 single = (base/'src/MuseHub/SingleInstance.cs').read_text(encoding='utf-8')
 ps1 = (base/'do-ram-hub.ps1').read_text(encoding='utf-8')
-cay = (base/'do-cay-tien-trinh.ps1').read_text(encoding='utf-8')
 phieu_ram = (base/'phieu-do-ram.md').read_text(encoding='utf-8')
 checks = []
 def ck(n, ok): checks.append((n, bool(ok)))
@@ -21,13 +20,13 @@ try: ET.fromstring(xaml); ck('XAML parse XML', True)
 except Exception as e: ck('XAML parse XML: '+str(e), False)
 for h in ['Trạm', 'Token: miễn phí tuần · bổ sung', 'Nhịp tim · RAM', 'Thao tác']:
     ck(f'Header moi "{h}"', f'Header="{h}"' in xaml)
-ck('Version hien thi 1.1.54 dong bo (Title/Nav/Rail/VersionStatus), khong lui 1.1.53',
-   all(s in xaml for s in ['Title="Muse Hub 1.1.54"', 'Điều hành trạm nhà · 1.1.54',
-       'Cập nhật: 1.1.54', 'Muse Hub 1.1.54 —']) and 'Muse Hub 1.1.53' not in xaml)
+ck('Version hien thi 1.1.55 dong bo (Title/Nav/Rail/VersionStatus), khong lui 1.1.54',
+   all(s in xaml for s in ['Title="Muse Hub 1.1.55"', 'Điều hành trạm nhà · 1.1.55',
+       'Cập nhật: 1.1.55', 'Muse Hub 1.1.55 —']) and 'Muse Hub 1.1.54' not in xaml)
 ck('Hai dong token tach Weekly/Reset/Extra', all(s in xaml for s in ['WeeklyLabel', 'Reset: ', 'ExtraLabel']))
 ck('Tuan con % + da dung + gio do / chua do',
    'Miễn phí tuần: {remaining}% còn lại' in core and 'Miễn phí tuần: chưa đo' in core)
-ck('Bo sung con % tuong minh (giu va 1.1.54) + chua do',
+ck('Bo sung con % tuong minh (giu va 1.1.55) + chua do',
    'Bổ sung: còn {100 - q.ExtraPercent}% · đã dùng {q.ExtraPercent}%' in core and 'Bổ sung: chưa đo' in core)
 ck('Kiem soat trong Cai dat', 'Cài đặt — kiểm soát gom tại đây' in xaml)
 ck('Cot phai chi tiet tram + nhiem vu chua bao % + nhip tim + hai be',
@@ -154,7 +153,7 @@ ck('Can Cau phan so that hop quyet dinh, chua do chua kiem; Kiem duyet So kem so
    and 'Sổ ({pending} chờ kiểm duyệt)' in cs)
 ck('Chan thanh dao quota mini + phien ban/cap nhat, so that kem gio do, chua do chua kiem',
    'x:Name="NavQuotaMini" Text="Đảo quota mini: chưa kiểm"' in xaml
-   and 'Phiên bản 1.1.54 · Cập nhật' in xaml and 'NavVersion_Click' in cs
+   and 'Phiên bản 1.1.55 · Cập nhật' in xaml and 'NavVersion_Click' in cs
    and 'Đảo quota mini: {measured.Count} trạm đã đo' in cs
    and 'Đảo quota mini: chưa kiểm' in cs)
 ck('Giu Ctrl+K tim muc + thu gon bieu tuong + thu gon nhom',
@@ -175,7 +174,7 @@ ck('Quet nen: chi quet lai trang da mo, Radar giu so Can Cau phan/dao mini',
 ck('An/thu khay giam nhip: status 30s->5ph, update 15ph->60ph, hien lai khoi phuc + quet ngay',
    'StatusIntervalHidden = TimeSpan.FromMinutes(5)' in cs
    and 'UpdateIntervalHidden = TimeSpan.FromMinutes(60)' in cs
-   and 'else _ = RefreshStatusAsync();' in cs and 'ApplyPowerMode' in cs)
+   and '_ = RefreshStatusAsync();' in cs and 'ApplyPowerMode' in cs)
 ck('Thu khay nha bo nho: GC + EmptyWorkingSet, nut thu khay + menu mo/thoat + nhay dup mo lai',
    'EmptyWorkingSet(Process.GetCurrentProcess().Handle)' in cs
    and 'Content="Thu xuống khay (ăn RAM ít)" Click="NavTray_Click"' in xaml
@@ -299,28 +298,64 @@ ck('Editor file shared folder: mo/luu that, sao luu .bak, chan ngoai goc, khong 
    and 'đường dẫn ngoài gốc bị chặn' in cs and 'không xoá dữ liệu' in cs
    and 'không copy giao diện/thương hiệu/code, không cài gốc' in xaml)
 
+# ---- Ban sua Hub 28/12/2026: 8 muc + mac dinh thu khay + ngu dong WebView2 ----
+ck('Ban sua: thanh trai 8 muc dung thiet ke, chu Cai dat het stale 12 muc',
+   len(nav_items) == 8 and 'Thanh trái 8 mục:' in xaml and 'Thanh trái 12 mục' not in xaml
+   and all(s in xaml for s in ['Tổng quan (sảnh)','Điều hành (Chat/Phân việc/Hàng đợi/Room)',
+   'Sổ (Live/Kiểm duyệt/Workflow)','Trạm · quota · proxy','Thư viện (Truyện/Video/Sản xuất video/YouTube)']))
+ck('Mac dinh thu khay: StartInTray + diem noi App khong Show, mo lai qua khay/SingleInstance',
+   'public void StartInTray()' in cs and 'EnsureTrayIcon();' in cs
+   and 'new MainWindow().StartInTray();' in (base/'DIEM-NOI-App.xaml.cs.txt').read_text(encoding='utf-8')
+   and 'new MainWindow().Show();' not in (base/'DIEM-NOI-App.xaml.cs.txt').read_text(encoding='utf-8')
+   and '_tray.DoubleClick' in cs and 'SingleInstance.StartListening' in cs
+   and 'if (!IsVisible) Show();' in cs)
+ck('Ngu dong WebView2 tab nen: roi So/an khay TrySuspendAsync an control truoc, khong Dispose',
+   'await SoLiveView.CoreWebView2.TrySuspendAsync()' in cs
+   and 'SoLiveView.Visibility = Visibility.Collapsed;' in cs
+   and 'else _ = SuspendSoLiveAsync();' in cs
+   and cs.count('SoLiveView.Dispose()') == 1)
+ck('Khoi phuc WebView2: mo lai So/cua so Resume + hien control, Tai lai So Resume truoc',
+   'SoLiveView.CoreWebView2?.Resume()' in cs
+   and 'SoLiveView.Visibility = Visibility.Visible;' in cs
+   and 'if (_currentPageId == "so-da-loc") ResumeSoLive();' in cs
+   and cs.count('ResumeSoLive();') >= 3)
+ck('Thoat that giai phong WebView2, suspend loi giu trang khong danh dau suspended',
+   'DisposeSoLive(); Close();' in cs and '_soLiveSuspended = false;' in cs
+   and 'khong Dispose (tranh mat trang thai' in cs)
+ck('Do RAM cay tien trinh: goc + con/chau ParentProcessId + tong cay 3 moc, chua do ghi ro',
+   all(s in ps1 for s in ['Win32_Process','ParentProcessId','tong_cay','so_tien_trinh_cay',
+   'mo-lanh','mo-so-chat','thu-khay-5-phut','WorkingSet64','PrivateMemorySize64'])
+   and 'cây tiến trình' in phieu_ram and 'chưa đo' in phieu_ram)
 
-# ---- Ngu dong tab nen + do cay tien trinh 28/12/2026: chung cat y Banana Browser, khong cai/copy ----
-ck('SleepTabs module rieng: TrySuspendAsync dong renderer that, Resume danh thuc, IsSuspended trang thai that',
-   'MainWindow.SleepTabs.cs' in [f.name for f in cs_files]
-   and 'TrySuspendAsync' in cs and 'CoreWebView2.Resume()' in cs
-   and 'CoreWebView2.IsSuspended' in cs and 'SleepBackgroundWebViewsAsync' in cs)
-ck('Ngu dong tu dong khi roi trang So + thu khay/an, vao lai danh thuc, giu phien',
-   'OnPageShownForSleep(id)' in cs and 'OnPowerModeForSleep(hidden)' in cs
-   and 'rời trang Sổ' in cs and 'thu khay/ẩn cửa sổ' in cs
-   and 'phiên giữ nguyên' in cs and 'WakeSoLive()' in cs)
-ck('Nut/trang thai ngu-song that trong trang So, khong nut gia, chua do ghi chua kiem',
-   'x:Name="SleepTabsStatus"' in xaml and 'Click="SleepTabs_Click"' in xaml
-   and 'Click="WakeTabs_Click"' in xaml and 'đang sống' in cs and 'đang ngủ đông' in cs
-   and 'RAM cây tiến trình: chưa kiểm' in cs
-   and 'Trang WPF native không có renderer riêng nên không ngủ đông' in cs)
-ck('Script do cay tien trinh: cong du cha-con Win32_Process, WorkingSet+Private, JSON 3 moc gio do SHA',
-   all(s in cay for s in ['Win32_Process','ParentProcessId','WorkingSet64','PrivateMemorySize64',
-       'mo-lanh','mo-so-chat','thu-khay-5-phut','do_luc','sha_exe',
-       'tong_working_set_mb','tong_private_mb','phieu-do-cay-tien-trinh.json']))
-ck('Script do cay tien trinh: selftest cu phap parser, khong Hub thi bao loi khong ghi so bia',
-   'SelfTest' in cay and 'Language.Parser]::ParseFile' in cay
-   and 'chua do duoc, khong ghi so' in cay)
+
+
+# ---- Icon B Sanh 8 tram nen toi 28/12/2026: exe/taskbar/tray ----
+import hashlib as _hl, struct as _st
+_ico = base/'src/MuseHub/Assets/hub.ico'
+_ico_bytes = _ico.read_bytes() if _ico.exists() else b''
+_ico_sizes = []
+if len(_ico_bytes) >= 6:
+    _res, _typ, _cnt = _st.unpack('<HHH', _ico_bytes[:6])
+    for _i in range(_cnt):
+        _e = _ico_bytes[6+16*_i:6+16*(_i+1)]
+        if len(_e) == 16:
+            _ico_sizes.append(_e[0] or 256)
+ck('Icon B: Assets/hub.ico dung mau duyet (SHA-256) + ICO du 7 co 16..256',
+   _hl.sha256(_ico_bytes).hexdigest() == '687736268b1bfa802b6425f611372f798e9423eccfb5b6c8c475dbb04b6eb254'
+   and sorted(_ico_sizes) == [16, 24, 32, 48, 64, 128, 256])
+ck('Icon B taskbar: Window Icon=Assets/hub.ico trong MainWindow.xaml',
+   'Icon="Assets/hub.ico"' in xaml.split('>', 1)[0])
+ck('Icon B tray: NotifyIcon LoadHubTrayIcon ExtractAssociatedIcon(exe), fallback he thong',
+   'Icon = LoadHubTrayIcon(),' in cs
+   and 'System.Drawing.Icon.ExtractAssociatedIcon(exe)' in cs
+   and 'return System.Drawing.SystemIcons.Application;' in cs
+   and 'Icon = System.Drawing.SystemIcons.Application,' not in cs)
+_diem_csproj = (base/'DIEM-NOI-csproj-icon.txt').read_text(encoding='utf-8') \
+    if (base/'DIEM-NOI-csproj-icon.txt').exists() else ''
+ck('Icon B exe: diem noi csproj ApplicationIcon + Resource Assets\\hub.ico',
+   '<ApplicationIcon>Assets\\hub.ico</ApplicationIcon>' in _diem_csproj
+   and '<Resource Include="Assets\\hub.ico" />' in _diem_csproj)
+
 
 for n, ok in checks: print(('PASS' if ok else 'FAIL'), n)
 print(f"{sum(o for _, o in checks)} PASS / {sum(not o for _, o in checks)} FAIL")

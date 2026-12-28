@@ -14,7 +14,7 @@ public partial class App : System.Windows.Application
             return;
         }
         base.OnStartup(e);
-        new MainWindow().Show();
+        new MainWindow().StartInTray();
         // Lưới an toàn: lỗi giao diện không được làm thoát app mất việc đang dở.
         DispatcherUnhandledException += OnDispatcherUnhandledException;
     }
