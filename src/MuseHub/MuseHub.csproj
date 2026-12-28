@@ -30,4 +30,9 @@
     <EmbeddedResource Include="SoLive\so-pkg-offline.json" LogicalName="MuseHub.SoLive.so-pkg-offline.json" />
       <Resource Include="Assets\hub.ico" />
   </ItemGroup>
+  <!-- Icon B luu dang base64 text trong repo; giai ma truoc build neu chua co hub.ico -->
+  <Target Name="GiaiMaIconB" BeforeTargets="PrepareForBuild" Condition="!Exists('Assets\hub.ico') And Exists('Assets\hub.ico.b64')">
+    <Exec Command="powershell -NoProfile -Command &quot;[IO.File]::WriteAllBytes('Assets\hub.ico',[Convert]::FromBase64String((Get-Content 'Assets\hub.ico.b64' -Raw)))&quot;" Condition="'$(OS)' == 'Windows_NT'" />
+    <Exec Command="base64 -d Assets/hub.ico.b64 &gt; Assets/hub.ico" Condition="'$(OS)' != 'Windows_NT'" />
+  </Target>
 </Project>
