@@ -1,0 +1,16 @@
+# Phiếu test Hub 1.1.59 — lột xác toàn diện (Cậu lệnh "Build up luôn đi" 19:49 28/12/2026, mẫu mau-muse-hub-lot-xac đã duyệt)
+- **Ứng viên duy nhất:** 1.1.59 thay thế 1.1.55/1.1.56/1.1.57/1.1.58 — các bản trước không phát hành kể cả nghiệm thu cũ tới muộn (đề nghị ghim của Milo, Cậu lệnh build up). Tuyên bố này ghi cả trên UI Cài đặt của Hub.
+- Nền: Hub 1.1.58 tích hợp sâu Sổ, copy cây nguồn sang hub-1159-lot-xac, không sửa bản 1.1.58.
+- Lột xác một thể thống nhất (module mới MainWindow.LotXac.cs, không chắp vá/nút giả/code chết/mục rỗng):
+  - Hệ màu/chữ/khoảng cách duy nhất trong App.xaml: PageTitle/SectionTitle/CardBorder/HeroCard/HeroCount + brush InputBg/OnAccent/Danger/Warning; tiêu đề mọi trang và thẻ sảnh dùng chung style, bỏ màu cứng #1B2531.
+  - Sáng/tối thật: nút chân thanh trái đổi màu brush tại chỗ ngay, nhớ bền settings LightTheme, không khởi động lại/mất phiên.
+  - Trang chủ Tổng quan hero: Cần Cậu phán (hộp quyết định thật) + Cảnh báo Sổ đỏ/quá hạn (SoWorkflowEngine trên dữ liệu thật tại máy, liệt kê tối đa 3 việc + độ phủ chưa đo), nút mở đúng trang.
+  - Thanh trái 8 mục đúng mẫu (Cần Cậu phán/Tổng quan/Điều hành/Sổ/Trạm·quota·proxy/Thư viện/Báo cáo ngày/Cài đặt), Ctrl+K tìm/chuyển mục thật giữ nguyên.
+  - Số chưa có nguồn thật ghi chưa kiểm/chưa đo ngay trên UI; ghi rõ Hub không hiện SỐ MẪU như số thật (Cài đặt + hero + đảo quota mini).
+- Giữ nguyên nền 1.1.58: SoWorkflowEngine (QUA-HAN/DO-7/DO-30/CAM-60/VANG-90, Điều 18/18b, chuỗi mốc neo 7 chặng), endpoint GET /so-canh-bao khóa trạm chỉ đọc, sảnh chung + chat riêng trạm, Phân việc/Hàng đợi/Room, Báo cáo ngày, Thư viện + YouTube 7 chặng, thu khay/icon B, ngủ đông WebView2 Sổ nền, handler lỗi/splash/log/mutex, tự cập nhật (CurrentVersion 1.1.59), proxy tùy chọn mặc định tắt.
+- Exe: MuseHub-1.1.59.exe 72.810.262 byte, SHA-256 4a668798a2241934730e839cd6cde04cb19e4aca12d67e7eb39dc21c3d120cce, win-x64 self-contained single-file (publish trên Linux, EnableWindowsTargeting).
+- Test tĩnh kiem-hub.py: 91 PASS / 0 FAIL (nhãn tĩnh/script; gồm 6 kiểm lột xác mới: hệ style, sáng/tối+settings, hero số thật, nhãn chưa đo/SỐ MẪU, ứng viên duy nhất, giữ nền).
+- Test C# MuseHub.Tests: 384 PASS / 0 FAIL (Core + 1 test hệ màu sáng/tối; WPF qua biên dịch publish). Lưu ý: 1 lượt chạy trước FAIL test cũ "updater tai streaming" do race callback Progress, chạy lại xanh 384/0 — ghi rõ, không giấu.
+- Warning publish: CS8602/CS1998 (MainWindow.Chat.cs, cũ) + CS8604 x2 (TailscaleHall.cs, cũ); không error.
+- Chưa kiểm: Windows thật (mở cửa sổ, sáng/tối nhìn thật, icon B taskbar/tray, thu khay, ngủ đông giữ phiên), RAM cây tiến trình, ký số; chưa phát hành GitHub, chưa gửi Milo/Trạm Chính. Milo ký đúng SHA exe, Trạm Chính nghiệm thu/thủ thư.
+- Gói không chứa khóa/token/dữ liệu Sổ thật.
