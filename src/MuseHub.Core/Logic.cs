@@ -296,6 +296,9 @@ public sealed class HubSettings
     /// <summary>1.1.39 Glass Sidebar: thanh điều hướng thu gọn cột biểu
     /// tượng, nhớ bền tại máy; mặc định sổ ra như cũ.</summary>
     public bool SidebarCollapsed { get; set; }
+    /// <summary>1.1.59 lột xác: giao diện sáng (true) / tối (false,
+    /// mặc định), nhớ bền tại máy; đổi màu tại chỗ, không khởi động lại.</summary>
+    public bool LightTheme { get; set; }
     public static HubSettings Load(string file)
     {
         try
@@ -354,7 +357,7 @@ public static class HallQueue
 public sealed record LatestRelease(string Version, string ExeUrl, string Sha256, string? Notes);
 public static class Updater
 {
-    public const string CurrentVersion = "1.1.55";
+    public const string CurrentVersion = "1.1.59";
     public const string DefaultLatestUrl =
         "https://github.com/minhduc7812/Muse-Hub/releases/latest/download/latest.json";
     // Chỉ tin đường latest.json của đúng repo nhà; URL đã lưu cũ/lạ bị bỏ, dùng mặc định.
@@ -571,19 +574,29 @@ public static class HermesApi
         };
 }
 
-// Bảng màu giao diện sáng học bố cục Muvio (nền sáng, thẻ trắng, nút xanh),
-// không bê mã/giao diện của họ. App.xaml dùng đúng các mã này.
+// Bảng màu lột xác 1.1.59: một hệ màu/chữ/khoảng cách duy nhất cho
+// sáng + tối (App.xaml dùng đúng các mã tối này; sáng đổi màu brush
+// tại chỗ trong MainWindow.LotXac.cs). Không bê mã/giao diện của ai.
 public static class HubTheme
 {
-    public const string Bg = "#101010";
-    public const string Panel = "#161616";
-    public const string Card = "#1E1E1E";
-    public const string CardHover = "#27333F";
-    public const string TextMain = "#F2F2F2";
-    public const string TextMuted = "#A3A3A3";
+    public const string Bg = "#0E1216";
+    public const string Panel = "#141A20";
+    public const string Card = "#1B232C";
+    public const string CardHover = "#24303C";
+    public const string TextMain = "#EEF3F6";
+    public const string TextMuted = "#9FB0BC";
     public const string Accent = "#9BE7B4";
-    public const string AccentSoft = "#33451F";
-    public const string Line = "#2E3D4B";
+    public const string AccentSoft = "#1D3328";
+    public const string Line = "#2A3642";
+    public const string InputBg = "#121A21";
+    public const string OnAccent = "#0B1710";
+    public const string Danger = "#FF7A72";
+    public const string Warning = "#F2B544";
+    public const string LightBg = "#F4F6F5";
+    public const string LightPanel = "#FFFFFF";
+    public const string LightCard = "#FFFFFF";
+    public const string LightTextMain = "#17211B";
+    public const string LightAccent = "#1E9E5A";
     public const string FontFamily = "Segoe UI Variable Text, Segoe UI";
     public static bool IsLight(string hex)
     {
