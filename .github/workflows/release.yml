@@ -23,13 +23,18 @@ jobs:
           Copy-Item publish/MuseHub.exe dist/MuseHub.exe
           $sha = (Get-FileHash dist/MuseHub.exe -Algorithm SHA256).Hash.ToLower()
           $exeUrl = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/MuseHub.exe"
-          @{ version = $version; exeUrl = $exeUrl; sha256 = $sha; notes = "Muse Hub $version" } |
+          $notes = "Muse Hub $version lot xac tren nen tich hop sau So, Cau lenh cai may van phong 19:53 28/12/2026. Exe local Quan gia SHA-256 4a668798a2241934730e839cd6cde04cb19e4aca12d67e7eb39dc21c3d120cce, test tinh 91 PASS, C# 384 PASS. Cong Milo ky/Tram Chinh nghiem thu chay song song, chua ky so. Exe Actions build lai co the lech SHA exe local."
+          @{ version = $version; exeUrl = $exeUrl; sha256 = $sha; notes = $notes } |
             ConvertTo-Json | Set-Content dist/latest.json -Encoding utf8
           "$sha  MuseHub.exe" | Set-Content dist/SHA256.txt -Encoding ascii
           Compress-Archive -Path dist/MuseHub.exe, dist/latest.json, dist/SHA256.txt -DestinationPath "dist/MUSE-HUB-$version.zip" -Force
       - name: Tao GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          name: Muse Hub 1.1.59 lot xac tich hop sau So
+          body: |
+            Muse Hub 1.1.59 lot xac tren nen 1.1.58 tich hop sau So, Cau lenh cai may van phong 19:53 28/12/2026.
+            Ung vien duy nhat thay the 1.1.55-1.1.58. Cong Milo ky/Tram Chinh nghiem thu chay song song; chua ky so.
           files: |
             dist/MuseHub.exe
             dist/latest.json
