@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
-        Title="Muse Hub 1.1.53" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
+        Title="Muse Hub 1.1.54" Width="1360" Height="860" MinWidth="1024" MinHeight="640"
         Background="{StaticResource Bg}" PreviewKeyDown="Window_PreviewKeyDown">
   <Grid>
     <Grid.ColumnDefinitions>
@@ -23,41 +23,38 @@
         </Border>
         <TextBlock x:Name="NavTitle" Text="  Muse Hub" FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center"/>
       </DockPanel>
-      <TextBlock x:Name="NavSubtitle" Text="Điều hành trạm nhà · 1.1.53" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="18,0,18,10"/>
+      <TextBlock x:Name="NavSubtitle" Text="Điều hành trạm nhà · 1.1.54" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="18,0,18,10"/>
       <TextBox x:Name="NavSearch" Margin="12,0,12,4" MinHeight="38" Padding="10,6"
                TextChanged="NavSearch_TextChanged" PreviewKeyDown="NavSearch_PreviewKeyDown"
                ToolTip="Gõ để lọc mục menu (Ctrl+K). Enter mở mục đầu tiên khớp, Esc xoá lọc."/>
       <TextBlock x:Name="NavSearchHint" Text="Tìm mục menu… (Ctrl+K)" Foreground="{StaticResource TextMuted}" FontSize="11" Margin="22,0,18,2"/>
-      <!-- 1.1.37: menu 5 nhóm theo việc; bấm tiêu đề nhóm để sổ/thu gọn tab nhỏ -->
       <Button x:Name="NavCollapseAll" Content="Thu gọn tất cả nhóm" Click="NavCollapseAll_Click"
               Margin="12,2,12,0" MinHeight="30" FontSize="12"
               ToolTip="Thu gọn mọi nhóm menu cho gọn; bấm lại để sổ tất cả"/>
-      <!-- 1.1.46: giao diện muse2api (Cậu phán A 08:51 25/12/2026):
-           Không gian làm việc / Sổ / Quản lý / Cài đặt; kiểm soát
-           Tailnet/ShardBrowser/Hermes/n8n/duyệt quyền/Radar gom
-           Cài đặt; giữ 15 trang, chat riêng realtime, quota, Sổ -->
-      <Button Style="{StaticResource NavGroupHeader}" Content="▾  KHÔNG GIAN LÀM VIỆC" Tag="nav-group:khong-gian" Click="NavGroup_Click" ToolTip="Bấm để sổ/thu gọn các mục trong nhóm"/>
+      <!-- Quy hoach thanh trai 27/12/2026: muc trung giu 1 trong 2,
+           con 12 muc. Can Cau phan tren cung gop Duyet quyen + viec
+           cho phan (bo muc Duyet quyen rieng); Xuong/Radar/Kho khoa/
+           Mang-Tailnet/Truyen-Video thanh tab con trong trang cha,
+           chuc nang giu nguyen qua tab, khong nut gia/muc rong.
+           So dem that chua do ghi chua kiem. -->
+      <Button Style="{StaticResource NavButton}" Content="⚑  Cần Cậu phán · chưa kiểm" x:Name="NavCanCauPhan" Tag="duyet-quyen" Click="Nav_Click" ToolTip="Gộp Duyệt quyền và việc chờ phán; số chờ thật, chưa đo ghi chưa kiểm"/>
       <Button Style="{StaticResource NavButton}" Content="▦  Tổng quan" Tag="tong-quan" Click="Nav_Click" ToolTip="Trạng thái trạm, kênh, phiên đăng nhập"/>
-      <Button Style="{StaticResource NavButton}" Content="◉  Chat trạm ▾" Tag="sanh-chat" Click="Nav_Click" ToolTip="Sảnh chung @tatca và cửa sổ chat riêng từng trạm realtime, luôn trong Hub"/>
-      <Button Style="{StaticResource NavButton}" Content="☰  Báo cáo ngày" x:Name="NavDailyReports" Tag="bao-cao-ngay" Click="Nav_Click" ToolTip="Báo cáo hàng ngày Trạm Chính gửi về Quan trình Cậu 07:30/12:00/20:00, lưu bền không trôi theo chat"/>
-      <Button Style="{StaticResource NavButton}" Content="✦  Bảng phân việc" Tag="dieu-phoi" Click="Nav_Click" ToolTip="Giao việc từng trạm, CLAIM, biên nhận, nghiệm thu"/>
-      <Button Style="{StaticResource NavButton}" Content="▦  Thư viện" Tag="thu-vien" Click="Nav_Click" ToolTip="Vault · ZeroMem · Bộ não 1/2, file trạm gửi nhau"/>
-      <Button Style="{StaticResource NavButton}" Content="▶  Bộ truyện / Dự án Video" Tag="bo-truyen" Click="Nav_Click" ToolTip="Hồ sơ bộ truyện và dự án video"/>
-      <Button Style="{StaticResource NavButton}" Content="⚒  Xưởng" Tag="xuong" Click="Nav_Click" ToolTip="Hàng đợi việc, chuông 15/30/45"/>
-      <Button Style="{StaticResource NavGroupHeader}" Content="▾  SỔ" Tag="nav-group:so" Click="NavGroup_Click" ToolTip="Bấm để sổ/thu gọn các mục trong nhóm"/>
-      <Button Style="{StaticResource NavButton}" Content="▤  Sổ" Tag="so-da-loc" Click="Nav_Click" ToolTip="Sổ nhúng nguyên xi trong Hub, không mở trình duyệt web; sửa qua kiểm duyệt"/>
-      <Button Style="{StaticResource NavButton}" Content="✓  Kiểm duyệt Sổ" x:Name="NavSo" Tag="kiem-duyet-so" Click="Nav_Click" ToolTip="Đề xuất sửa Sổ chờ Cậu duyệt"/>
-      <Button Style="{StaticResource NavGroupHeader}" Content="▾  QUẢN LÝ" Tag="nav-group:quan-ly" Click="NavGroup_Click" ToolTip="Bấm để sổ/thu gọn các mục trong nhóm"/>
-      <Button Style="{StaticResource NavButton}" Content="◉  Trạm · Token · Nhịp tim" Tag="tram" Click="Nav_Click" ToolTip="Mục riêng trạng thái trạm, hạn mức tuần token, reset, nhịp tim, RAM; chưa báo ghi chưa đo"/>
-      <Button Style="{StaticResource NavButton}" Content="♟  Tài khoản trạm" Tag="tai-khoan" Click="Nav_Click" ToolTip="Tài khoản &amp; Proxy từng trạm, ShardBrowser, proxy mặc định tắt, quota 2 bể"/>
-      <Button Style="{StaticResource NavGroupHeader}" Content="▾  CÀI ĐẶT" Tag="nav-group:cai-dat" Click="NavGroup_Click" ToolTip="Kiểm soát gom tại đây: duyệt quyền, Radar, Tailnet, Hermes/n8n, kho khóa"/>
-      <Button Style="{StaticResource NavButton}" Content="⛨  Duyệt quyền" x:Name="NavApprovals" Tag="duyet-quyen" Click="Nav_Click" ToolTip="Yêu cầu quyền và lệnh AI của trạm chờ Cậu duyệt"/>
-      <Button Style="{StaticResource NavButton}" Content="⚡  Radar · Quota · Sự kiện" x:Name="NavRadar" Tag="radar-quyet-dinh" Click="Nav_Click" ToolTip="Trạm đang chạy/kẹt, bể token quota, sự kiện đẩy, việc chờ Cậu phán"/>
-      <Button Style="{StaticResource NavButton}" Content="◎  Mạng trạm · Tailnet" Tag="mang-tram" Click="Nav_Click" ToolTip="Muse Network và kênh Tailnet từng trạm"/>
-      <Button Style="{StaticResource NavButton}" Content="⌂  AI Local · Hermes/n8n" Tag="ai-local" Click="Nav_Click" ToolTip="Hermes và n8n tại máy văn phòng"/>
-      <Button Style="{StaticResource NavButton}" Content="⚿  Kho khóa" Tag="kho-khoa" Click="Nav_Click" ToolTip="Khóa kênh từng trạm tại máy, duyệt ghép trạm"/>
-      <Button Style="{StaticResource NavButton}" Content="⚙  Cài đặt · Giao diện" Tag="cai-dat" Click="Nav_Click" ToolTip="Kiểm soát Tailnet/ShardBrowser/Hermes/n8n, cập nhật Hub, giao diện, điện thoại"/>
+      <Button Style="{StaticResource NavButton}" Content="◉  Điều hành" Tag="sanh-chat" Click="Nav_Click" ToolTip="Chat trạm, Phân việc và Hàng đợi (Xưởng cũ) thành tab trong trang"/>
+      <Button Style="{StaticResource NavButton}" Content="▤  Sổ" x:Name="NavSo" Tag="so-da-loc" Click="Nav_Click" ToolTip="Sổ Live, Kiểm duyệt và Truy vấn workflow liền chuỗi thành tab; TTS quản lý chính Sổ"/>
+      <Button Style="{StaticResource NavButton}" Content="◉  Trạm · quota · proxy" Tag="tram" Click="Nav_Click" ToolTip="Một mục: trạm, đảo quota, tài khoản/proxy, kho khóa, Mạng/Tailnet, Radar thành tab"/>
+      <Button Style="{StaticResource NavButton}" Content="▦  Thư viện" Tag="thu-vien" Click="Nav_Click" ToolTip="Thư viện, Truyện/Video và Sản xuất video thành tab trong trang"/>
+      <Button Style="{StaticResource NavButton}" Content="☰  Báo cáo ngày" x:Name="NavDailyReports" Tag="bao-cao-ngay" Click="Nav_Click" ToolTip="Báo cáo ngày và việc sắp tới; mốc trình 07:30/12:00/20:00"/>
+      <Button Style="{StaticResource NavButton}" Content="⚙  Cài đặt" Tag="cai-dat" Click="Nav_Click" ToolTip="AI Local, giao diện và cập nhật thành tab trong trang"/>
       <TextBlock x:Name="NavStationSummary" Text="Trạm có phiên: chưa kiểm" Margin="12"/>
+      <TextBlock x:Name="NavQuotaMini" Text="Đảo quota mini: chưa kiểm" Margin="12,0,12,2"
+                 Foreground="{StaticResource TextMuted}" FontSize="12" TextWrapping="Wrap"
+                 ToolTip="Số trạm đã đo quota kèm giờ đo mới nhất; chưa đo ghi chưa kiểm"/>
+      <Button x:Name="NavVersion" Content="Phiên bản 1.1.54 · Cập nhật" Click="NavVersion_Click"
+              Margin="12,2,12,8" MinHeight="30" FontSize="12"
+              ToolTip="Mở Giao diện và cập nhật để kiểm bản mới"/>
+      <Button x:Name="NavTray" Content="Thu xuống khay (ăn RAM ít)" Click="NavTray_Click"
+              Margin="12,0,12,8" MinHeight="30" FontSize="12"
+              ToolTip="Ẩn xuống khay hệ thống: giảm nhịp quét, nhả bộ nhớ; nháy đúp icon khay để mở lại"/>
       <Border x:Name="NavAvatar" Width="42" Height="42" CornerRadius="21" Margin="12,10" HorizontalAlignment="Left"
               Background="{StaticResource Card}" BorderBrush="{StaticResource Accent}" BorderThickness="1"
               ToolTip="Quan — Quản gia điều hành">
@@ -71,7 +68,8 @@
     <Grid Grid.Column="1" Margin="18,14">
       <!-- Tổng quan -->
       <StackPanel x:Name="Page_tong_quan">
-        <TextBlock Text="Tổng quan" FontSize="24" FontWeight="SemiBold"/>
+        <TextBlock Text="Tổng quan — Sảnh điều phối nhiều trạm" FontSize="24" FontWeight="SemiBold"/>
+        <TextBlock Text="Sảnh một màn hình: worker từng trạm · hàng việc · sản phẩm · chờ quyết · quota/token · chat trạm · phân công việc. Dữ liệu thật tại máy, chưa đo ghi chưa kiểm." TextWrapping="Wrap"/>
         <TextBlock x:Name="OverviewStatus" Text="Đang kiểm trạng thái thật…"/>
         <WrapPanel>
           <Button Content="Điểm danh @tatca" Click="RollCall_Click"/>
@@ -79,7 +77,23 @@
           <Button Content="Kiểm danh tính từng hồ sơ" Click="IdentityCheck_Click"/>
           <Button Content="Làm mới trạng thái" Click="RefreshStatus_Click"/>
         </WrapPanel>
-        <DataGrid x:Name="OverviewGrid" Height="520">
+        <TextBlock x:Name="SanhWorkers" Text="Worker/trạm: chưa kiểm" TextWrapping="Wrap"/>
+        <TextBlock x:Name="SanhQueue" Text="Hàng việc: chưa kiểm" TextWrapping="Wrap"/>
+        <TextBlock x:Name="SanhProducts" Text="Sản phẩm: chưa kiểm" TextWrapping="Wrap"/>
+        <TextBlock x:Name="SanhDecisions" Text="Chờ quyết: chưa kiểm" TextWrapping="Wrap"/>
+        <TextBlock x:Name="SanhQuota" Text="Quota/token: chưa kiểm" TextWrapping="Wrap"/>
+        <TextBlock x:Name="SanhChat" Text="Chat trạm: chưa kiểm" TextWrapping="Wrap"/>
+        <TextBlock x:Name="SanhAssign" Text="Phân công việc: giao ở Phân việc/Hàng đợi thật" TextWrapping="Wrap"/>
+        <WrapPanel>
+          <Button Content="Làm mới sảnh" Click="RefreshSanh_Click"/>
+          <Button Content="Phân công việc" Click="SanhAssign_Click"/>
+          <Button Content="Hàng đợi" Click="SanhQueue_Click"/>
+          <Button Content="Chờ quyết" Click="SanhDecide_Click"/>
+          <Button Content="Chat trạm" Click="SanhChat_Click"/>
+        </WrapPanel>
+        <TextBlock x:Name="SanhRoom" Text="Room nhiều trạm: lead/rules/shared/todo/ngân sách/round ở Điều hành · Room, chưa kiểm" TextWrapping="Wrap"/>
+        <TextBlock x:Name="SanhStatus" Text="Sảnh: chưa kiểm" TextWrapping="Wrap"/>
+        <DataGrid x:Name="OverviewGrid" Height="300">
           <DataGrid.Columns>
             <DataGridTextColumn Header="Trạm" Binding="{Binding Station}" Width="110"/>
             <DataGridTextColumn Header="Mail nhãn" Binding="{Binding Mail}" Width="*"/>
@@ -93,6 +107,7 @@
       <!-- Bảng phân việc: thẻ từng trạm, lọc trạm, ẩn việc xong, giao việc mới -->
       <ScrollViewer x:Name="Page_dieu_phoi" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel>
+        <WrapPanel><Button Content="Chat trạm" Tag="sanh-chat" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Phân việc" Tag="dieu-phoi" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Hàng đợi" Tag="xuong" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Room nhiều trạm" Tag="room" Click="Nav_Click" Margin="0,0,6,6"/></WrapPanel>
         <DockPanel>
           <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="Giao việc mới" Click="NewTaskFocus_Click"/>
           <TextBlock Text="Bảng phân việc" FontSize="24" FontWeight="SemiBold"/>
@@ -134,7 +149,6 @@
             <DataGridTextColumn Header="Dự án" Binding="{Binding Project}" Width="130"/>
             <DataGridTextColumn Header="Nhiệm vụ" Binding="{Binding Title}" Width="*"/>
             <DataGridTextColumn Header="Trạm" Binding="{Binding Station}" Width="90"/>
-            <DataGridTextColumn Header="Trạng thái" Binding="{Binding State}" Width="130"/>
             <DataGridTextColumn Header="Hạn" Binding="{Binding Deadline}" Width="110"/>
             <DataGridTextColumn Header="Biên nhận" Binding="{Binding Receipt}" Width="*"/>
             <DataGridTextColumn Header="Nghiệm thu" Binding="{Binding Verdict}" Width="*"/>
@@ -166,6 +180,7 @@
            gom chờ Cậu phán + quota/reset; API việc /jobs quyền mức. -->
       <ScrollViewer x:Name="Page_radar_quyet_dinh" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel>
+        <WrapPanel><Button Content="Việc chờ phán" Tag="radar-quyet-dinh" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Duyệt quyền" Tag="duyet-quyen" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Trạm · quota đảo vòng" Tag="tram" Click="Nav_Click" Margin="0,0,6,6"/></WrapPanel>
         <TextBlock Text="Radar trạm &amp; hộp quyết định" FontSize="24" FontWeight="SemiBold"/>
         <TextBlock Text="Radar 4 trạng thái từ số thật: đang chạy / xong-sẵn sàng / chờ Cậu phán / có thể kẹt (im lặng, việc không đạt, quota chạm trần). Hộp quyết định gom duyệt quyền + lượt bền chờ duyệt + đề xuất sửa Sổ, cũ trước. Quota do trạm báo kèm nguồn qua POST /quota/report, chưa báo ghi chưa đo. Sự kiện đẩy: GET /events?since=&amp;wait= long-poll tối đa 25 giây, có sự kiện trả ngay. API việc: POST /jobs giao theo ghế kèm requestId chống trùng, quyền read/generate/staff theo khóa riêng; POST /jobs/transfer chuyển việc kèm tóm tắt khi chạm trần."/>
         <TextBlock x:Name="RadarSummary" Text="Radar: chưa tải"/>
@@ -252,6 +267,7 @@
 
       <!-- Duyệt quyền: hàng chờ trạm xin duyệt, Cậu bấm quyết tại máy -->
       <StackPanel x:Name="Page_duyet_quyen" Visibility="Collapsed">
+        <WrapPanel><Button Content="Duyệt quyền" Tag="duyet-quyen" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Việc chờ phán" Tag="radar-quyet-dinh" Click="Nav_Click" Margin="0,0,6,6"/></WrapPanel>
         <TextBlock Text="Duyệt quyền — trạm xin, Cậu quyết tại Hub" FontSize="24" FontWeight="SemiBold"/>
         <TextBlock Text="Trạm đăng yêu cầu qua kênh 8765 bằng khóa riêng. Chọn một dòng CHỜ DUYỆT, ghi chú nếu cần, rồi bấm Duyệt hoặc Từ chối; kết quả ghi vào sảnh gọi đúng trạm đó để bộ canh nhận và thi hành. Thẻ quyền hệ thống của Muse vẫn duyệt ở trạm khi nó hiện."/>
         <TextBlock x:Name="ApprovalSummary" Text="Hàng duyệt: chưa tải"/>
@@ -262,7 +278,6 @@
             <DataGridTextColumn Header="Loại" Binding="{Binding Kind}" Width="110"/>
             <DataGridTextColumn Header="Tiêu đề" Binding="{Binding Title}" Width="*"/>
             <DataGridTextColumn Header="Chi tiết" Binding="{Binding Detail}" Width="*"/>
-            <DataGridTextColumn Header="Trạng thái" Binding="{Binding StateLabel}" Width="120"/>
             <DataGridTextColumn Header="Ghi chú quyết" Binding="{Binding Note}" Width="180"/>
           </DataGrid.Columns>
         </DataGrid>
@@ -281,17 +296,20 @@
       <DockPanel x:Name="Page_so_da_loc" Visibility="Collapsed">
         <StackPanel DockPanel.Dock="Top">
           <WrapPanel>
-            <TextBlock Text="Sổ — giao diện Live trong Hub" FontSize="20" FontWeight="SemiBold"/>
+            <WrapPanel><Button Content="Sổ Live" Tag="so-da-loc" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Kiểm duyệt Sổ" Tag="kiem-duyet-so" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Truy vấn workflow" Tag="so-workflow" Click="Nav_Click" Margin="0,0,6,6"/></WrapPanel><TextBlock Text="Sổ — giao diện Live trong Hub" FontSize="20" FontWeight="SemiBold"/>
             <Button Content="Tải lại Sổ" Click="ReloadSoLive_Click"/>
+            <Button Content="Ngủ đông trang nền" Click="SleepTabs_Click" ToolTip="Đóng thật renderer WebView2 của Sổ Live, giữ phiên; rời trang Sổ hoặc thu khay cũng tự ngủ đông"/>
+            <Button Content="Đánh thức Sổ" Click="WakeTabs_Click" ToolTip="Resume renderer Sổ Live đã ngủ đông, đúng trang/phiên cũ"/>
           </WrapPanel>
           <TextBlock x:Name="SoLiveStatus" Text="Đang mở giao diện Sổ Live…" Foreground="{StaticResource TextMuted}"/>
+          <TextBlock x:Name="SleepTabsStatus" Text="Trang WebView2: 0 đang sống / 0 đang ngủ đông (tổng 1: Sổ Live). Sổ Live chưa mở lần nào trong phiên này. RAM cây tiến trình: chưa kiểm — chạy do-cay-tien-trinh.ps1 trên Windows thật." Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
         </StackPanel>
         <wv2:WebView2 x:Name="SoLiveView"/>
       </DockPanel>
 
       <!-- Kiểm duyệt Sổ: trạm đề xuất, AI Local/Cậu quyết, Hub không ghi thẳng Google Sổ -->
       <StackPanel x:Name="Page_kiem_duyet_so" Visibility="Collapsed">
-        <TextBlock Text="Kiểm duyệt Sổ — trạm đề xuất, AI Local quyết" FontSize="24" FontWeight="SemiBold"/>
+        <WrapPanel><Button Content="Sổ Live" Tag="so-da-loc" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Kiểm duyệt Sổ" Tag="kiem-duyet-so" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Truy vấn workflow" Tag="so-workflow" Click="Nav_Click" Margin="0,0,6,6"/></WrapPanel><TextBlock Text="Kiểm duyệt Sổ — trạm đề xuất, AI Local quyết" FontSize="24" FontWeight="SemiBold"/>
         <TextBlock Text="Sổ gốc vẫn ở Google. Trạm gửi đề xuất sửa qua kênh 8765 bằng khóa riêng (tab, ô, giá trị cũ/mới, nguồn, lý do). Chọn một dòng CHỜ KIỂM DUYỆT, ghi chú nếu cần, rồi bấm Duyệt hoặc Từ chối; kết quả ghi vào sảnh gọi đúng trạm. Duyệt xong AI Local mới ghi Google Sổ kèm sao lưu, mã băm, nhật ký — Hub không ghi thẳng."/>
         <TextBlock x:Name="SoSummary" Text="Đề xuất sửa Sổ: chưa tải"/>
         <DataGrid x:Name="SoGrid" Height="380">
@@ -303,7 +321,6 @@
             <DataGridTextColumn Header="Cũ → Mới" Binding="{Binding ChangeLabel}" Width="*"/>
             <DataGridTextColumn Header="Nguồn" Binding="{Binding Source}" Width="*"/>
             <DataGridTextColumn Header="Lý do" Binding="{Binding Reason}" Width="*"/>
-            <DataGridTextColumn Header="Trạng thái" Binding="{Binding StateLabel}" Width="140"/>
             <DataGridTextColumn Header="Ghi chú quyết" Binding="{Binding Note}" Width="180"/>
           </DataGrid.Columns>
         </DataGrid>
@@ -385,6 +402,64 @@
       </DockPanel>
 
 
+      <!-- Room nhieu tram trong Dieu hanh: hoc y tuong Quorum, khong copy
+           giao dien/thuong hieu/code, khong cai goc, khong muc thanh trai rieng -->
+      <ScrollViewer x:Name="Page_room" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel>
+        <WrapPanel><Button Content="Chat trạm" Tag="sanh-chat" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Phân việc" Tag="dieu-phoi" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Hàng đợi" Tag="xuong" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Room nhiều trạm" Tag="room" Click="Nav_Click" Margin="0,0,6,6"/></WrapPanel>
+        <TextBlock Text="Room nhiều trạm — lead chia việc, dùng chung bộ nhớ/todo" FontSize="24" FontWeight="SemiBold"/>
+        <TextBlock Text="Chỉ học ý tưởng room nhiều trạm, không copy giao diện/thương hiệu/code, không cài gốc. Lead chia việc vào Phân việc thật, rules/skills riêng từng trạm, shared memory/folder/todo/nhắc việc/hẹn giờ, ngân sách token, giới hạn round, editor file trong shared folder. Số chưa đo ghi chưa kiểm, không nút giả." TextWrapping="Wrap"/>
+        <TextBlock x:Name="RoomSummary" Text="Room: chưa kiểm" TextWrapping="Wrap"/>
+        <TextBlock x:Name="RoomMembers" Text="Thành viên: chưa kiểm" TextWrapping="Wrap"/>
+        <WrapPanel>
+          <TextBlock Text="Lead" VerticalAlignment="Center"/>
+          <ComboBox x:Name="RoomLead" Width="140" IsEditable="True" Margin="4" MinHeight="42" ToolTip="Trạm lead của room"/>
+          <TextBox x:Name="RoomAssignTitle" Width="320" ToolTip="Tên việc lead chia"/>
+          <ComboBox x:Name="RoomAssignStation" Width="140" IsEditable="True" Margin="4" MinHeight="42" ToolTip="Trạm nhận việc"/>
+          <Button Style="{StaticResource PrimaryButton}" Content="Lead chia việc" Click="RoomAssign_Click"/>
+          <Button Content="Làm mới room" Click="RefreshRoom_Click"/>
+        </WrapPanel>
+        <TextBlock Text="Rules/skills riêng từng trạm" FontSize="16" FontWeight="SemiBold"/>
+        <WrapPanel>
+          <ComboBox x:Name="RoomRulesStation" Width="140" IsEditable="True" Margin="4" MinHeight="42" SelectionChanged="RoomRulesStation_SelectionChanged" ToolTip="Trạm xem/sửa rules/skills"/>
+          <Button Content="Lưu rules/skills trạm" Click="RoomSaveRules_Click"/>
+        </WrapPanel>
+        <TextBox x:Name="RoomRules" Height="70" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" ToolTip="Rules riêng của trạm đã chọn"/>
+        <TextBox x:Name="RoomSkills" Height="70" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" ToolTip="Skills riêng của trạm đã chọn, mỗi dòng một skill"/>
+        <TextBlock Text="Shared memory · folder · todo · nhắc việc/hẹn giờ" FontSize="16" FontWeight="SemiBold"/>
+        <TextBox x:Name="RoomSharedMemory" Height="80" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" ToolTip="Shared memory của room, lưu tại máy"/>
+        <TextBox x:Name="RoomSharedFolder" ToolTip="Shared folder của room tại máy"/>
+        <TextBox x:Name="RoomTodo" Height="90" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" ToolTip="Todo room, dòng chưa xong ghi - [ ] việc"/>
+        <WrapPanel>
+          <TextBlock Text="Nhắc mỗi (phút)" VerticalAlignment="Center"/>
+          <TextBox x:Name="RoomReminderMinutes" Width="80" ToolTip="Chu kỳ nhắc việc/hẹn giờ"/>
+          <Button Content="Lưu shared/todo" Click="RoomSaveShared_Click"/>
+          <Button Content="Bật hẹn giờ nhắc việc" Click="RoomReminderStart_Click"/>
+          <Button Content="Dừng hẹn giờ" Click="RoomReminderStop_Click"/>
+        </WrapPanel>
+        <TextBlock x:Name="RoomTimerStatus" Text="Hẹn giờ nhắc việc: chưa bật" TextWrapping="Wrap"/>
+        <TextBlock Text="Ngân sách token · giới hạn round" FontSize="16" FontWeight="SemiBold"/>
+        <WrapPanel>
+          <TextBlock Text="Trần token" VerticalAlignment="Center"/>
+          <TextBox x:Name="RoomTokenBudget" Width="140" ToolTip="Ngân sách token room, trống/0 = chưa đặt trần"/>
+          <TextBlock Text="Trần round" VerticalAlignment="Center"/>
+          <TextBox x:Name="RoomRoundLimit" Width="90" ToolTip="Giới hạn round chia việc, trống/0 = chưa đặt trần"/>
+          <Button Content="Lưu ngân sách/round" Click="RoomSaveBudget_Click"/>
+          <Button Content="Đặt lại lượt round" Click="RoomResetRounds_Click"/>
+        </WrapPanel>
+        <TextBlock x:Name="RoomBudgetStatus" Text="Ngân sách token/giới hạn round: chưa kiểm" TextWrapping="Wrap"/>
+        <TextBlock Text="Editor file trong shared folder" FontSize="16" FontWeight="SemiBold"/>
+        <ListBox x:Name="RoomFiles" Height="90" SelectionChanged="RoomFiles_SelectionChanged" ToolTip="File trong shared folder của room"/>
+        <WrapPanel>
+          <TextBox x:Name="RoomEditorPath" Width="360" ToolTip="Tên file trong shared folder/DataDir"/>
+          <Button Content="Mở file" Click="RoomEditorOpen_Click"/>
+          <Button Content="Lưu file kèm sao lưu" Click="RoomEditorSave_Click"/>
+        </WrapPanel>
+        <TextBox x:Name="RoomEditorText" Height="180" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" ToolTip="Nội dung file đang sửa trong editor room"/>
+        <TextBlock x:Name="RoomStatus" Text="" TextWrapping="Wrap"/>
+      </StackPanel>
+      </ScrollViewer>
+
       <!-- Báo cáo ngày 1.1.53: Trạm Chính gửi về Quan, tab riêng
            lưu bền data/bao-cao-ngay.json, không trôi theo chat. -->
       <DockPanel x:Name="Page_bao_cao_ngay" Visibility="Collapsed">
@@ -396,7 +471,7 @@
             <CheckBox x:Name="DailyReportPendingOnly" Content="Chỉ chờ trình" VerticalAlignment="Center" Margin="10,4" Click="DailyReportFilter_Click"/>
             <Button Content="Lọc / Làm mới" Click="RefreshDailyReports_Click"/>
           </WrapPanel>
-          <TextBlock x:Name="DailyReportSummary" Text="Báo cáo ngày: chưa tải"/>
+          <TextBlock x:Name="DailyReportSummary" Text="Báo cáo ngày: chưa tải"/><TextBlock Text="Việc sắp tới" FontSize="16" FontWeight="SemiBold"/><TextBlock x:Name="UpcomingWork" Text="Việc sắp tới: chưa kiểm" TextWrapping="Wrap"/><WrapPanel><Button Content="Làm mới việc sắp tới" Click="RefreshUpcomingWork_Click"/></WrapPanel>
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
           <TextBox x:Name="DailyReportDetail" Height="240" AcceptsReturn="True" IsReadOnly="True"
@@ -415,7 +490,6 @@
             <DataGridTextColumn Header="Mốc" Binding="{Binding Slot}" Width="80"/>
             <DataGridTextColumn Header="Nguồn" Binding="{Binding SourceStation}" Width="90"/>
             <DataGridTextColumn Header="Tiêu đề" Binding="{Binding Title}" Width="*"/>
-            <DataGridTextColumn Header="Trạng thái" Binding="{Binding StateLabel}" Width="150"/>
             <DataGridTextColumn Header="Giờ nhận" Binding="{Binding CreatedAt}" Width="150"/>
             <DataGridTextColumn Header="SHA-256" Binding="{Binding ShaShort}" Width="130"/>
           </DataGrid.Columns>
@@ -425,6 +499,7 @@
       <!-- Mạng trạm: Muse Network + bảng hồ sơ Desk 1.1.44 -->
       <ScrollViewer x:Name="Page_mang_tram" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel>
+        <WrapPanel><Button Content="Tài khoản và proxy" Tag="tai-khoan" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Kho khóa" Tag="kho-khoa" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Mạng/Tailnet" Tag="mang-tram" Click="Nav_Click" Margin="0,0,6,6"/></WrapPanel>
         <TextBlock Text="Mạng trạm — Muse Network" FontSize="24" FontWeight="SemiBold"/>
         <TextBlock Text="Bảng hồ sơ trạm — bấm trạm mở khung chat trong Hub" FontSize="17" FontWeight="SemiBold" Margin="0,8,0,2"/>
         <TextBlock x:Name="DeskStatus" Text="Lõi Windows giữ phiên/khóa tại máy văn phòng; điện thoại xem/điều khiển qua Hub, không nhận mật khẩu/cookie trạm."/>
@@ -472,6 +547,7 @@
            presence, RAM, bật/tắt, thao tác chat; chưa đo ghi rõ -->
       <ScrollViewer x:Name="Page_tram" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel>
+        <WrapPanel><Button Content="Trạm · quota" Tag="tram" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Tài khoản và proxy" Tag="tai-khoan" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Kho khóa" Tag="kho-khoa" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Mạng/Tailnet" Tag="mang-tram" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Radar · Quota" Tag="radar-quyet-dinh" Click="Nav_Click" Margin="0,0,6,6"/></WrapPanel>
         <TextBlock Text="HẠN MỨC TUẦN — Trạm · Token · Nhịp tim" FontSize="24" FontWeight="SemiBold"/>
         <TextBlock Text="Trạng thái radar, token tuần còn lại và ngày cấp lại, token bổ sung, nhịp tim chạm kênh Tailnet, RAM trạm báo kèm phiếu quota. Số thật kèm giờ đo; trạm chưa báo ghi chưa đo, không bịa số. Bật/tắt tại đây là bật/tắt sảnh như trang Tài khoản trạm."/>
         <TextBlock x:Name="StationStatusSummary" Text="Trạm: chưa tải"/>
@@ -492,13 +568,12 @@
                 <DataTemplate>
                   <StackPanel>
                     <TextBlock Text="{Binding Station}" FontWeight="SemiBold" Margin="0"/>
-                    <TextBlock Text="{Binding Mail}" FontSize="11" Margin="0" Foreground="{StaticResource TextMuted}"/>
+                    <TextBlock Text="{Binding Mail}" FontSize="11" Margin="0" Foreground="{StaticResource TextMuted}"/><TextBlock Text="{Binding StateLabel}" FontSize="11" Margin="0"/>
                   </StackPanel>
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTextColumn Header="Trạng thái" Binding="{Binding StateLabel}" Width="0.95*" MinWidth="76"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-            <DataGridTemplateColumn Header="Token tuần còn lại" Width="1.55*" MinWidth="118">
+            <DataGridTemplateColumn Header="Token: miễn phí tuần · bổ sung" Width="1.55*" MinWidth="118">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <StackPanel>
@@ -507,14 +582,12 @@
                                  Foreground="{StaticResource Accent}" Background="{StaticResource Line}"/>
                     <TextBlock Margin="0">
                       <Run Text="{Binding WeeklyLabel, Mode=OneWay}" FontWeight="SemiBold"/>
-                      <Run Text=" · "/><Run Text="{Binding WeeklyDetail, Mode=OneWay}"/>
+                      <Run Text=" · "/><Run Text="{Binding WeeklyDetail, Mode=OneWay}"/><LineBreak/><Run Text="Reset: "/><Run Text="{Binding ResetLabel, Mode=OneWay}"/><LineBreak/><Run Text="{Binding ExtraLabel, Mode=OneWay}"/>
                     </TextBlock>
                   </StackPanel>
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTextColumn Header="Cấp lại" Binding="{Binding ResetLabel}" Width="0.72*" MinWidth="62"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-            <DataGridTextColumn Header="Token bổ sung" Binding="{Binding ExtraLabel}" Width="1.0*" MinWidth="82"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
             <DataGridTemplateColumn Header="Nhịp tim · RAM" Width="1.45*" MinWidth="112">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
@@ -525,19 +598,14 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="Bật" Width="0.55*" MinWidth="58">
+            <DataGridTemplateColumn Header="Thao tác" Width="0.55*" MinWidth="58">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <Button Content="{Binding EnabledLabel}" Tag="{Binding Station}" Click="ToggleStation_Click" MinHeight="34" Padding="6,3" Margin="2"
-                          ToolTip="Bật/tắt trạm trong sảnh"/>
-                </DataTemplate>
-              </DataGridTemplateColumn.CellTemplate>
-            </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="Thao tác" Width="0.65*" MinWidth="68">
-              <DataGridTemplateColumn.CellTemplate>
-                <DataTemplate>
-                  <Button Content="Chat" Tag="{Binding Station}" Click="OpenStationChat_Click" MinHeight="34" Padding="6,3" Margin="2"
-                          ToolTip="Mở cửa sổ chat riêng trạm này trong Hub"/>
+                  <StackPanel Orientation="Horizontal">
+                    <Button Content="{Binding EnabledLabel}" Tag="{Binding Station}" Click="ToggleStation_Click" MinHeight="34" Padding="6,3" Margin="2"
+                            ToolTip="Bật/tắt trạm trong sảnh"/>
+                    <Button Content="Chat" Tag="{Binding Station}" Click="OpenStationChat_Click" MinHeight="34" Padding="6,3" Margin="2" ToolTip="Mở cửa sổ chat riêng trạm này trong Hub"/>
+                  </StackPanel>
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
@@ -548,6 +616,7 @@
       </ScrollViewer>
 
       <StackPanel x:Name="Page_tai_khoan" Visibility="Collapsed">
+        <WrapPanel><Button Content="Tài khoản và proxy" Tag="tai-khoan" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Kho khóa" Tag="kho-khoa" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Mạng/Tailnet" Tag="mang-tram" Click="Nav_Click" Margin="0,0,6,6"/></WrapPanel>
         <TextBlock Text="Tài khoản &amp; Proxy — cookie trạm bằng ShardBrowser" FontSize="24" FontWeight="SemiBold"/>
         <TextBlock x:Name="ShardStatus" Text="ShardBrowser: chưa kiểm"/>
         <WrapPanel>
@@ -589,6 +658,7 @@
 
       <!-- Thư viện -->
       <StackPanel x:Name="Page_thu_vien" Visibility="Collapsed">
+        <WrapPanel><Button Content="Thư viện" Tag="thu-vien" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Truyện/Video" Tag="bo-truyen" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Sản xuất video" Tag="san-xuat-video" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="YouTube" Tag="youtube" Click="Nav_Click" Margin="0,0,6,6"/></WrapPanel>
         <TextBlock Text="Thư viện — Vault / ZeroMem / Bộ não 1 / Bộ não 2" FontSize="24" FontWeight="SemiBold"/>
         <TextBlock x:Name="LibraryStatus" Text="Chưa quét thư viện tại máy."/>
         <WrapPanel>
@@ -610,6 +680,7 @@
 
       <!-- Bộ truyện / Dự án Video -->
       <StackPanel x:Name="Page_bo_truyen" Visibility="Collapsed">
+        <WrapPanel><Button Content="Thư viện" Tag="thu-vien" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Truyện/Video" Tag="bo-truyen" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Sản xuất video" Tag="san-xuat-video" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="YouTube" Tag="youtube" Click="Nav_Click" Margin="0,0,6,6"/></WrapPanel>
         <TextBlock Text="Bộ truyện / Dự án Video" FontSize="24" FontWeight="SemiBold"/>
         <TextBlock x:Name="SeriesStatus" Text="Lên Kệ chỉ khi đủ bìa gốc + tác giả + ký đạt."/>
         <WrapPanel>
@@ -628,7 +699,6 @@
             <DataGridTextColumn Header="Tên" Binding="{Binding Name}" Width="*"/>
             <DataGridTextColumn Header="Chương/tập" Binding="{Binding Chapters}" Width="110"/>
             <DataGridTextColumn Header="Hồ sơ nhân vật" Binding="{Binding Characters}" Width="200"/>
-            <DataGridTextColumn Header="Trạng thái" Binding="{Binding State}" Width="150"/>
             <DataGridTextColumn Header="Cập nhật" Binding="{Binding Updated}" Width="130"/>
           </DataGrid.Columns>
         </DataGrid>
@@ -636,6 +706,7 @@
 
       <!-- Xưởng -->
       <StackPanel x:Name="Page_xuong" Visibility="Collapsed">
+        <WrapPanel><Button Content="Chat trạm" Tag="sanh-chat" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Phân việc" Tag="dieu-phoi" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Hàng đợi" Tag="xuong" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Room nhiều trạm" Tag="room" Click="Nav_Click" Margin="0,0,6,6"/></WrapPanel>
         <TextBlock Text="Xưởng — hàng đợi việc, chuông 15/30/45" FontSize="24" FontWeight="SemiBold"/>
         <TextBlock x:Name="QueueStatus" Text=""/>
         <WrapPanel>
@@ -654,7 +725,6 @@
             <DataGridTextColumn Header="Việc" Binding="{Binding Title}" Width="*"/>
             <DataGridTextColumn Header="Dự án" Binding="{Binding Project}" Width="170"/>
             <DataGridTextColumn Header="Trạm nhận" Binding="{Binding Station}" Width="120"/>
-            <DataGridTextColumn Header="Trạng thái" Binding="{Binding State}" Width="110"/>
             <DataGridTextColumn Header="Lần thử" Binding="{Binding Attempts}" Width="80"/>
             <DataGridTextColumn Header="Biên nhận" Binding="{Binding Receipt}" Width="*"/>
           </DataGrid.Columns>
@@ -662,6 +732,33 @@
       </StackPanel>
 
       <!-- AI Local -->
+      <StackPanel x:Name="Page_so_workflow" Visibility="Collapsed">
+        <WrapPanel><Button Content="Sổ Live" Tag="so-da-loc" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Kiểm duyệt Sổ" Tag="kiem-duyet-so" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Truy vấn workflow" Tag="so-workflow" Click="Nav_Click" Margin="0,0,6,6"/></WrapPanel>
+        <TextBlock Text="Sổ — truy vấn workflow liền chuỗi" FontSize="24" FontWeight="SemiBold"/>
+        <TextBlock Text="Hub → Sổ → khách/CN/PGD → HĐ/PL → quân số/phí/CCHT → cảnh báo việc sắp tới → đề xuất → Trạm Chính tiền duyệt → Cậu chốt → cập nhật → đọc lại biên nhận. TTS quản lý chính Sổ; Hub không sửa dữ liệu Sổ gốc, không deploy." TextWrapping="Wrap"/>
+        <WrapPanel><TextBox x:Name="SoWorkflowQuery" Width="420" ToolTip="Khách, CN/PGD, HĐ/PL hoặc từ khóa truy vấn"/><Button Content="Truy vấn liền chuỗi" Click="RunSoWorkflow_Click"/><Button Content="Đọc lại biên nhận" Click="ReadSoReceipt_Click"/></WrapPanel>
+        <TextBox x:Name="SoWorkflowResult" Height="420" AcceptsReturn="True" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Text="Chưa truy vấn. Số thật chưa đo ghi chưa kiểm."/>
+        <TextBlock x:Name="SoWorkflowStatus" Text=""/>
+      </StackPanel>
+
+      <StackPanel x:Name="Page_san_xuat_video" Visibility="Collapsed">
+        <WrapPanel><Button Content="Thư viện" Tag="thu-vien" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Truyện/Video" Tag="bo-truyen" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Sản xuất video" Tag="san-xuat-video" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="YouTube" Tag="youtube" Click="Nav_Click" Margin="0,0,6,6"/></WrapPanel>
+        <TextBlock Text="Sản xuất video — trong Thư viện" FontSize="24" FontWeight="SemiBold"/>
+        <TextBlock Text="Hàng đợi sản xuất dùng chung Xưởng/Hàng đợi và cổng lên Kệ của Truyện/Video; không nút giả, việc thật đi qua Phân việc." TextWrapping="Wrap"/>
+        <WrapPanel><Button Content="Mở Hàng đợi sản xuất" Tag="xuong" Click="Nav_Click"/><Button Content="Mở Truyện/Video" Tag="bo-truyen" Click="Nav_Click"/><Button Content="Mở Phân việc" Tag="dieu-phoi" Click="Nav_Click"/></WrapPanel>
+        <TextBlock x:Name="VideoProductionStatus" Text="Sản xuất video: chưa kiểm hàng đợi"/>
+      </StackPanel>
+
+      <StackPanel x:Name="Page_youtube" Visibility="Collapsed">
+        <WrapPanel><Button Content="Thư viện" Tag="thu-vien" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Truyện/Video" Tag="bo-truyen" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Sản xuất video" Tag="san-xuat-video" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="YouTube" Tag="youtube" Click="Nav_Click" Margin="0,0,6,6"/></WrapPanel>
+        <TextBlock Text="YouTube — dây chuyền trong Sản xuất video" FontSize="24" FontWeight="SemiBold"/>
+        <TextBlock Text="Nghiên cứu ngách → kịch bản tập → prompt/clip → thumbnail → đăng lịch → chăm sóc khán giả → số liệu tối ưu. Không phòng YouTube rời, không cài AutoGPT gốc; dùng chung Hàng đợi/Phân việc/biên nhận Video. Chưa đăng video thật, chờ cấp khoá/quyền kênh." TextWrapping="Wrap"/>
+        <WrapPanel><TextBox x:Name="YouTubeTopic" Width="420" ToolTip="Ngách/chủ đề kênh hoặc tập"/><Button Content="Rà dây chuyền YouTube" Click="RunYouTubePipeline_Click"/><Button Content="Đọc lại biên nhận Video" Click="ReadYouTubeReceipt_Click"/></WrapPanel>
+        <WrapPanel><Button Content="Mở Hàng đợi sản xuất" Tag="xuong" Click="Nav_Click"/><Button Content="Mở Sản xuất video" Tag="san-xuat-video" Click="Nav_Click"/><Button Content="Mở Phân việc" Tag="dieu-phoi" Click="Nav_Click"/></WrapPanel>
+        <TextBox x:Name="YouTubeResult" Height="380" AcceptsReturn="True" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Text="Chưa rà dây chuyền. Số thật chưa đo ghi chưa kiểm."/>
+        <TextBlock x:Name="YouTubeStatus" Text=""/>
+      </StackPanel>
+
       <DockPanel x:Name="Page_ai_local" Visibility="Collapsed">
         <StackPanel DockPanel.Dock="Top">
           <TextBlock Text="AI Local — ghế thật tại máy văn phòng" FontSize="24" FontWeight="SemiBold"/>
@@ -687,6 +784,7 @@
 
       <!-- Kho khóa -->
       <StackPanel x:Name="Page_kho_khoa" Visibility="Collapsed">
+        <WrapPanel><Button Content="Tài khoản và proxy" Tag="tai-khoan" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Kho khóa" Tag="kho-khoa" Click="Nav_Click" Margin="0,0,6,6"/><Button Content="Mạng/Tailnet" Tag="mang-tram" Click="Nav_Click" Margin="0,0,6,6"/></WrapPanel>
         <TextBlock Text="Kho khóa — chỉ hiện 4 ký tự cuối" FontSize="24" FontWeight="SemiBold"/>
         <TextBlock Text="Không hiện giá trị khóa, không chép khóa vào chat/log. Khóa kênh Tailscale từng trạm nằm tại máy."/>
         <WrapPanel>
@@ -701,7 +799,6 @@
             <DataGridTextColumn Header="Khóa" Binding="{Binding Name}" Width="*"/>
             <DataGridTextColumn Header="Thuộc trạm" Binding="{Binding Owner}" Width="150"/>
             <DataGridTextColumn Header="4 ký tự cuối" Binding="{Binding Last4}" Width="140"/>
-            <DataGridTextColumn Header="Trạng thái" Binding="{Binding State}" Width="232"/>
           </DataGrid.Columns>
         </DataGrid>
       </StackPanel>
@@ -710,8 +807,17 @@
       <ScrollViewer x:Name="Page_cai_dat" Visibility="Collapsed" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
         <StackPanel>
           <TextBlock Text="Cài đặt — kiểm soát gom tại đây" FontSize="24" FontWeight="SemiBold"/>
-          <TextBlock Text="Kiểm soát Tailnet · ShardBrowser · Hermes/n8n · Duyệt quyền · Radar/Quota/Sự kiện · Kho khóa gom trong nhóm Cài đặt ở menu trái; menu chính chỉ giữ Tổng quan, Chat trạm, Thư viện, Tài khoản trạm."/>
-          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.1.53 — điện thoại: mở Tailscale rồi vào http://100.83.33.62:8765/phone"/>
+          <TextBlock Text="Thanh trái 12 mục: Cần Cậu phán gộp Duyệt quyền + việc chờ phán; Xưởng thành tab Hàng đợi trong Phân việc; Radar · Quota thành tab trong Trạm; Kho khóa và Mạng/Tailnet thành tab trong Tài khoản và proxy; Truyện/Video thành tab trong Thư viện."/>
+          <TextBlock Text="Kiểm soát" FontWeight="Bold" Margin="4,14,4,4"/>
+          <Button Content="Trạm: chưa kiểm" x:Name="RailStations" Tag="tai-khoan" Click="Nav_Click"/>
+          <Button Content="Muse Network: chưa kiểm" x:Name="RailNetwork" Tag="mang-tram" Click="Nav_Click"/>
+          <Button Content="Duyệt quyền: 0 chờ" x:Name="RailApprovals" Tag="duyet-quyen" Click="Nav_Click"/>
+          <Button Content="Radar: chưa tải" x:Name="RailRadar" Tag="radar-quyet-dinh" Click="Nav_Click"/>
+          <Button Content="Tailnet 8765: chưa kiểm" x:Name="RailTailnet" Tag="cai-dat" Click="Nav_Click"/>
+          <Button Content="ShardBrowser: chưa kiểm" x:Name="RailShard" Tag="tai-khoan" Click="Nav_Click"/>
+          <Button Content="Hermes/n8n: chưa kiểm" x:Name="RailAiLocal" Tag="ai-local" Click="Nav_Click"/>
+          <Button Content="Cập nhật: 1.1.54" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
+          <TextBlock x:Name="VersionStatus" Text="Muse Hub 1.1.54 — điện thoại: mở Tailscale rồi vào http://100.83.33.62:8765/phone"/>
           <WrapPanel>
             <Button x:Name="CheckUpdateButton" Content="Kiểm bản mới ngay" Click="CheckUpdate_Click"/>
             <Button Content="Bật kênh Tailscale 8765" Click="ConnectTailnet_Click"/>
@@ -735,19 +841,69 @@
       </ScrollViewer>
     </Grid>
 
-    <!-- Cột phải: kiểm soát gọn, chi tiết trong Cài đặt; cuộn dọc -->
+    <!-- Cột phải: chi tiết trạm; Kiểm soát gom trong Cài đặt -->
     <ScrollViewer Grid.Column="2" Background="{StaticResource Panel}" Margin="1,0,0,0"
                   VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel>
-      <TextBlock Text="Kiểm soát · Cài đặt" FontSize="17" FontWeight="SemiBold" Margin="16,18,16,8"/>
-      <Button Content="Trạm: chưa kiểm" x:Name="RailStations" Tag="tai-khoan" Click="Nav_Click"/>
-      <Button Content="Muse Network: 5 trạm đã nối" x:Name="RailNetwork" Tag="mang-tram" Click="Nav_Click"/>
-      <Button Content="Duyệt quyền: 0 chờ" x:Name="RailApprovals" Tag="duyet-quyen" Click="Nav_Click"/>
-      <Button Content="Radar: chưa tải" x:Name="RailRadar" Tag="radar-quyet-dinh" Click="Nav_Click"/>
-      <Button Content="Tailnet 8765: chưa kiểm" x:Name="RailTailnet" Tag="cai-dat" Click="Nav_Click"/>
-      <Button Content="ShardBrowser: chưa kiểm" x:Name="RailShard" Tag="tai-khoan" Click="Nav_Click"/>
-      <Button Content="Hermes/n8n: chưa kiểm" x:Name="RailAiLocal" Tag="ai-local" Click="Nav_Click"/>
-      <Button Content="Cập nhật: 1.1.53" x:Name="RailUpdate" Tag="cai-dat" Click="Nav_Click"/>
+      <TextBlock Text="Chi tiết trạm" FontSize="17" FontWeight="SemiBold" Margin="16,18,16,8"/>
+      <ItemsControl x:Name="StationDetailRail">
+        <ItemsControl.ItemTemplate><DataTemplate>
+          <Border Margin="10,4" Padding="10" CornerRadius="8" BorderThickness="1" BorderBrush="{StaticResource Line}">
+          <StackPanel>
+            <TextBlock Text="{Binding Station}" FontWeight="SemiBold" FontSize="15"/>
+            <TextBlock Text="{Binding StateLabel}" TextWrapping="Wrap"/>
+            <TextBlock Text="Nhiệm vụ: chưa báo %" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding HeartbeatLabel}" TextWrapping="Wrap"/>
+            <!-- Dao quota 27/12/2026: vong tuan + bo sung rong dan theo
+                 phan con lai, mau theo dai nha, bam Expander xem chi tiet.
+                 Chua do: vong trong, chu chua kiem kem gio do, khong muc rong. -->
+            <StackPanel Orientation="Horizontal" Margin="0,4,0,2">
+              <Grid Width="40" Height="40" Margin="0,0,8,0">
+                <Ellipse Width="35" Height="35" Stroke="{StaticResource Line}" StrokeThickness="5"/>
+                <Ellipse Width="35" Height="35" StrokeThickness="5" StrokeDashArray="{Binding WeeklyRingDash}"
+                         RenderTransformOrigin="0.5,0.5">
+                  <Ellipse.RenderTransform><RotateTransform Angle="-90"/></Ellipse.RenderTransform>
+                  <Ellipse.Style><Style TargetType="Ellipse">
+                    <Setter Property="Stroke" Value="#2E9E5B"/>
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding QuotaBandKey}" Value="vang"><Setter Property="Stroke" Value="#D9A400"/></DataTrigger>
+                      <DataTrigger Binding="{Binding QuotaBandKey}" Value="cam"><Setter Property="Stroke" Value="#E07B24"/></DataTrigger>
+                      <DataTrigger Binding="{Binding QuotaBandKey}" Value="do"><Setter Property="Stroke" Value="#D64545"/></DataTrigger>
+                      <DataTrigger Binding="{Binding QuotaBandKey}" Value="chua-kiem"><Setter Property="Stroke" Value="#8A8A8A"/></DataTrigger>
+                    </Style.Triggers>
+                  </Style></Ellipse.Style>
+                </Ellipse>
+              </Grid>
+              <Grid Width="40" Height="40" Margin="0,0,8,0">
+                <Ellipse Width="35" Height="35" Stroke="{StaticResource Line}" StrokeThickness="5"/>
+                <Ellipse Width="35" Height="35" StrokeThickness="5" StrokeDashArray="{Binding ExtraRingDash}"
+                         RenderTransformOrigin="0.5,0.5">
+                  <Ellipse.RenderTransform><RotateTransform Angle="-90"/></Ellipse.RenderTransform>
+                  <Ellipse.Style><Style TargetType="Ellipse">
+                    <Setter Property="Stroke" Value="#2E9E5B"/>
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding ExtraBandKey}" Value="vang"><Setter Property="Stroke" Value="#D9A400"/></DataTrigger>
+                      <DataTrigger Binding="{Binding ExtraBandKey}" Value="cam"><Setter Property="Stroke" Value="#E07B24"/></DataTrigger>
+                      <DataTrigger Binding="{Binding ExtraBandKey}" Value="do"><Setter Property="Stroke" Value="#D64545"/></DataTrigger>
+                      <DataTrigger Binding="{Binding ExtraBandKey}" Value="chua-kiem"><Setter Property="Stroke" Value="#8A8A8A"/></DataTrigger>
+                    </Style.Triggers>
+                  </Style></Ellipse.Style>
+                </Ellipse>
+              </Grid>
+              <TextBlock Text="{Binding QuotaIslandLabel}" TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="150"/>
+            </StackPanel>
+            <Expander Header="Chi tiết hạn mức" Margin="0,2,0,2">
+              <StackPanel>
+            <TextBlock Text="{Binding WeeklyLabel}" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding WeeklyDetail}" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding ResetLabel, StringFormat=Reset miễn phí: {0}}" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding ExtraLabel}" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding MeasuredLabel, StringFormat=Giờ đo: {0}}" TextWrapping="Wrap"/>
+              </StackPanel>
+            </Expander>
+          </StackPanel></Border>
+        </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
       <TextBlock x:Name="RailLog" Text="" Margin="12" TextWrapping="Wrap"/>
     </StackPanel>
     </ScrollViewer>

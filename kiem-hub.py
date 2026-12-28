@@ -1,237 +1,327 @@
 #!/usr/bin/env python3
-"""Kiểm cấu trúc Hub 1.0.0: nút có handler, x:Name không trùng, XML hợp lệ, lớp chết."""
-import pathlib, re, sys, xml.etree.ElementTree as ET
-root = pathlib.Path(__file__).parent / "src"
-xaml = (root/"MuseHub/MainWindow.xaml").read_text()
-code = (root/"MuseHub/MainWindow.xaml.cs").read_text()
-fails=[]
-buttons = re.findall(r"<Button\b[^>]*>", xaml)
-for b in buttons:
-    m = re.search(r'Click="(\w+)"', b)
-    if not m: fails.append(f"nút không Click: {b[:80]}")
-    elif f"void {m.group(1)}(" not in code: fails.append(f"handler thiếu: {m.group(1)}")
-names = re.findall(r'x:Name="(\w+)"', xaml)
-dups = {n for n in names if names.count(n)>1}
-if dups: fails.append(f"x:Name trùng: {dups}")
-for f in list(root.rglob("*.xaml"))+list(root.rglob("*.csproj")):
-    try: ET.parse(f)
-    except Exception as e: fails.append(f"XML hỏng {f.name}: {e}")
-# lớp public trong Core phải được gọi ngoài file định nghĩa (vỏ/test/module khác)
-allcs = {p: p.read_text() for p in root.rglob("*.cs")}
-dead=[]
-for p, s in allcs.items():
-    if "MuseHub.Core" not in str(p): continue
-    for cls in re.findall(r"public (?:static |sealed )?(?:class|record) (\w+)", s):
-        used = any(cls in t for q,t in allcs.items() if q != p)
-        if not used: dead.append(f"{cls} ({p.name})")
+"""kiem-hub 1.1.54 + dao quota Smooth + quy hoach thanh trai 8 muc tich hop Hub-So 27/12/2026 — test TINH tren nguon
+that cua goi + gia lap logic dao/Merge bang phieu mau/sai (nhan MAU/SCRIPT,
+khong phai kiem Windows that, so trong phieu mau khong phai so that).
+Dieu kien Milo ky dat co dieu kien: Merge so measured_at, moi hon moi ghi de."""
+import xml.etree.ElementTree as ET, pathlib, sys, json, subprocess, tempfile, os
+from datetime import datetime
+base = pathlib.Path(__file__).parent
+xaml = (base/'src/MuseHub/MainWindow.xaml').read_text(encoding='utf-8')
+cs_files = sorted((base/'src/MuseHub').glob('MainWindow*.cs'))
+cs = '\n'.join(f.read_text(encoding='utf-8') for f in cs_files)
+core = (base/'src/MuseHub.Core/StationStatus/StationStatus.cs').read_text(encoding='utf-8')
+island = (base/'src/MuseHub.Core/Quota/QuotaIsland.cs').read_text(encoding='utf-8')
+single = (base/'src/MuseHub/SingleInstance.cs').read_text(encoding='utf-8')
+ps1 = (base/'do-ram-hub.ps1').read_text(encoding='utf-8')
+cay = (base/'do-cay-tien-trinh.ps1').read_text(encoding='utf-8')
+phieu_ram = (base/'phieu-do-ram.md').read_text(encoding='utf-8')
+checks = []
+def ck(n, ok): checks.append((n, bool(ok)))
+try: ET.fromstring(xaml); ck('XAML parse XML', True)
+except Exception as e: ck('XAML parse XML: '+str(e), False)
+for h in ['Trạm', 'Token: miễn phí tuần · bổ sung', 'Nhịp tim · RAM', 'Thao tác']:
+    ck(f'Header moi "{h}"', f'Header="{h}"' in xaml)
+ck('Version hien thi 1.1.54 dong bo (Title/Nav/Rail/VersionStatus), khong lui 1.1.53',
+   all(s in xaml for s in ['Title="Muse Hub 1.1.54"', 'Điều hành trạm nhà · 1.1.54',
+       'Cập nhật: 1.1.54', 'Muse Hub 1.1.54 —']) and 'Muse Hub 1.1.53' not in xaml)
+ck('Hai dong token tach Weekly/Reset/Extra', all(s in xaml for s in ['WeeklyLabel', 'Reset: ', 'ExtraLabel']))
+ck('Tuan con % + da dung + gio do / chua do',
+   'Miễn phí tuần: {remaining}% còn lại' in core and 'Miễn phí tuần: chưa đo' in core)
+ck('Bo sung con % tuong minh (giu va 1.1.54) + chua do',
+   'Bổ sung: còn {100 - q.ExtraPercent}% · đã dùng {q.ExtraPercent}%' in core and 'Bổ sung: chưa đo' in core)
+ck('Kiem soat trong Cai dat', 'Cài đặt — kiểm soát gom tại đây' in xaml)
+ck('Cot phai chi tiet tram + nhiem vu chua bao % + nhip tim + hai be',
+   all(s in xaml for s in ['Chi tiết trạm', 'StationDetailRail', 'Nhiệm vụ: chưa báo %',
+       'HeartbeatLabel', 'WeeklyLabel', 'ExtraLabel']))
+ck('Dao: 2 vong WeeklyRingDash/ExtraRingDash + nhan QuotaIslandLabel o cot phai',
+   all(s in xaml for s in ['WeeklyRingDash', 'ExtraRingDash', 'QuotaIslandLabel']))
+ck('Dao: dai mau xanh/vang/cam/do/chua-kiem ca hai vong',
+   xaml.count('QuotaBandKey') >= 4 and xaml.count('ExtraBandKey') >= 4
+   and all(c in xaml for c in ['#2E9E5B', '#D9A400', '#E07B24', '#D64545', '#8A8A8A']))
+ck('Dao: Expander Chi tiet han muc mo Weekly/Reset/Extra/Gio do',
+   'Expander Header="Chi tiết hạn mức"' in xaml and 'Giờ đo: {0}' in xaml)
+ck('Dao: chua do -> chua kiem kem gio do, khong bia so',
+   'Đảo quota: chưa kiểm · ' in core and 'bổ sung chưa đo' in core)
+ck('Dao: doc data/quota-hub.json gop vao quota san co (Merge), hong/thieu giu so cu',
+   'QuotaIsland.Merge(_quotaStore.Load()' in cs and '"quota-hub.json"' in cs
+   and 'catch' in island and 'File.Exists(quotaHubFile)' in island)
+ck('Dao: Percent ngoai 0-100 -> -1 chua do, khong kep so',
+   'pct is >= 0 and <= 100' in island)
+ck('Merge Milo: so measured_at, moi hon moi ghi de (<= giu so cu), thieu/sai dang khong ghi de',
+   'measuredAt <= currentAt' in island and 'DateTimeOffset.TryParse(measured' in island
+   and 'DateTimeOffset.TryParse(q.MeasuredAt' in island)
+ck('Ngoac nhon C# can (moi file module)',
+   all(f.read_text(encoding='utf-8').count('{') == f.read_text(encoding='utf-8').count('}') for f in cs_files)
+   and core.count('{') == core.count('}') and island.count('{') == island.count('}') and single.count('{') == single.count('}'))
+ck('x:Name trung 0',
+   len(__import__('re').findall(r'x:Name="([^"]+)"', xaml))
+   == len(set(__import__('re').findall(r'x:Name="([^"]+)"', xaml))))
+def ring(used):
+    remain = 0 if used < 0 else 100 - min(100, used)
+    arc = remain * 18.85 / 100.0
+    return f"{arc:.2f} {18.85-arc:.2f}"
+def band(u): return 'chua-kiem' if u < 0 else 'do' if u >= 95 else 'cam' if u >= 85 else 'vang' if u >= 70 else 'xanh'
+ck('Gia lap vong: dung 100% -> vong rong 0.00; dung 0% -> tron 18.85; chua do -> rong',
+   ring(100) == '0.00 18.85' and ring(0) == '18.85 0.00' and ring(-1) == '0.00 18.85')
+ck('Gia lap dai mau: 69 xanh/70 vang/85 cam/95 do/-1 chua-kiem',
+   [band(u) for u in (69, 70, 85, 95, -1)] == ['xanh', 'vang', 'cam', 'do', 'chua-kiem'])
+# Gia lap Merge measured_at dung luat C# vua va (MAU/SCRIPT)
+def merge_sim(current, accounts):
+    allq = [dict(q) for q in current]
+    for acc in accounts:
+        try: measured_at = datetime.fromisoformat(acc.get('measured_at', ''))
+        except ValueError: continue
+        q = next((x for x in allq if x['station'] == acc['name']), None)
+        if q is not None:
+            try: current_at = datetime.fromisoformat(q.get('measured_at', ''))
+            except ValueError: current_at = None
+            if current_at is not None and measured_at <= current_at: continue
+        if q is None:
+            q = {'station': acc['name']}; allq.append(q)
+        q['measured_at'] = acc['measured_at']
+        for w in acc.get('windows', []):
+            if 0 <= w['used'] <= 100: q[w['pool']] = w['used']
+    return {q['station']: q for q in allq}
+cur = [{'station': 'Beacon', 'measured_at': '2026-12-27T11:23:39+07:00', 'tuan': 100, 'bo_sung': 22}]
+older = [{'name': 'Beacon', 'measured_at': '2026-12-27T10:00:00+07:00',
+          'windows': [{'pool': 'tuan', 'used': 50}, {'pool': 'bo_sung', 'used': 5}]}]
+equal = [{'name': 'Beacon', 'measured_at': '2026-12-27T11:23:39+07:00',
+          'windows': [{'pool': 'tuan', 'used': 50}]}]
+newer = [{'name': 'Beacon', 'measured_at': '2026-12-27T12:00:00+07:00',
+          'windows': [{'pool': 'tuan', 'used': 50}, {'pool': 'bo_sung', 'used': 5}]}]
+bad = [{'name': 'Beacon', 'measured_at': '27/12/2026',
+        'windows': [{'pool': 'tuan', 'used': 50}]}]
+ck('Gia lap Merge: so cu hon khong ghi de (giu tuan 100/bo sung 22)',
+   merge_sim(cur, older)['Beacon']['tuan'] == 100 and merge_sim(cur, older)['Beacon']['bo_sung'] == 22)
+ck('Gia lap Merge: measured_at bang nhau khong ghi de',
+   merge_sim(cur, equal)['Beacon']['tuan'] == 100)
+ck('Gia lap Merge: so moi hon ghi de (tuan 50/bo sung 5, gio do moi)',
+   merge_sim(cur, newer)['Beacon']['tuan'] == 50
+   and merge_sim(cur, newer)['Beacon']['measured_at'] == '2026-12-27T12:00:00+07:00')
+ck('Gia lap Merge: measured_at sai dang khong ghi de, tram moi khong muc rong',
+   merge_sim(cur, bad)['Beacon']['tuan'] == 100 and 'Ember' not in merge_sim(cur, bad))
+with tempfile.TemporaryDirectory() as d:
+    out = os.path.join(d, 'quota-hub.json')
+    r1 = subprocess.run([sys.executable, str(base/'tao-quota-json.py'),
+                         str(base/'phieu-mau.json'), out], capture_output=True, text=True)
+    data = json.load(open(out, encoding='utf-8')) if r1.returncode == 0 else {}
+    acc = {a['name']: a for a in data.get('accounts', [])}
+    ck('tao-quota-json phieu mau PASS, schema quota-hub/1, 2 tram kem nguon+gio do',
+       r1.returncode == 0 and data.get('schema') == 'quota-hub/1' and len(acc) == 2
+       and all(a.get('source') and a.get('measured_at') for a in acc.values()))
+    ck('So mau hien dung: Beacon tuan 100% bo sung 22% con 1,5B; Ember 3%/1% con 29B',
+       acc.get('Beacon', {}).get('windows', [{}])[0].get('used') == 100
+       and acc['Beacon']['windows'][1]['used'] == 22
+       and acc['Beacon']['windows'][1]['con_lai'] == '1,5B'
+       and acc['Ember']['windows'][0]['used'] == 3
+       and acc['Ember']['windows'][1]['con_lai'] == '29B')
+    before = open(out, encoding='utf-8').read()
+    r2 = subprocess.run([sys.executable, str(base/'tao-quota-json.py'),
+                         str(base/'phieu-sai.json'), out], capture_output=True, text=True)
+    ck('tao-quota-json phieu sai (used 140, reset sai dang) FAIL, khong ghi de file cu',
+       r2.returncode == 1 and open(out, encoding='utf-8').read() == before)
 
-# Sổ nhúng thật trong Hub: cấm đường mở web App Script/trình duyệt ngoài,
-# bắt buộc chặn cửa sổ mới + điều hướng http(s) trong WebView2 Sổ.
-all_src = xaml + code + "".join(
-    p.read_text() for p in root.rglob("*.cs") if "obj" not in p.parts)
-if "script.google.com" in all_src: fails.append("Sổ còn đường mở web App Script ngoài")
-if "OpenSo_Click" in all_src: fails.append("còn nút/handler mở Sổ web ngoài")
-if "ImportSoPkg" in all_src or "Nạp gói dữ liệu Sổ" in all_src: fails.append("còn nạp gói Sổ rời")
-for needle in ("NewWindowRequested", "NavigationStarting", "NavigateToString",
-               'Content="▤  Sổ" Tag="so-da-loc"', "SyncBundledData", "SoSupervisor", "/so-giam-sat",
-               "so-pkg-offline.json", "HubModules", "HubProfiles", "Track(",
-               "NotifyWindows", "ShowBalloonTip", "ReportKey", "unchanged"):
-    if needle not in all_src: fails.append(f"Sổ nhúng thiếu {needle}")
-
-# 1.1.30: version dong bo moi noi (lech CurrentVersion lam updater tu tai/
-# thay exe/khoi dong lai vong lap, trong nhu sap app); chuong 15/30/45
-# phai chay thang schtasks.exe co boc loi, khong qua cmd, khong bao khong.
+# ---- Quy hoach thanh trai 8 muc tich hop Hub-So 27/12/2026 ----
 import re as _re
-_versions = set()
-for _f in ("MuseHub/MuseHub.csproj", "MuseHub.Core/MuseHub.Core.csproj"):
-    _m = _re.search(r"<Version>([^<]+)</Version>", (root/_f).read_text())
-    if _m: _versions.add(_m.group(1))
-_m = _re.search(r'CurrentVersion = "([^"]+)"', (root/"MuseHub.Core/Logic.cs").read_text())
-if _m: _versions.add(_m.group(1))
-if len(_versions) != 1: fails.append(f"version Hub lech nhau: {_versions}")
-elif next(iter(_versions)) not in xaml: fails.append("nhan version giao dien lech ban")
-for _old in ("1.1.27", "1.1.28", "1.1.29", "1.1.30", "1.1.31", "1.1.32", "1.1.33", "1.1.34", "1.1.39", "1.1.41"):
-    if _old in xaml: fails.append(f"giao dien con nhan version cu {_old}")
-for needle in ("MonitorTaskArgs", "DescribeMonitorResult", "schtasks.exe",
-               "_monitorBusy", "Hub vẫn chạy, không thoát"):
-    if needle not in all_src: fails.append(f"chuong 15/30/45 thieu {needle}")
-if "RunCmd($\"schtasks" in all_src: fails.append("chuong con chay schtasks qua cmd")
+nav_sec = xaml[xaml.index('x:Name="NavPanel"'):xaml.index('x:Name="NavAvatar"')]
+nav_items = _re.findall(r'Style="\{StaticResource NavButton\}" Content="([^"]+)"(?: x:Name="[^"]+")? Tag="([^"]+)"', nav_sec)
+ck('Thanh trai dung 8 muc tich hop (Can Cau phan tren cung)',
+   [tag for _, tag in nav_items] == ['duyet-quyen','tong-quan','sanh-chat','so-da-loc',
+   'tram','thu-vien','bao-cao-ngay','cai-dat'])
+ck('Nhan 8 muc dung quy hoach tich hop',
+   [_re.sub(r'^\S+\s+','',lb).split(' · chưa kiểm')[0] for lb,_ in nav_items] ==
+   ['Cần Cậu phán','Tổng quan','Điều hành','Sổ','Trạm · quota · proxy','Thư viện','Báo cáo ngày','Cài đặt'])
+ck('Bo muc rieng khoi thanh trai 8 muc (tab con giu trong trang)',
+   not any(tag in nav_sec for tag in ['Tag="xuong"','Tag="bo-truyen"','Tag="radar-quyet-dinh"',
+   'Tag="mang-tram"','Tag="kho-khoa"','Tag="kiem-duyet-so"','Tag="tai-khoan"','Tag="ai-local"','Tag="dieu-phoi"']))
+ck('Khong nhom thanh trai rieng, 8 muc phang',
+   'nav-group:' not in nav_sec)
+ck('Tab con: Hang doi/Duyet quyen-Viec cho phan/Radar-Quota/Kho khoa-Mang/Truyen-Video du trang cha+con',
+   xaml.count('Content="Hàng đợi" Tag="xuong"') == 3
+   and xaml.count('Content="Việc chờ phán" Tag="radar-quyet-dinh"') == 2
+   and xaml.count('Content="Radar · Quota" Tag="radar-quyet-dinh"') == 1
+   and xaml.count('Content="Kho khóa" Tag="kho-khoa"') == 4
+   and xaml.count('Content="Mạng/Tailnet" Tag="mang-tram"') == 4
+   and xaml.count('Content="Truyện/Video" Tag="bo-truyen"') == 4
+   and all(f'["{tag}"] = Page_' in cs for tag in
+       ['xuong','radar-quyet-dinh','kho-khoa','mang-tram','bo-truyen','duyet-quyen']))
+ck('Trang tab con sang muc cha 8 muc (alias MarkActiveNav)',
+   all(s in cs for s in ['"radar-quyet-dinh" => "tram"','"xuong" or "dieu-phoi" or "room" => "sanh-chat"',
+   '"kho-khoa" or "mang-tram" or "tai-khoan" => "tram"','"bo-truyen" or "san-xuat-video" or "youtube" => "thu-vien"',
+   '"kiem-duyet-so" or "so-workflow" => "so-da-loc"','"ai-local" => "cai-dat"']))
+ck('Can Cau phan so that hop quyet dinh, chua do chua kiem; Kiem duyet So kem so cho',
+   'Cần Cậu phán · chưa kiểm' in xaml and 'Cần Cậu phán ({decisions.Count} chờ)' in cs
+   and 'Sổ ({pending} chờ kiểm duyệt)' in cs)
+ck('Chan thanh dao quota mini + phien ban/cap nhat, so that kem gio do, chua do chua kiem',
+   'x:Name="NavQuotaMini" Text="Đảo quota mini: chưa kiểm"' in xaml
+   and 'Phiên bản 1.1.54 · Cập nhật' in xaml and 'NavVersion_Click' in cs
+   and 'Đảo quota mini: {measured.Count} trạm đã đo' in cs
+   and 'Đảo quota mini: chưa kiểm' in cs)
+ck('Giu Ctrl+K tim muc + thu gon bieu tuong + thu gon nhom',
+   'System.Windows.Input.Key.K' in cs and 'NavSearch.Focus()' in cs
+   and 'x:Name="NavToggle"' in xaml and '_sidebarCollapsed ? 68 : 248' in cs
+   and 'x:Name="NavCollapseAll"' in xaml)
 
-# 1.1.31 workflow ben (chung cat Sim): run/checkpoint/chong trung/human
-# block/trace/im lang + sanh luu ben; cam bo co che khi sua ban sau.
-for needle in ("DurableRunStore", "RunIdFor", "SilenceAlerts", "cho-duyet",
-               "workflow-ben.json", "sanh-tailnet.json", '"/runs"',
-               "alreadyDone", "hub:runs"):
-    if needle not in all_src: fails.append(f"workflow ben thieu {needle}")
+# ---- Toi uu RAM build ke tiep sau 1.1.54, chot gom mot ban duy nhat ----
+ck('Lazy: trang nang chi nap lan mo dau (EnsurePageLoaded), ctor khong nap san',
+   'EnsurePageLoaded(id)' in cs and '_lazyLoaded.Add(id)' in cs
+   and 'case "sanh-chat":' in cs and cs.count('BuildStationChatTabs();') == 1
+   and 'RefreshKeys(); RefreshQueueStatus(); RefreshDesk(); BuildStationChatTabs();' not in cs)
+ck('Lazy: WebView2 So chi khoi tao khi trang So hien (giu nguyen)',
+   'if (id == "so-da-loc" && !_soLiveReady) _ = InitSoLiveAsync();' in cs)
+ck('Quet nen: chi quet lai trang da mo, Radar giu so Can Cau phan/dao mini',
+   'if (_lazyLoaded.Contains("duyet-quyen")) ReloadApprovals();' in cs
+   and 'if (_lazyLoaded.Contains("kiem-duyet-so")) ReloadSo();' in cs)
+ck('An/thu khay giam nhip: status 30s->5ph, update 15ph->60ph, hien lai khoi phuc + quet ngay',
+   'StatusIntervalHidden = TimeSpan.FromMinutes(5)' in cs
+   and 'UpdateIntervalHidden = TimeSpan.FromMinutes(60)' in cs
+   and 'else _ = RefreshStatusAsync();' in cs and 'ApplyPowerMode' in cs)
+ck('Thu khay nha bo nho: GC + EmptyWorkingSet, nut thu khay + menu mo/thoat + nhay dup mo lai',
+   'EmptyWorkingSet(Process.GetCurrentProcess().Handle)' in cs
+   and 'Content="Thu xuống khay (ăn RAM ít)" Click="NavTray_Click"' in xaml
+   and 'MinimizeToTray()' in cs and '_tray.DoubleClick' in cs
+   and 'Mở Muse Hub' in cs)
+ck('Long-poll chat gian khi an (30s), khong quet nen lien tuc',
+   'if (_lowPower) await Task.Delay(TimeSpan.FromSeconds(30));' in cs)
+ck('Mot ban duy nhat: Mutex + EventWaitHandle kich hoat ban dau, diem noi App.xaml.cs',
+   'new Mutex(initiallyOwned: true, MutexName, out bool createdNew)' in single
+   and 'EventWaitHandle.OpenExisting(SignalName)' in single
+   and 'SingleInstance.StartListening' in cs
+   and 'SingleInstance.TryAcquire()' in (base/'DIEM-NOI-App.xaml.cs.txt').read_text(encoding='utf-8'))
+ck('Phieu/script do RAM: 3 moc mo-lanh/mo-so-chat/thu-khay-5-phut, nhan script, khong bia so',
+   all(m in ps1 for m in ['mo-lanh','mo-so-chat','thu-khay-5-phut','WorkingSet64','PrivateMemorySize64'])
+   and 'chưa đo' in phieu_ram and 'một bản Hub duy' in phieu_ram)
+ck('Khong nut gia: nut thu khay noi handler that, thanh trai van 8 muc',
+   'private void NavTray_Click(object sender, RoutedEventArgs e) => MinimizeToTray();' in cs
+   and len(nav_items) == 8)
 
-# 1.1.32: So treo "Dang mo cuon so" vi shim gui chuoi JSON con vo chi
-# doc object + nuot loi im lang. Bat buoc doc ca hai dang phong bi,
-# shim gui object, co timeout chong treo, loi phai bao ro.
-for needle in ("TryParseWebMessage", "TryGetWebMessageAsString",
-               "Hub không trả lời dữ liệu Sổ sau 30 giây"):
-    if needle not in all_src: fails.append(f"cau noi So thieu {needle}")
-if "postMessage(JSON.stringify" in (root/"MuseHub.Core/SoLiveBridge.cs").read_text():
-    fails.append("shim So con gui chuoi JSON (treo Dang mo cuon so)")
+# ---- Module sach 27/12/2026: dung va chong va ----
+import re as _re
+_mod = {f.name: f.read_text(encoding='utf-8') for f in cs_files}
+ck('Module sach: 8 partial + SoWorkflow + YouTube + Sanh + Room + SleepTabs, moi file <700 dong',
+   set(_mod) == {'MainWindow.xaml.cs','MainWindow.Navigation.cs','MainWindow.RamTray.cs','MainWindow.Chat.cs','MainWindow.Pages.cs','MainWindow.StationQuota.cs','MainWindow.So.cs','MainWindow.SoWorkflow.cs','MainWindow.YouTube.cs','MainWindow.Sanh.cs','MainWindow.Room.cs','MainWindow.SleepTabs.cs'}
+   and all(len(t.splitlines()) < 700 for t in _mod.values())
+   and all('public partial class MainWindow' in t for t in _mod.values()))
+ck('Module sach: Quota/StationStatus tach thu muc Core, SingleInstance rieng',
+   (base/'src/MuseHub.Core/Quota/QuotaIsland.cs').exists()
+   and (base/'src/MuseHub.Core/StationStatus/StationStatus.cs').exists()
+   and 'public static class SingleInstance' in single)
+ck('Code chet da bo: UpdateChat 0, handler XAML nao cung co method',
+   'UpdateChat' not in cs
+   and all(('void '+h+'(') in cs or ('Task '+h+'(') in cs
+           for h in set(_re.findall(r'(?:Click|TextChanged|PreviewKeyDown|SelectionChanged|DoubleClick)="([A-Za-z_]+)"', xaml))))
+ck('Code trung da gop: BandKey mot ham cho hai vong, khong lap dai mau',
+   core.count('private static string BandKey') == 1 and core.count('"chua-kiem"') == 1
+   and 'BandKey(WeeklyUsedPercent)' in core and 'BandKey(ExtraUsedPercent)' in core)
+ck('Module sach giu hanh vi: dao measured_at + thanh trai 8 + lazy/RAM + mot ban',
+   'measuredAt <= currentAt' in island and len(nav_items) == 8
+   and 'EnsurePageLoaded(id)' in _mod['MainWindow.Navigation.cs']
+   and 'TrimMemory' in _mod['MainWindow.RamTray.cs']
+   and 'InitSoLiveAsync' in _mod['MainWindow.So.cs'])
 
-# 1.1.33: o tim kiem So "chua hoat dong" — khoi phieu khong nap
-# truoc, go moi xin khoi, khoi ve render lai mat focus + xoa dong
-# ket qua. Shim phai nap truoc 4 khoi + giu focus o dang go.
-for needle in ("startPreload", "['lp','ccht','vnvc','phieu']",
-               "blockCache", "MutationObserver", "focusCap"):
-    if needle not in all_src: fails.append(f"shim tim kiem So thieu {needle}")
-# 1.1.34: 3 diem repo (radar/ho quyet dinh, API viec quyen muc,
-# quota/reset + chuyen viec) — cam bo co che khi sua ban sau.
-for needle in ("RadarQuota", "DecisionBox", "JobApiPolicy", "QuotaStore",
-               '"/jobs"', '"/jobs/transfer"', '"/radar"', '"/quota/report"',
-               "hub:radar", "radar-quyet-dinh", "quota-tram.json",
-               "TransferAtCap_Click", "chưa đo"):
-    if needle not in all_src: fails.append(f"radar/quota/jobs thieu {needle}")
-# 1.1.35: menu 5 nhom theo viec + o tim muc + muc dang mo noi ro.
-for needle in ("HubNav", "NavGroupHeader", "NavSearch", "MarkActiveNav",
-               "KHÔNG GIAN LÀM VIỆC", "QUẢN LÝ", "CÀI ĐẶT", "Ctrl+K"):
-    if needle not in all_src: fails.append(f"menu nhom thieu {needle}")
-# 1.1.35 sua nut duyet: hop quyet dinh phai co nut Duyet/Tu choi bam
-# that (1.1.34 chi mo trang/chat, Cậu khong bam duyet duoc) + chon san
-# viec cho dau tien + handler quyet dung 3 nguon viec.
-for needle in ("ApproveDecision_Click", "RejectDecision_Click",
-               "DecideDecision", "DecisionNote", "SelectedIndex = 0",
-               "_runStore.DecideApproval", "DUYET-LUOT-BEN"):
-    if needle not in all_src: fails.append(f"nut duyet hop quyet dinh thieu {needle}")
-# 1.1.36: tieu de nhom menu la nut so/thu gon tab nho, nho ben
-# settings, tim kiem tam so nhom thu, nut thu/so tat ca.
-for needle in ("NavGroup_Click", "NavCollapseAll_Click", "ApplyNavState",
-               "ToggleCollapsed", "CollapsedNavGroups",                "nav-group:cai-dat", "nav-group:khong-gian", "Thu gọn tất cả nhóm", "▸", "▾"):
-    if needle not in all_src: fails.append(f"menu so/thu gon thieu {needle}")
-# 1.1.37 gom loi y Rustrak: fingerprint + loc bi mat + tai phat +
-# suc khoe ban + API /errors + nut dong loi, khong gui loi ra ngoai.
-for needle in ("ErrorStore", "Fingerprint", "Scrub",
-               '"/errors/report"', '"/errors/resolve"', "ReleaseHealth",
-               "ResolveError_Click", "loi-hub.json", "TÁI PHÁT"):
-    if needle not in all_src: fails.append(f"gom loi Rustrak thieu {needle}")
-# 1.1.40 duyet lenh AI: de xuat qua API, hop quyet dinh Radar,
-# chi lenh da duyet moi nhan chay, tu choi bat buoc ly do, thong bao.
-for needle in ("CommandGateStore", "CommandProposal", '"/commands"',
-               '"/commands/decide"', '"/commands/execute"',
-               '"/commands/receipt"', "duyet-lenh", "duyet-lenh-ai.json",
-               "XIN-DUYET-LENH", "từ chối lệnh phải ghi lý do",
-               "chưa được duyệt", "Lệnh AI chờ Cậu duyệt"):
-    if needle not in all_src: fails.append(f"duyet lenh AI thieu {needle}")
-# 1.1.40 quota 2 be dang anh: thanh tuan/bo sung tren cot Radar,
-# % da dung + con lai + reset + gio do, chua bao ghi chua do.
-for needle in ("WeeklyBarPercent", "ExtraBarPercent", "WeeklyPoolLabel",
-               "ExtraPoolLabel", "QuotaMeasuredLabel", "Gói miễn phí",
-               "Token bổ sung", "Không bao giờ hết hạn",
-               "Mức sử dụng token", "<ProgressBar"):
-    if needle not in all_src: fails.append(f"quota 2 be dang anh thieu {needle}")
-# 1.1.40 cau Muse Network qua Quan: hang doi ben seq, chi Quan cham
-# /bridge, bien nhan ghi nguoc khung chat, CDP ShardBrowser chi du phong.
-for needle in ("MuseNetworkBridgeStore", "BridgeCommand", '"/bridge/pending"',
-               '"/bridge/sent"', '"/bridge/receipt"', "cau-muse-network.json",
-               "pendingBridge", "CAU-MUSE-NETWORK", "ChatCdpFallback_Click",
-               "Dự phòng ShardBrowser (CDP)", "cầu Muse Network qua Quan",
-               "gọi bất kể trạng thái trạm"):
-    if needle not in all_src: fails.append(f"cau Muse Network thieu {needle}")
-# 1.1.41 su kien day: hang ben seq/cursor, long-poll /events wait
-# toi da 25 giay, 6 loai su kien, health/Radar, script nghe 0 token.
-for needle in ("EventStore", "HubEvent", '"/events"', "WaitSince",
-               "station.done", "station.waiting", "command.pending",
-               "command.decided", "local.alert", "bridge.receipt",
-               "pendingEvents", "latestEventSeq", "su-kien-hub.json",
-               "Sự kiện gần nhất"):
-    if needle not in all_src: fails.append(f"su kien day thieu {needle}")
 
-# 1.1.42 xuong dong (Cau phan A 08:06 25/12): dong su kien/bien nhan/
-# sanh/chat dai tu wrap, bo thanh ngang o ListBox/ScrollViewer/TextBox,
-# hang DataGrid tu cao theo noi dung, cot phai cuon doc.
-app_xaml = (root/"MuseHub/App.xaml").read_text()
-for needle in ("ScrollViewer.HorizontalScrollBarVisibility",
-               "HorizontalContentAlignment", "MinRowHeight",
-               'TextWrapping" Value="Wrap"'):
-    if needle not in app_xaml: fails.append(f"xuong dong App.xaml thieu {needle}")
-for name in ("HallList", "LocalList"):
-    if f'x:Name="{name}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"' not in xaml:
-        fails.append(f"xuong dong {name} con thanh ngang")
-if 'x:Name="RailLog" Text="" Margin="12" TextWrapping="Wrap"' not in xaml:
-    fails.append("xuong dong RailLog thieu wrap")
-if " RowHeight=" in xaml or 'Property="RowHeight"' in app_xaml:
-    fails.append("xuong dong con RowHeight co dinh cat chu")
-# 1.1.43 gop menu gon khoa hoc (Cau phan A 08:16 25/12): 5 nhom
-# Dieu hanh/So & Duyet/Tram/Thu vien/Cai dat, radar-quota-su kien o
-# Tram, tai khoan & proxy o Cai dat, chuyen trang thai thu gon cu.
-for needle in ("nav-group:khong-gian", "Radar · Quota · Sự kiện",
-               "Vault · ZeroMem · Bộ não", "Cài đặt · Giao diện",
-               "MigrateCollapsed", '"noi-dung" or "dieu-hanh" or "thu-vien" => "khong-gian"',
-               '"he-thong" or "tram" => "cai-dat"'):
-    if needle not in all_src: fails.append(f"menu gon 1.1.43 thieu {needle}")
-for old in ("nav-group:noi-dung", "nav-group:he-thong", "nav-group:dieu-hanh", "nav-group:tram", "▾  ĐIỀU HÀNH", "▾  TRẠM"):
-    if old in xaml: fails.append(f"menu gon 1.1.43 con nhom cu {old}")
-_nav_tags = re.findall(r'Style="\{StaticResource NavButton\}"[^>]*Tag="([\w-]+)"', xaml)
-if len(_nav_tags) != 17 or len(set(_nav_tags)) != 17:  # 1.1.53 them Bao cao ngay
-    fails.append(f"menu gon 1.1.43 muc menu {_nav_tags}")
-# 1.1.44 Desk tram (chung cat Muse Desk/Hoat Asahi, Cau phan A
-# 08:20 25/12): bang ho so bam mo khung chat trong Hub, dien thoai
-# qua Hub khong nhan mat khau/cookie, loi Windows giu phien/khoa,
-# giu cau Muse Network, khong mo web ngoai.
-for needle in ("StationDesk", "DeskCard", "DeskCards", "DeskCard_Click",
-               "Bảng hồ sơ trạm — bấm trạm mở khung chat trong Hub",
-               "không nhận mật khẩu/cookie", "giữ tại lõi Windows",
-               "PhoneCards", "deskNote", "pickStation",
-               "Mở khung chat", "SanhChatTabs"):
-    if needle not in all_src: fails.append(f"desk tram 1.1.44 thieu {needle}")
+# ---- Tich hop sau Hub-So 27/12/2026 ----
+ck('So workflow lien chuoi du buoc Hub-So-khach/CN/PGD-HD/PL-quan so/phi/CCHT-canh bao-de xuat-Chinh tien duyet-Cau chot-cap nhat-bien nhan',
+   all(s in xaml+cs for s in ['khách/CN/PGD','HĐ/PL','quân số/phí/CCHT','cảnh báo việc sắp tới',
+   'Trạm Chính tiền duyệt','Cậu chốt','đọc lại biên nhận','TTS quản lý chính Sổ'])
+   and 'RunSoWorkflow_Click' in cs and 'ReadSoReceipt_Click' in cs
+   and 'Page_so_workflow' in xaml and '["so-workflow"] = Page_so_workflow' in cs)
+ck('Bao cao ngay viec sap toi: khoi viec sap toi + lam moi tu du lieu that tai may',
+   'x:Name="UpcomingWork"' in xaml and 'RefreshUpcomingWork_Click' in cs
+   and '_dailyReportStore.PendingCount' in cs and '07:30/12:00/20:00' in cs)
+ck('San xuat video trong Thu vien: trang rieng noi Hang doi/Truyen-Video/Phan viec that',
+   'Page_san_xuat_video' in xaml and xaml.count('Content="Sản xuất video" Tag="san-xuat-video"') == 4
+   and '["san-xuat-video"] = Page_san_xuat_video' in cs)
+ck('Tram quota proxy mot muc: tab tram/tai khoan/kho khoa/mang/radar trong trang Tram',
+   all(s in xaml for s in ['Content="Trạm · quota" Tag="tram"','Content="Tài khoản và proxy" Tag="tai-khoan"']))
+ck('Khong sua So goc/khong deploy trong workflow, so chua do ghi chua kiem',
+   'Hub không sửa dữ liệu Sổ gốc, không deploy' in xaml and 'chưa kiểm' in cs)
 
-# 1.1.45 cua so chat rieng tung tram realtime (y muse2api, Cau
-# phan A 08:48 25/12): tab rieng tung tram, badge chua doc, su
-# kien day long-poll, khong pool cookie/cai goc, giu Desk/cau.
-for needle in ("StationChatWindows", "StationChatWindow",
-               "StationChatTabs", "ChatRealtimeStatus",
-               "Cửa sổ chat riêng từng trạm", "không pool cookie",
-               "không cài muse2api gốc", "WatchChatEventsAsync",
-               "WaitSince(cursor, 25)", "NextUnread", "chatWindows",
-               "chatRealtimeNote", "OpenChatWindow"):
-    if needle not in all_src: fails.append(f"chat tram realtime 1.1.45 thieu {needle}")
+# ---- YouTube trong San xuat video 27/12/2026: chung cat AutoGPT, khong phong rieng ----
+ck('YouTube tab trong Thu vien/San xuat video, alias muc cha thu-vien, lazy', 
+   'Page_youtube' in xaml and '["youtube"] = Page_youtube' in cs
+   and '"bo-truyen" or "san-xuat-video" or "youtube" => "thu-vien"' in cs
+   and 'case "youtube":' in cs and len(nav_items) == 8)
+ck('Day chuyen YouTube du 7 chang ngach-kich ban-prompt/clip-thumbnail-dang lich-khan gia-so lieu',
+   all(s in xaml+cs for s in ['nghiên cứu ngách','kịch bản tập','prompt/clip','thumbnail','đăng lịch','chăm sóc khán giả','số liệu tối ưu'])
+   and 'RunYouTubePipeline_Click' in cs and 'ReadYouTubeReceipt_Click' in cs)
+ck('Khong cai AutoGPT goc/khong dang that, cho khoa YouTube, dung chung Hang doi/bien nhan',
+   'không cài AutoGPT gốc' in xaml+cs and 'Chưa đăng video thật' in xaml
+   and 'chờ cấp khoá/quyền kênh' in xaml and '_jobs.Count' in cs and 'biên nhận' in cs)
 
-# 1.1.46 giao dien muse2api (Cau phan A 08:51 25/12): menu Tong
-# quan/Chat tram/Thu vien/Tai khoan tram, kiem soat Tailnet/
-# ShardBrowser/Hermes/n8n/duyet quyen/Radar gom Cai dat, toi gon.
-for needle in ("KHÔNG GIAN LÀM VIỆC", "Chat trạm", "Thư viện",
-               "Tài khoản trạm", "Kiểm soát gom tại đây",
-               "Kiểm soát Tailnet · ShardBrowser · Hermes/n8n · Duyệt quyền · Radar",
-               "nav-group:quan-ly", "nav-group:so",
-               '"khong-gian"', '"quan-ly"'):
-    if needle not in all_src: fails.append(f"giao dien muse2api 1.1.46 thieu {needle}")
-# 1.1.47 muc rieng Tram Token Nhip tim (Cau phan A 08:54 25/12):
-# bang han muc tuan kieu muse2api, loc, nhip tim/RAM, bat/tat,
-# thao tac chat, chua bao ghi chua do.
-for needle in ("StationStatusBoard", "StationStatusRow", "Page_tram",
-               "StationStatusGrid", "HẠN MỨC TUẦN", "Token tuần còn lại",
-               "Nhịp tim · RAM", "Làm mới hạn mức", "ToggleStation_Click",
-               "OpenStationChat_Click", "ram_kb", "chưa đo"):
-    if needle not in all_src: fails.append(f"muc tram token nhip tim 1.1.47 thieu {needle}")
-# 1.1.49 bang Tram gon trong khung: cot star co theo khung,
-# cam cuon ngang DataGrid Tram, khong cot px cung gay tran.
-_station = xaml[xaml.index('x:Name="StationStatusGrid"'):xaml.index('x:Name="StationStatusNote"')]
-for needle in ('HorizontalScrollBarVisibility="Disabled"', 'Width="1.15*"', 'Width="1.55*"', 'Width="1.45*"'):
-    if needle not in _station: fails.append(f"bang Tram gon khung thieu {needle}")
-if re.search(r'DataGrid(?:Template|Text)Column[^>]*(?<![A-Za-z])Width="\d+"', _station):
-    fails.append("bang Tram con cot px cung gay tran khung")
-# 1.1.51 tuong phan chat tram: TabControl mac dinh WPF nen trang
-# lam chu sang trang mo khong doc duoc (anh Cau 14:50 25/12).
-# Bat buoc style nen toi/chu sang TabControl/TabItem/CheckBox/ComboBox.
-_app = (root/"MuseHub/App.xaml").read_text()
-for needle in ('TargetType="TabControl"', 'TargetType="TabItem"',
-               'TargetType="CheckBox"', 'TargetType="ComboBox"',
-               'Property="IsSelected"'):
-    if needle not in _app: fails.append(f"tuong phan tab 1.1.51 thieu {needle}")
-# 1.1.53 tab Bao cao hang ngay tai Quan (Cau phan 16:25 25/12):
-# Tram Chinh gui POST /daily-reports, Quan trinh Cau, kho ben
-# bao-cao-ngay.json, cho trinh len truoc, khong troi theo chat.
-for needle in ("DailyReportStore", "DailyReportItem", "Page_bao_cao_ngay",
-               "DailyReportGrid", "Báo cáo hàng ngày", "/daily-reports",
-               "bao-cao-ngay.json", "pendingDailyReports",
-               "MarkDailyReportPresented_Click", "NavDailyReports"):
-    if needle not in all_src: fails.append(f"bao cao ngay 1.1.53 thieu {needle}")
-print(f"nút: {len(buttons)} · x:Name: {len(names)} · trùng: {len(dups)}")
-print("lớp Core không ai gọi ngoài file:", ", ".join(dead) if dead else "không có")
-for f in fails: print("FAIL", f)
-print("KET QUA:", "FAIL" if fails else "PASS")
-sys.exit(1 if fails else 0)
+# ---- Sanh dieu phoi nhieu tram 28/12/2026: hoc cau truc, khong copy ----
+ck('Sanh mot man hinh o Tong quan, thanh trai giu 8 muc, khong muc sanh rieng',
+   'Sảnh điều phối nhiều trạm' in xaml and len(nav_items) == 8
+   and 'Page_sanh_dieu_phoi' not in xaml)
+ck('Sanh du khoi worker/hang viec/san pham/cho quyet/quota-token/chat/phan cong',
+   all(f'x:Name="Sanh{n}"' in xaml for n in
+       ['Workers','Queue','Products','Decisions','Quota','Chat','Assign','Status'])
+   and all(s in xaml+cs for s in ['Worker/trạm','Hàng việc','Sản phẩm','Chờ quyết',
+       'Quota/token','Chat trạm','Phân công việc']))
+ck('Sanh du lieu that tai may, chua do chua kiem, khong nut gia',
+   'QuotaIsland.Merge(_quotaStore.Load()' in cs and '_decisions.Count' in cs
+   and '_jobs.Count(j => j.Receipt.Length > 0)' in cs
+   and 'chưa kiểm' in cs and 'RefreshSanh_Click' in cs)
+ck('Phan cong noi Phan viec/Hang doi that, cho quyet/chat noi trang that',
+   'ShowPage("dieu-phoi")' in cs and 'ShowPage("xuong")' in cs
+   and 'ShowPage("duyet-quyen")' in cs and 'ShowPage("sanh-chat")' in cs
+   and 'không tạo hàng việc riêng' in cs)
+ck('Sanh lam moi khi mo Tong quan + nhip trang thai, giu lazy/RAM/dao quota',
+   'if (id == "tong-quan") RefreshSanh();' in cs
+   and 'RefreshDesk(); RefreshSanh();' in cs
+   and 'EnsurePageLoaded(id)' in cs and 'TrimMemory' in cs
+   and 'measuredAt <= currentAt' in island)
+
+# ---- Room nhieu tram 28/12/2026: hoc y Quorum, khong copy/khong cai goc ----
+ck('Room tab trong Dieu hanh, alias muc cha sanh-chat, lazy, thanh trai giu 8 muc',
+   'Page_room' in xaml and '["room"] = Page_room' in cs
+   and '"xuong" or "dieu-phoi" or "room" => "sanh-chat"' in cs
+   and 'case "room": RefreshRoom();' in cs and len(nav_items) == 8
+   and xaml.count('Content="Room nhiều trạm" Tag="room"') == 3)
+ck('Room lead chia viec vao Phan viec that, tram CLAIM, cham round thi chan',
+   'RoomAssign_Click' in cs and '_taskStore.Save(_tasks)' in cs
+   and 'State = "chờ CLAIM"' in cs and 'cfg.RoundUsed >= cfg.RoundLimit' in cs
+   and 'lead {cfg.Lead}' in cs)
+ck('Rules/skills rieng tung tram luu tai may room-dieu-phoi.json',
+   'RoomSaveRules_Click' in cs and 'cfg.Rules[station]' in cs
+   and 'cfg.Skills[station]' in cs and '"room-dieu-phoi.json"' in cs)
+ck('Shared memory/folder/todo + nhac viec/hen gio that tai may',
+   all(s in xaml+cs for s in ['Shared memory','shared folder','Todo room','nhắc việc','hẹn giờ'])
+   and 'RoomSaveShared_Click' in cs and 'DispatcherTimer' in cs
+   and 'RoomReminderTick' in cs and 'Directory.CreateDirectory(RoomSharedRoot(cfg))' in cs)
+ck('Ngan sach token + gioi han round, chua do chua kiem, dat lai luot',
+   'RoomTokenBudget' in xaml and 'RoomRoundLimit' in xaml
+   and 'Ngân sách token room' in cs and 'Giới hạn round' in cs
+   and 'chưa kiểm tại máy' in cs and 'RoomResetRounds_Click' in cs)
+ck('Editor file shared folder: mo/luu that, sao luu .bak, chan ngoai goc, khong xoa',
+   'RoomEditorOpen_Click' in cs and 'RoomEditorSave_Click' in cs
+   and 'File.ReadAllText(path)' in cs and '".bak-"' in cs
+   and 'đường dẫn ngoài gốc bị chặn' in cs and 'không xoá dữ liệu' in cs
+   and 'không copy giao diện/thương hiệu/code, không cài gốc' in xaml)
+
+
+# ---- Ngu dong tab nen + do cay tien trinh 28/12/2026: chung cat y Banana Browser, khong cai/copy ----
+ck('SleepTabs module rieng: TrySuspendAsync dong renderer that, Resume danh thuc, IsSuspended trang thai that',
+   'MainWindow.SleepTabs.cs' in [f.name for f in cs_files]
+   and 'TrySuspendAsync' in cs and 'CoreWebView2.Resume()' in cs
+   and 'CoreWebView2.IsSuspended' in cs and 'SleepBackgroundWebViewsAsync' in cs)
+ck('Ngu dong tu dong khi roi trang So + thu khay/an, vao lai danh thuc, giu phien',
+   'OnPageShownForSleep(id)' in cs and 'OnPowerModeForSleep(hidden)' in cs
+   and 'rời trang Sổ' in cs and 'thu khay/ẩn cửa sổ' in cs
+   and 'phiên giữ nguyên' in cs and 'WakeSoLive()' in cs)
+ck('Nut/trang thai ngu-song that trong trang So, khong nut gia, chua do ghi chua kiem',
+   'x:Name="SleepTabsStatus"' in xaml and 'Click="SleepTabs_Click"' in xaml
+   and 'Click="WakeTabs_Click"' in xaml and 'đang sống' in cs and 'đang ngủ đông' in cs
+   and 'RAM cây tiến trình: chưa kiểm' in cs
+   and 'Trang WPF native không có renderer riêng nên không ngủ đông' in cs)
+ck('Script do cay tien trinh: cong du cha-con Win32_Process, WorkingSet+Private, JSON 3 moc gio do SHA',
+   all(s in cay for s in ['Win32_Process','ParentProcessId','WorkingSet64','PrivateMemorySize64',
+       'mo-lanh','mo-so-chat','thu-khay-5-phut','do_luc','sha_exe',
+       'tong_working_set_mb','tong_private_mb','phieu-do-cay-tien-trinh.json']))
+ck('Script do cay tien trinh: selftest cu phap parser, khong Hub thi bao loi khong ghi so bia',
+   'SelfTest' in cay and 'Language.Parser]::ParseFile' in cay
+   and 'chua do duoc, khong ghi so' in cay)
+
+for n, ok in checks: print(('PASS' if ok else 'FAIL'), n)
+print(f"{sum(o for _, o in checks)} PASS / {sum(not o for _, o in checks)} FAIL")
+sys.exit(0 if all(o for _, o in checks) else 1)

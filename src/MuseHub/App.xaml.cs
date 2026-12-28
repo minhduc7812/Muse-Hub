@@ -8,7 +8,13 @@ public partial class App : System.Windows.Application
 {
     protected override void OnStartup(StartupEventArgs e)
     {
+        if (!SingleInstance.TryAcquire())
+        {
+            Shutdown();
+            return;
+        }
         base.OnStartup(e);
+        new MainWindow().Show();
         // Lưới an toàn: lỗi giao diện không được làm thoát app mất việc đang dở.
         DispatcherUnhandledException += OnDispatcherUnhandledException;
     }
